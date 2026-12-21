@@ -1,0 +1,49 @@
+# Plan
+
+Epic: [#1](https://github.com/ajaymuppuri/metrics-copilot/issues/1). Each phase is a sub-issue, ends usable, and is measured against the previous eval run. Why it's split this way: [ADR-0011](decisions/0011-pace-and-phasing.md).
+
+| Phase | Issue | Delivers | Status |
+|---|---|---|---|
+| 0 | [#2](https://github.com/ajaymuppuri/metrics-copilot/issues/2) | Eval harness, ~20 reviewed evals, baseline on metrics-platform's MCP server as it is today | Not started |
+| 1 | [#3](https://github.com/ajaymuppuri/metrics-copilot/issues/3) | Context engine: knowledge graph, column docs, glossary, `get_context`, citations | Not started |
+| 2 | [#4](https://github.com/ajaymuppuri/metrics-copilot/issues/4) | Governed SQL tool on `core_metrics` | Not started |
+| 3 | [#5](https://github.com/ajaymuppuri/metrics-copilot/issues/5) | ~50 evals, Sonnet vs Haiku, context pruning | Not started |
+| 4 | [#6](https://github.com/ajaymuppuri/metrics-copilot/issues/6) | More sources in the knowledge graph | Not started |
+
+## Phase 0: harness and baseline
+
+Measure how well Claude answers with today's 5 metrics-platform tools, before adding any context.
+
+- Python harness that calls the Claude API with the same MCP tools users get in Claude.
+- Eval format: question, expected answer (result set or behaviour), category (metric, experiment, trap, out-of-scope), review status.
+- ~20 evals drafted by Claude from verified numbers and known traps, reviewed by Ajay ([ADR-0009](decisions/0009-eval-authoring.md)).
+- Grading per [ADR-0010](decisions/0010-grading.md); a report per run that can be diffed.
+- **Done when:** one command runs the set and writes a report; evals are approved; the baseline run is committed.
+
+## Phase 1: context engine
+
+Give Claude just enough context to answer correctly and cite its source.
+
+- Knowledge graph in DuckDB from the dbt manifest, MetricFlow and metrics-platform's ADRs ([ADR-0008](decisions/0008-knowledge-graph.md)).
+- Column descriptions; a glossary starting with "revenue", "conversion" and "org".
+- This repo's MCP server, building on metrics-platform's tools, adding `get_context` ([ADR-0006](decisions/0006-interface-claude-plus-mcp.md)).
+- **Done when:** the graph builds with one command; `get_context` returns relevant nodes; the server works in Claude Desktop; an eval rerun is compared with the baseline.
+
+## Phase 2: governed SQL
+
+Answer non-metric questions without inventing metrics ([ADR-0004](decisions/0004-never-invent-metrics.md), [ADR-0005](decisions/0005-sql-scope-core-metrics.md)).
+
+- Read-only SQL tool, allow-listed to the three `core_metrics` tables, enforced in the server; answers labelled *uncertified*.
+- Requests for uncertified metrics (MRR, churn) are refused or redirected.
+- **Done when:** out-of-scope queries are rejected, with tests; SQL-path evals are approved and pass the safety gate.
+
+## Phase 3: more evals, model comparison, pruning
+
+- Grow to ~50 reviewed evals.
+- Run on Sonnet and Haiku ([ADR-0007](decisions/0007-model-choice.md)).
+- Pruning loop: drop or shrink context that doesn't improve results or save tokens.
+- **Done when:** the comparison and at least one pruning pass are written up with before/after numbers.
+
+## Phase 4: more graph sources
+
+Ingest code, events, telemetry or query logs into the same node/edge schema, so Claude can answer "why" and "where does this come from". Add evals for each source only when they show a gain.

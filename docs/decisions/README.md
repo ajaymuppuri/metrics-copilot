@@ -1,0 +1,17 @@
+# Decision records
+
+One file per decision: context, the decision, the alternatives considered, and consequences. All were made on 2026-12-21 while locking the design. New decisions get the next number; a changed decision gets a new ADR that supersedes the old one (see [AGENTS.md](../../AGENTS.md)).
+
+| ADR | Decision | Status |
+|---|---|---|
+| [0001](0001-domain-metrics-platform-data.md) | Build on metrics-platform's SaaS billing and experiment data | Accepted |
+| [0002](0002-users-business-teams.md) | Users are non-technical business teams | Accepted |
+| [0003](0003-ambiguity-and-citation.md) | Ask back only when it changes the numbers; always cite the source | Accepted |
+| [0004](0004-never-invent-metrics.md) | Never invent a metric outside the certified list | Accepted |
+| [0005](0005-sql-scope-core-metrics.md) | The SQL fallback reads only `core_metrics` | Accepted |
+| [0006](0006-interface-claude-plus-mcp.md) | Claude is the chat UI; this repo ships an MCP server | Accepted |
+| [0007](0007-model-choice.md) | Users pick the model; evals compare Sonnet and Haiku | Accepted |
+| [0008](0008-knowledge-graph.md) | A lightweight knowledge graph in DuckDB | Accepted |
+| [0009](0009-eval-authoring.md) | Claude drafts evals; Ajay reviews each one | Accepted |
+| [0010](0010-grading.md) | Grade with gates, not a blended score | Accepted |
+| [0011](0011-pace-and-phasing.md) | Small phases that each end usable | Accepted |
