@@ -7,6 +7,8 @@ Everything a person or agent needs to pick up this project without the original 
 - [`background/podcast-notes.md`](background/podcast-notes.md): the podcast notes that inspired the project.
 - [`background/metrics-platform-summary.md`](background/metrics-platform-summary.md): what the base repo contains and how this repo uses it.
 
+Outside `docs/`: the `Makefile`, `scripts/` and `.github/workflows/` hold the checks and CI ([ADR-0013](decisions/0013-git-workflow-like-metrics-platform.md)); [`AGENTS.md`](../AGENTS.md) lists every folder.
+
 ## How the design was made
 
 Ajay listened to a Data Engineering Podcast episode on what context means for data and AI, and dictated notes. From those notes, the stack was agreed (semantic layer, MCP server serving context, evals from day one), and then the design was locked one question at a time, each with a default and the alternatives on the table. The first suggested dataset was a messy e-commerce one; reading metrics-platform showed it already held B2B SaaS billing and experiment data with certified metrics, so the project builds on that instead. Each answer became an ADR in `decisions/`.

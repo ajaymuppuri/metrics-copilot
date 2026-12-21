@@ -1,0 +1,27 @@
+name: CI
+
+# Same shape as metrics-platform's CI: one job named `test` running the same make
+# targets as a laptop. Phase 0 adds `make install` with uv and the pytest suite.
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+concurrency:
+  group: ci-${{ github.head_ref || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+
+    steps:
+      - uses: actions/checkout@v7
+
+      # Its own step so a lint failure shows by name. `make test` runs it again.
+      - name: Lint
+        run: make lint
+
+      - name: Test
+        run: make test

@@ -1,6 +1,6 @@
 # Decision records
 
-One file per decision: context, the decision, the alternatives considered, and consequences. All were made on 2026-12-21 while locking the design. New decisions get the next number; a changed decision gets a new ADR that supersedes the old one (see [AGENTS.md](../../AGENTS.md)).
+One file per decision: context, the decision, the alternatives considered, and consequences. ADRs 0001 to 0011 were made on 2026-12-21 while locking the design. New decisions get the next number; a changed decision gets a new ADR that supersedes the old one (see [AGENTS.md](../../AGENTS.md)).
 
 | ADR | Decision | Status |
 |---|---|---|
@@ -15,3 +15,5 @@ One file per decision: context, the decision, the alternatives considered, and c
 | [0009](0009-eval-authoring.md) | Claude drafts evals; Ajay reviews each one | Accepted |
 | [0010](0010-grading.md) | Grade with gates, not a blended score | Accepted |
 | [0011](0011-pace-and-phasing.md) | Small phases that each end usable | Accepted |
+| [0012](0012-build-with-agents-harness.md) | Build the epic's issues with the agents-harness plugin | Accepted |
+| [0013](0013-git-workflow-like-metrics-platform.md) | Set up git and CI the way metrics-platform does | Accepted |

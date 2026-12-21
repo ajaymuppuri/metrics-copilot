@@ -30,7 +30,7 @@ These are product rules. The MCP server must enforce them in code, not only in p
 3. **Always cite the source**: the certified metric, or the table the SQL read. ([ADR-0003](docs/decisions/0003-ambiguity-and-citation.md))
 4. **Ask back only when the readings change the numbers.** If two readings of a question give meaningfully different numbers, ask. Otherwise answer and state the assumption. ([ADR-0003](docs/decisions/0003-ambiguity-and-citation.md))
 
-## Where the docs live
+## Where things live
 
 | Path | What it holds |
 |---|---|
@@ -38,6 +38,11 @@ These are product rules. The MCP server must enforce them in code, not only in p
 | [`docs/plan.md`](docs/plan.md) | Phases, what each delivers, and status |
 | [`docs/decisions/`](docs/decisions/) | One ADR per decision, with the alternatives considered. Index: [`docs/decisions/README.md`](docs/decisions/README.md) |
 | [`docs/background/`](docs/background/) | Where the ideas came from: podcast notes, the metrics-platform summary |
+| `Makefile` | Every command goes through `make`; run `make` alone to list targets |
+| [`scripts/`](scripts/) | Repo checks, such as the Markdown link check behind `make lint` |
+| `.github/workflows/ci.yml` | CI: one job, `test`, running `make lint` and `make test` ([ADR-0013](docs/decisions/0013-git-workflow-like-metrics-platform.md)) |
+| `.github/workflows/harness-review.yml` | Sets the `harness/review` status from the harness reviewer's verdict (copied unchanged from agents-harness) |
+| `.harness/` | Review rounds and notes the agents-harness reviewer writes per PR |
 
 ## Decisions and docs move with the work
 
@@ -53,8 +58,31 @@ These are product rules. The MCP server must enforce them in code, not only in p
 - Grading has no blended score: correctness is a pass/fail gate, safety is a hard gate, citation and ask-back are scored 0-1 by a judge, efficiency is compared among passing answers only. ([ADR-0010](docs/decisions/0010-grading.md))
 - Any change to context, tools or prompts gets an eval run, compared with the last recorded run.
 
+## When planning, also decide
+
+- Which certified metric answers each question, or why none does and the SQL fallback (or a refusal) applies
+- The eval categories touched (metric, experiment, trap, out-of-scope) and the verified numbers expected answers come from
+- Which metrics-platform tools, tables or docs the change reads, and anything metrics-platform must change first (an issue there, not a patch here)
+- The effect on the MCP server's tools and descriptions, and on the eval run
+
+## When reviewing, also check
+
+- The four non-negotiable rules are enforced in code and tested by an eval: no invented metric, SQL only on the three `core_metrics` tables and read-only, a cited source, ask back only when the numbers change
+- Expected answers come from metrics-platform's verified numbers, not the system's own output; new evals are marked drafts until Ajay reviews them
+- An eval run was made and compared with the last recorded one, if context, tools or prompts changed
+- Nothing writes to the lake or edits metrics-platform
+- The docs changed with the code, with an ADR for a new decision
+
+## Commands and tests
+
+- Always go through `make`; run `make` alone to list targets. `make install` installs the pre-commit hook, which runs `make lint` on every commit.
+- Run `make test` before every commit; CI runs it too, as the `test` check. Don't skip the hook with `--no-verify`: fix the file.
+- Until Phase 0, `make test` only checks that relative Markdown links resolve. Phase 0 adds the Python environment and pytest behind the same targets and keeps the CI job named `test`.
+
 ## Git
 
 - Work on a branch and open a pull request; don't commit to `main`.
+- **Agents working in parallel each use their own git worktree**, not just their own branch in a shared checkout. A single person or agent working alone can use a plain branch.
 - One topic per PR. The description says what changed, how it was tested, and what wasn't tested.
-- Don't push or open PRs unless the user asks.
+- **Don't push or open PRs unless the user asks.** Running `/harness:run-epic` (from the [agents-harness](https://github.com/ajaymuppuri/agents-harness) plugin, [ADR-0012](docs/decisions/0012-build-with-agents-harness.md)) is asking, for that epic's issues. Merging is up to the user, with one exception: `/harness:run-epic` merges its own PR once the reviewer agent approved the current head, no question to the user about that issue is open, and CI is green.
+- Before pushing to an existing PR branch, check the PR is still open. Commits pushed after a merge never reach `main`.
