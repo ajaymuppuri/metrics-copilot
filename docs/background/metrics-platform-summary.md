@@ -1,0 +1,48 @@
+# metrics-platform summary
+
+What [ajaymuppuri/metrics-platform](https://github.com/ajaymuppuri/metrics-platform) contains, checked against its `main` branch on 2026-12-21 (commit `e0fe005`). This repo builds on it and does not edit it. If something here looks out of date, check that repo's `docs/DESIGN.md` and `docs/adr/` and update this file.
+
+## Domain
+
+Synthetic **B2B SaaS billing** for a group of organisations (Acme Group with orgs A, B and C), in EUR, USD and INR, converted to EUR at each day's FX rate. Plus **A/B experiments**: exposures from an assignments app, conversions to trial starts. Data comes from a fixed seed, so numbers are reproducible.
+
+## Stack
+
+DuckLake on DuckDB (SQLite catalog, one writer at a time), dbt-core with microbatch daily partitions, Dagster for orchestration, MetricFlow for metric definitions, a FastAPI Metrics API, an MCP server, and an optional ClickHouse copy. Fully local; DuckDB pinned to the 1.5 line for MetricFlow.
+
+## Layers
+
+`raw` → `base` → `core_metrics` → `presentation`, each reading only the one before.
+
+- `core_metrics` tables: `revenue_events` (one row per revenue event, nine event types), `daily_revenue` (daily rollup; the semantic model for revenue metrics), `experiment_visitors` (one row per visitor and experiment; the semantic model for experiment metrics), and the MetricFlow time spine.
+- `presentation.daily_revenue`: a report shape, no new logic.
+
+## Certified metrics (15)
+
+All marked `certified: true` with an owner and synonyms in their YAML.
+
+- Revenue (on `daily_revenue`, EUR): `gross_billed_revenue`, `purchases_revenue`, `discounts`, `credits`, `refunds`, `lost_chargebacks`, `chargeback_fees`, `net_revenue` (gross billed + purchases − discounts − credits − refunds − lost chargebacks; chargeback fees excluded), `card_payments`, `chargebacks_opened`, `chargeback_rate`.
+- Experiments (on `experiment_visitors`): `experiment_visitors`, `experiment_conversions`, `experiment_conversion_rate`, `experiment_excluded_visitors`.
+
+Revenue dimensions include org, parent org, country, region, currency, plan tier, billing interval and payment method.
+
+Earlier project notes and epic #1 said 14; the YAML holds 15.
+
+## Semantics that make good eval traps
+
+- **Chargebacks are dated to the original card payment's date**, not the day the dispute arrived, so `chargeback_rate` is per payment day (metrics-platform ADR-0008).
+- A card payment that is **refunded and then lost in a chargeback subtracts twice** from net revenue (ADR-0008).
+- Late refunds (up to 14 days) and credits (up to 7) change past days.
+- Experiments use a **168-hour conversion window**, and visitors exposed to more than one variant are **excluded** (ADR-0009). Recent days have open windows.
+- `plan_tier` is the account's **current** subscription, so it restates history.
+
+## MCP server (5 tools)
+
+`list_metrics(search?)`, `describe_metric(name)`, `compile_metric_query(...)`, `run_metric_query(...)`, `get_experiment_results(experiment, start?, end?)`. They call the Metrics API's service in-process. All SQL comes from MetricFlow: **Claude never writes free-form SQL against the lake** there. Setup for Claude Desktop and Claude Code is in its `docs/claude-setup.md`.
+
+## Gaps this project works around
+
+- No column descriptions in `raw` and `base`.
+- No subscription or customer metrics (MRR, churn, active accounts). These must not be invented here ([ADR-0004](../decisions/0004-never-invent-metrics.md)).
+- `revenue_events` has no semantic model, so event-level questions can't be answered with a metric. This is what the governed SQL fallback is for ([ADR-0005](../decisions/0005-sql-scope-core-metrics.md)).
+- No free-form SQL path. This repo adds one, in its own server, limited to `core_metrics`.
