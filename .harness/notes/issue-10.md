@@ -30,3 +30,12 @@
 
 - Both fixes hold: the lake was rebuilt after a delete interrupted at 5, 49 and 96 files, after cloning `data/platform` again, and with a second checkout through `METRICS_PLATFORM_DIR`.
 - [for Ajay] Passed, waiting for your OK. `make lake` stays, so the eval lake build slows down as the date moves on (38 s of dbt now, about 85 s by March 2027).
+
+## Round 3: implementer (rework)
+
+- #10 was rewritten: the fixture-built eval lake is gone, and this repo connects to the lake metrics-platform builds. Rounds 0 to 2 are about the old approach.
+- `make platform` deletes its own clone's `data/` before building: `make lake` treats a half-generated history (an interrupted run) as complete, so it would be kept. It never touches another checkout.
+- It passes `CLICKHOUSE=0` to `make lake` as well as `make install`; it changes nothing that is built.
+- "Latest day" in `make connect` is the latest day any certified metric has a row for, so no metric or table is named in `packages/`.
+- Checked from nothing in a temporary clone: `make platform` 99 s (packages already in uv's cache), then 16 passed. CI itself runs on the push.
+- [for Ajay] ADR-0015 still says "Finance 4,633.89 and Sales 5,202.99 on the eval lake". That lake is gone; #10 names only ADR-0009, 0010 and 0016 to update, so #51 and #52 need the wording fixed.
