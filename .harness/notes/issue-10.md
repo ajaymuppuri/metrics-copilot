@@ -25,3 +25,8 @@
 - Both must-fixes are in `build_lake.py`: the stamp is deleted before the old lake (and `rmtree` errors are no longer ignored), and the build is skipped only if the checkout also has `dbt/target/semantic_manifest.json`.
 - The second check is that the file exists, not which commit it was parsed from: a checkout moved to another commit and back, without a build here, keeps that other commit's manifest. `FORCE=1` rebuilds.
 - Kept `make lake` (the reviewer's design question): the issue prescribes it and nothing breaks, it only gets slower.
+
+## Round 2: reviewer
+
+- Both fixes hold: the lake was rebuilt after a delete interrupted at 5, 49 and 96 files, after cloning `data/platform` again, and with a second checkout through `METRICS_PLATFORM_DIR`.
+- [for Ajay] Passed, waiting for your OK. `make lake` stays, so the eval lake build slows down as the date moves on (38 s of dbt now, about 85 s by March 2027).
