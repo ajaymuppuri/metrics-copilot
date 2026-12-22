@@ -1,6 +1,6 @@
 # Decision records
 
-One file per decision: context, the decision, the alternatives considered, and consequences. ADRs 0001 to 0011 were made on 2026-12-21 while locking the design. New decisions get the next number; a changed decision gets a new ADR that supersedes the old one (see [AGENTS.md](../../AGENTS.md)).
+One file per decision: context, the decision, the alternatives considered, and consequences. ADRs 0001 to 0011 were made on 2026-12-21 while locking the design. New decisions get the next number; a changed decision gets a new ADR that supersedes the old one (see [AGENTS.md](../../AGENTS.md)). A *Proposed* ADR is an idea under discussion, not a decision to build on.
 
 | ADR | Decision | Status |
 |---|---|---|
@@ -17,4 +17,5 @@ One file per decision: context, the decision, the alternatives considered, and c
 | [0011](0011-pace-and-phasing.md) | Small phases that each end usable | Accepted |
 | [0012](0012-build-with-agents-harness.md) | Build the epic's issues with the agents-harness plugin | Accepted |
 | [0013](0013-git-workflow-like-metrics-platform.md) | Set up git and CI the way metrics-platform does | Accepted |
+| [0014](0014-conversational-dashboards.md) | Build dashboards by asking for them (future idea) | Proposed |
 | [0015](0015-team-aware-definitions.md) | The asker's team picks which definition an ambiguous term means | Accepted |
