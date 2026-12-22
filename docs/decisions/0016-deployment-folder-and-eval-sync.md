@@ -1,6 +1,6 @@
 # ADR-0016: One folder per data platform, and a pull request when metrics-platform changes
 
-- **Status:** Accepted (not built yet; issues [#54](https://github.com/ajaymuppuri/metrics-copilot/issues/54) and [#55](https://github.com/ajaymuppuri/metrics-copilot/issues/55), and the folder paths in #10 to #51)
+- **Status:** Accepted (not built yet; issues [#54](https://github.com/ajaymuppuri/metrics-copilot/issues/54) and [#55](https://github.com/ajaymuppuri/metrics-copilot/issues/55), and the folder paths in #10 to #51); the eval lake's build and the check of stored answers replaced by [ADR-0017](0017-connect-never-replicate.md)
 - **Date:** 2026-12-22
 
 ## Context

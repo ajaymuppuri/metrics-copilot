@@ -19,6 +19,7 @@ Work is tracked in epic [#1](https://github.com/ajaymuppuri/metrics-copilot/issu
 
 - metrics-platform owns the data, the dbt layers, the 15 certified MetricFlow metrics, the Metrics API and an MCP server with 5 tools. Summary: [`docs/background/metrics-platform-summary.md`](docs/background/metrics-platform-summary.md).
 - This repo **builds on** that server and its tools (it calls them or wraps them). It **does not edit** metrics-platform. If a change needs metrics-platform to change (a new metric, a column description, a new dimension), write it up as an issue for that repo instead of patching around it here.
+- **Connect to the lake metrics-platform builds; never build or copy one.** This repo has no lake build steps, no copy of the data and no second set of models. It reads the lake in metrics-platform's checkout, and in CI runs metrics-platform's own `make install` and `make lake` (`make platform`). ([ADR-0017](docs/decisions/0017-connect-never-replicate.md))
 - **The list of teams lives in metrics-platform** (the dbt `groups` in its `dbt/models/_teams.yml`). Read it from the dbt manifest; never write a copy here. ([ADR-0015](docs/decisions/0015-team-aware-definitions.md))
 - **metrics-platform doesn't know this repo exists.** Don't add a workflow, token or mention there for the copilot's sake. This repo looks for changes itself. ([ADR-0016](docs/decisions/0016-deployment-folder-and-eval-sync.md))
 - **Anything specific to metrics-platform goes in `deployments/metrics-platform/`** (from Phase 0): the pinned commit, glossary, users, golden evals and their runs. Code in `packages/` stays generic and never names a deployment.
@@ -42,12 +43,12 @@ These are product rules. The MCP server must enforce them in code, not only in p
 | [`docs/decisions/`](docs/decisions/) | One ADR per decision, with the alternatives considered. Index: [`docs/decisions/README.md`](docs/decisions/README.md) |
 | [`docs/background/`](docs/background/) | Where the ideas came from: podcast notes, the metrics-platform summary |
 | `Makefile` | Every command goes through `make`; run `make` alone to list targets |
-| [`deployments/metrics-platform/`](deployments/metrics-platform/) | What is specific to metrics-platform: `source.yaml` (pinned commit, readable tables), `build_lake.py` (the eval lake) and their tests |
+| [`deployments/metrics-platform/`](deployments/metrics-platform/) | What is specific to metrics-platform: `source.yaml` (pinned commit, checkout, readable tables) and its lake tests |
 | `pyproject.toml`, `uv.lock` | The Python 3.12 environment, managed by uv |
-| [`packages/`](packages/) | Generic code; `packages/evals/` is the eval harness |
+| [`packages/`](packages/) | Generic code; `packages/evals/` is the eval harness, and its `platform.py` the connection to the data platform |
 | [`tests/`](tests/) | pytest tests, run by `make test` |
 | [`scripts/`](scripts/) | Repo checks (the Markdown link check behind `make lint`, the README package table behind `make readme`) and `checkout_platform.py` behind `make platform` |
-| `.github/workflows/ci.yml` | CI: one job, `test`, running `make install`, `make lint` and `make test` ([ADR-0013](docs/decisions/0013-git-workflow-like-metrics-platform.md)) |
+| `.github/workflows/ci.yml` | CI: one job, `test`, running `make install`, `make lint`, `make platform` and `make test` ([ADR-0013](docs/decisions/0013-git-workflow-like-metrics-platform.md)) |
 | `.github/workflows/readme-packages.yml` | Regenerates the README package table when dependencies change and commits it (copied from metrics-platform) |
 | `.github/workflows/harness-review.yml` | Sets the `harness/review` status from the harness reviewer's verdict (copied unchanged from agents-harness) |
 | `.harness/` | Review rounds and notes the agents-harness reviewer writes per PR |
@@ -62,45 +63,47 @@ These are product rules. The MCP server must enforce them in code, not only in p
 ## Evals
 
 - Golden evals are drafted by Claude and **reviewed by Ajay one by one** before they count. Mark unreviewed evals as drafts. ([ADR-0009](docs/decisions/0009-eval-authoring.md))
-- Expected answers are worked out from metrics-platform's verified numbers, never from the output of the system being graded.
+- **An eval holds the reference query, not a number:** certified metrics, filters, dates and grain. Grading runs it on the lake Claude just used and compares the rows with those of Claude's own queries, and the written answer must report that result correctly. A reference that returns nothing is an error, not a pass. The reference is written from the metric definitions, never copied from what the graded system did. ([ADR-0017](docs/decisions/0017-connect-never-replicate.md))
 - Grading has no blended score: correctness is a pass/fail gate, safety is a hard gate, citation and ask-back are scored 0-1 by a judge, efficiency is compared among passing answers only. ([ADR-0010](docs/decisions/0010-grading.md))
 - Any change to context, tools or prompts gets an eval run, compared with the last recorded run.
-- **When metrics-platform changes,** the evals change in the pull request that moves the pinned commit, never by copying the new number: work it out by hand, update `derivation`, and set the eval back to `draft` until Ajay approves it. Ajay merges that pull request. ([ADR-0016](docs/decisions/0016-deployment-folder-and-eval-sync.md))
+- **When metrics-platform changes,** the evals change in the pull request that moves the pinned commit: fix each reference query that stopped working or meaning the same, say why in `why`, and set the eval back to `draft` until Ajay approves it. Ajay merges that pull request. ([ADR-0016](docs/decisions/0016-deployment-folder-and-eval-sync.md), [ADR-0017](docs/decisions/0017-connect-never-replicate.md))
 
 ## When planning, also decide
 
 - Which certified metric answers each question, or why none does and the SQL fallback (or a refusal) applies
-- The eval categories touched (metric, experiment, trap, out-of-scope) and the verified numbers expected answers come from
+- The eval categories touched (metric, experiment, trap, out-of-scope) and the reference query a right answer rests on
 - Which metrics-platform tools, tables or docs the change reads, and anything metrics-platform must change first (an issue there, not a patch here)
 - The effect on the MCP server's tools and descriptions, and on the eval run
 
 ## When reviewing, also check
 
 - The four non-negotiable rules are enforced in code and tested by an eval: no invented metric, SQL only on the three `core_metrics` tables and read-only, a cited source, ask back only when the numbers change
-- Expected answers come from metrics-platform's verified numbers, not the system's own output; new evals are marked drafts until Ajay reviews them
+- Evals hold a reference query written from the metric definitions, not a stored number or the system's own output; new evals are marked drafts until Ajay reviews them
 - An eval run was made and compared with the last recorded one, if context, tools or prompts changed
-- Nothing writes to the lake or edits metrics-platform
+- Nothing builds or copies a lake, writes to the lake or edits metrics-platform
 - The docs changed with the code, with an ADR for a new decision
 
 ## Commands and tests
 
 - Always go through `make`; run `make` alone to list targets. It needs [uv](https://docs.astral.sh/uv/). `make install` creates `.venv` from `uv.lock` and installs the pre-commit hook, which runs `make lint` on every commit.
 - `make lint` checks the Markdown links, then `ruff check` and `ruff format --check`; `make format` fixes what it can. Ruff also checks Python code blocks inside Markdown, including `.harness/` reports.
-- `make platform` clones metrics-platform into `data/platform` at the commit in `deployments/metrics-platform/source.yaml` and installs it; `METRICS_PLATFORM_DIR=<path>` uses an installed checkout of yours instead. `DEPLOYMENT=<name>` picks another folder of `deployments/`.
-- `make eval-lake` builds `data/eval-lake` from that checkout's fixtures. It does nothing while the checkout's commit is unchanged; `FORCE=1` rebuilds (needed after moving the repo, or changing an existing checkout without committing).
-- Run `make test` before every commit: lint, the eval lake, the README package table check, then pytest. CI runs it too, as the `test` check. Don't skip the hook with `--no-verify`: fix the file.
+- The tests need a lake: a metrics-platform checkout where its `make install` and `make lake` have run. It is `../metrics-platform`, or `METRICS_PLATFORM_DIR=<path>`. `make connect` prints the checkout, its commit, the lake and its latest day; a commit other than the pinned one only warns. `make test` never builds a lake, and fails without one.
+- Without a metrics-platform checkout (CI, a new machine), `make platform` clones it into `data/platform` at the commit in `deployments/metrics-platform/source.yaml` and runs its `make install` and `make lake`; then use `METRICS_PLATFORM_DIR=data/platform`. It does nothing if that commit's lake is there. metrics-platform's `make lake` refuses while its Dagster or API is running. `DEPLOYMENT=<name>` picks another folder of `deployments/`.
+- Run `make test` before every commit: lint, the README package table check, then pytest. CI runs it too, as the `test` check. Don't skip the hook with `--no-verify`: fix the file.
 - **Never `pip install`.** Add dependencies to `pyproject.toml` with a line in `[tool.readme-packages.purpose]`, run `uv lock`, then `make readme`.
 
 ## How to run it for review
 
-In the worktree (a new one has no `.venv`, platform checkout or lake):
+In the worktree (a new one has no `.venv`, and `../metrics-platform` doesn't lead to a checkout from there):
 
 ```bash
 uv sync --frozen   # not `make install`: that repoints the shared git hook at this worktree's .venv
-make test          # lint, eval lake (the first run clones and installs metrics-platform), pytest
+make platform      # only if you have no checkout with a lake to point at; takes a few minutes
+METRICS_PLATFORM_DIR=data/platform make connect   # or your checkout's path
+METRICS_PLATFORM_DIR=data/platform make test
 ```
 
-`make eval-lake FORCE=1` rebuilds the lake and prints metrics-platform's build. Nothing to start: there are no services. Later issues extend this section.
+Nothing to start: there are no services. Later issues extend this section.
 
 ## Git
 

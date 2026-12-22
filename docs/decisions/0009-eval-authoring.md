@@ -1,6 +1,6 @@
 # ADR-0009: Claude drafts evals; Ajay reviews each one
 
-- **Status:** Accepted
+- **Status:** Accepted; expected answers from verified numbers replaced by [ADR-0017](0017-connect-never-replicate.md)
 - **Date:** 2026-12-21
 
 ## Context

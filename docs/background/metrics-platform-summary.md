@@ -2,9 +2,9 @@
 
 What [ajaymuppuri/metrics-platform](https://github.com/ajaymuppuri/metrics-platform) contains, checked against its `main` branch on 2026-12-21 (commit `e0fe005`). This repo builds on it and does not edit it. If something here looks out of date, check that repo's `docs/DESIGN.md` and `docs/adr/` and update this file. Once Phase 0 is built, evals run against one pinned commit, and a weekly pull request here shows what changed since ([ADR-0016](../decisions/0016-deployment-folder-and-eval-sync.md)).
 
-## The pinned version and the eval lake
+## The pinned version and the lake
 
-The commit in [`deployments/metrics-platform/source.yaml`](../../deployments/metrics-platform/source.yaml) is the one evals run against, and the only place it is written. This repo clones it into `data/platform` (`make platform`) and builds `data/eval-lake` from its two test fixtures, `tests/fixtures/revenue/` and `tests/fixtures/experiments/`, with its own `landing.py fixture` and `make lake` ([ADR-0017](../decisions/0017-evals-run-on-fixtures.md)). The eval lake's tests query it through the checkout's `MetricsService`.
+This repo connects to the lake metrics-platform builds and never builds or copies one ([ADR-0017](../decisions/0017-connect-never-replicate.md)). [`deployments/metrics-platform/source.yaml`](../../deployments/metrics-platform/source.yaml) names the pinned commit (the only place it is written), the checkout (`../metrics-platform`, or `METRICS_PLATFORM_DIR`), the lake's folder in it (`data`) and the tables Claude may read. Queries run with the checkout's own Python and `MetricsService`, through `packages/evals/platform.py`. In CI, `make platform` clones the pinned commit and runs metrics-platform's `make install` and `make lake`.
 
 ## Domain
 

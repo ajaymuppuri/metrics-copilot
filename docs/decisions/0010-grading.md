@@ -1,6 +1,6 @@
 # ADR-0010: Grade with gates, not a blended score
 
-- **Status:** Accepted
+- **Status:** Accepted; what correctness compares replaced by [ADR-0017](0017-connect-never-replicate.md)
 - **Date:** 2026-12-21
 
 ## Context

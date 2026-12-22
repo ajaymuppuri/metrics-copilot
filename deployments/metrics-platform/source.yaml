@@ -1,8 +1,12 @@
-# The metrics-platform version this deployment runs against (ADR-0016). The commit is written
-# here and nowhere else.
+# Where metrics-platform is (ADR-0016, ADR-0017). The pinned commit is written here and nowhere
+# else.
 repo: https://github.com/ajaymuppuri/metrics-platform
 branch: main
 commit: 047ce097b349a04d8f596ec065a07c8abc4f7950
+# The checkout whose lake we connect to, relative to this repo's root (METRICS_PLATFORM_DIR=<path>
+# overrides it), and the folder in it where metrics-platform keeps its lake.
+path: ../metrics-platform
+lake: data
 # The only tables Claude may read (ADR-0005).
 tables:
   - core_metrics.revenue_events

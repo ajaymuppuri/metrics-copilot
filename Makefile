@@ -1,4 +1,4 @@
-# Metrics Copilot: install, the eval lake, checks, tests and git hooks. Phase 0 (docs/plan.md)
+# Metrics Copilot: install, the data platform, checks, tests and git hooks. Phase 0 (docs/plan.md)
 # adds the eval run here.
 
 SHELL := /bin/bash
@@ -11,11 +11,7 @@ UV := $(or $(shell command -v uv 2>/dev/null),$(LOCAL_BIN)/uv)
 # Which folder of deployments/ to work on (ADR-0016).
 DEPLOYMENT ?= metrics-platform
 DEPLOYMENT_DIR := deployments/$(DEPLOYMENT)
-# The data platform's checkout: our own clone, or an existing one with METRICS_PLATFORM_DIR=<path>.
-PLATFORM_DIR := $(abspath $(or $(METRICS_PLATFORM_DIR),data/platform))
-EVAL_LAKE_DIR := $(abspath data/eval-lake)
-
-.PHONY: help install platform eval-lake test lint format hooks readme
+.PHONY: help install platform connect test lint format hooks readme
 
 help: ## Show this help
 	@awk 'BEGIN {FS = ":.*## "} /^[a-zA-Z_-]+:.*## / {printf "  \033[36m%-20s\033[0m %s\n", $$1, $$2}' $(MAKEFILE_LIST)
@@ -24,19 +20,15 @@ install: ## Create .venv with the locked packages and install the git hook (need
 	$(UV) sync --frozen
 	@$(MAKE) --no-print-directory hooks
 
-platform: ## Clone and install the data platform at its pinned commit (METRICS_PLATFORM_DIR=<path> uses yours)
-ifeq ($(METRICS_PLATFORM_DIR),)
-	$(UV) run --frozen python scripts/checkout_platform.py $(DEPLOYMENT_DIR) $(PLATFORM_DIR)
-else
-	@echo "Using the checkout at $(PLATFORM_DIR)"
-endif
+platform: ## Check out the data platform at its pinned commit into data/platform and build its lake
+	$(UV) run --frozen python scripts/checkout_platform.py $(DEPLOYMENT_DIR) data/platform
 
-eval-lake: platform ## Build data/eval-lake from the platform's fixtures, if its commit changed (FORCE=1 rebuilds)
-	$(UV) run --frozen python $(DEPLOYMENT_DIR)/build_lake.py $(PLATFORM_DIR) $(EVAL_LAKE_DIR) $(if $(filter 1,$(FORCE)),--force)
+connect: ## Show the data platform's checkout and lake (METRICS_PLATFORM_DIR=<path> picks another)
+	PYTHONPATH=packages $(UV) run --frozen python -m evals.platform $(DEPLOYMENT_DIR)
 
-test: lint eval-lake ## Lint, check the README table, build the eval lake and run the tests
+test: lint ## Lint, check the README table and run the tests on the connected lake (never builds one)
 	$(UV) run --frozen python scripts/update_readme_packages.py --check
-	METRICS_PLATFORM_DIR=$(PLATFORM_DIR) EVAL_LAKE_DIR=$(EVAL_LAKE_DIR) $(UV) run --frozen pytest -q
+	$(UV) run --frozen pytest -q
 
 lint: ## Check the Markdown links, and Python lint rules and formatting
 	python3 scripts/check_links.py
