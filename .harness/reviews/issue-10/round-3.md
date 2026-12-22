@@ -27,17 +27,17 @@ Everything is new. Red marks the two must-fix items.
 
 ```mermaid
 flowchart TD
-  P[make platform] --> G{data/platform has .git?}
+  P[make platform] --> G{"data/platform has .git?"}
   G -- no --> C[git clone] --> S
-  G -- yes, whoever made it --> S{stamp = pin and files there?}
+  G -- "yes, whoever made it" --> S{"stamp is the pin, files there?"}
   S -- yes --> N[nothing to do]
-  S -- no --> D[delete stamp and data/]:::bad
-  D --> K[checkout pin] --> M[platform's make install, make lake]
+  S -- no --> D["delete the stamp and the data folder"]:::bad
+  D --> K[checkout pin] --> M["platform: make install, make lake"]
   M -- ok --> W[write stamp]
-  M -- failed or interrupted --> H[no stamp, half-built lake]
-  T[make connect, make test] --> F{find: files exist?}
-  F -- no --> E[PlatformError: what to run]
-  F -- yes --> R[run in checkout's Python, read-only]
+  M -- failed or interrupted --> H["no stamp, half-built lake"]
+  T["make connect, make test"] --> F{"find: files exist?"}
+  F -- no --> E["PlatformError: what to run"]
+  F -- yes --> R["run in the checkout Python, read-only"]
   H --> F
   F -. half-built lake accepted .-> R
   linkStyle 13 stroke:#c00
