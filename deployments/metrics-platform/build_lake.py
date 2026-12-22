@@ -3,9 +3,10 @@
     python build_lake.py <metrics-platform checkout> <lake folder> [--force]
 
 Run through `make eval-lake`. The checkout must be installed. Does nothing if the lake was
-already built from the checkout's commit. The lake is rebuilt in place, because DuckLake's
-catalog stores absolute paths, and the commit is written last, so a failed build never looks
-finished. Nothing in the checkout's tracked files changes.
+already built from the checkout's commit and the checkout still has the semantic manifest that
+queries read. The lake is rebuilt in place, because DuckLake's catalog stores absolute paths.
+The commit is deleted before the old lake and written after the new one, so a failed or
+interrupted build never looks finished. Nothing in the checkout's tracked files changes.
 """
 
 import argparse
@@ -26,11 +27,15 @@ def build(checkout: Path, lake: Path, force: bool = False) -> None:
         text=True,
     ).stdout.strip()
     stamp = lake / STAMP
-    if not force and stamp.exists() and stamp.read_text() == commit:
+    # Written by `make lake` into the checkout, not the lake, and needed to query the lake.
+    manifest = checkout / "dbt" / "target" / "semantic_manifest.json"
+    if not force and stamp.exists() and stamp.read_text() == commit and manifest.exists():
         print(f"{lake} is already built from {commit[:7]}")
         return
 
-    shutil.rmtree(lake, ignore_errors=True)
+    stamp.unlink(missing_ok=True)
+    if lake.exists():
+        shutil.rmtree(lake)
     landing = lake / "landing"
     # The experiment files go first: `landing.py fixture` then adds no header-only file for a
     # day that has one, so each experiment day's rows come from the experiment fixture alone.

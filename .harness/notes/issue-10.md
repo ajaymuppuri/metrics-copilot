@@ -19,3 +19,9 @@
 - The lake's stamp covers the lake only, but queries also need the checkout's `dbt/target`. Whatever uses the lake next (#12, #55) needs both from the same commit.
 - [for Ajay] Building only the fixtures' nine days gives the same lake in 22 s instead of 38 s and growing, but uses two metrics-platform commands instead of `make lake`. Asked as a design question on the PR.
 - Proposed rule (repo): a "finished" stamp is deleted before anything it vouches for, and written after everything.
+
+## Round 1: implementer
+
+- Both must-fixes are in `build_lake.py`: the stamp is deleted before the old lake (and `rmtree` errors are no longer ignored), and the build is skipped only if the checkout also has `dbt/target/semantic_manifest.json`.
+- The second check is that the file exists, not which commit it was parsed from: a checkout moved to another commit and back, without a build here, keeps that other commit's manifest. `FORCE=1` rebuilds.
+- Kept `make lake` (the reviewer's design question): the issue prescribes it and nothing breaks, it only gets slower.
