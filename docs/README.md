@@ -2,7 +2,7 @@
 
 Everything a person or agent needs to pick up this project without the original conversation.
 
-- [`plan.md`](plan.md): the phases, what each delivers, and status.
+- [`plan.md`](plan.md): the phases, what each delivers, and status, then future ideas that aren't scheduled.
 - [`decisions/`](decisions/): architecture decision records (ADRs), one per decision, with the alternatives considered. Start at the [index](decisions/README.md).
 - [`background/podcast-notes.md`](background/podcast-notes.md): the podcast notes that inspired the project.
 - [`background/metrics-platform-summary.md`](background/metrics-platform-summary.md): what the base repo contains and how this repo uses it.

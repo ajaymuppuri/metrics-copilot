@@ -47,3 +47,16 @@ Answer non-metric questions without inventing metrics ([ADR-0004](decisions/0004
 ## Phase 4: more graph sources
 
 Ingest code, events, telemetry or query logs into the same node/edge schema, so Claude can answer "why" and "where does this come from". Add evals for each source only when they show a gain.
+
+## Future: not scheduled
+
+Ideas worth keeping that are not committed work. They have no issue and are not part of the epic. Don't build them until Ajay schedules them.
+
+### Conversational dashboards
+
+Ask Claude for a dashboard instead of building it in a BI tool, for example "a weekly net revenue dashboard by country". Proposed design and open questions: [ADR-0014](decisions/0014-conversational-dashboards.md).
+
+- Dashboards are saved as specs (metrics, filters, time grain, chart type) and re-run when opened, so they don't go stale like a one-off chart.
+- Every tile follows the same rules as an answer: a certified metric, or `core_metrics` SQL labelled *uncertified*, with its source cited.
+- **Open:** view them in Claude artifacts, or in a light viewer served by this repo. A viewer would revisit the "no custom app" decision in [ADR-0006](decisions/0006-interface-claude-plus-mcp.md).
+- **Depends on:** Phase 2 (governed SQL).
