@@ -19,7 +19,7 @@ Work is tracked in epic [#1](https://github.com/ajaymuppuri/metrics-copilot/issu
 
 - metrics-platform owns the data, the dbt layers, the 15 certified MetricFlow metrics, the Metrics API and an MCP server with 5 tools. Summary: [`docs/background/metrics-platform-summary.md`](docs/background/metrics-platform-summary.md).
 - This repo **builds on** that server and its tools (it calls them or wraps them). It **does not edit** metrics-platform. If a change needs metrics-platform to change (a new metric, a column description, a new dimension), write it up as an issue for that repo instead of patching around it here.
-- **The list of teams lives in metrics-platform** (dbt `groups`, once [metrics-platform#75](https://github.com/ajaymuppuri/metrics-platform/issues/75) is built). Read it from the dbt manifest; never write a copy here. ([ADR-0015](docs/decisions/0015-team-aware-definitions.md))
+- **The list of teams lives in metrics-platform** (the dbt `groups` in its `dbt/models/_teams.yml`). Read it from the dbt manifest; never write a copy here. ([ADR-0015](docs/decisions/0015-team-aware-definitions.md))
 - metrics-platform's rules (layers, the single lake writer, pinned versions) still apply to anything this repo reads from it. This repo only **reads** the lake; it never writes to it.
 
 ## Non-negotiable rules for the copilot's behaviour

@@ -36,7 +36,7 @@ Give Claude just enough context to answer correctly and cite its source.
 
 | Issue | Delivers |
 |---|---|
-| [metrics-platform#75](https://github.com/ajaymuppuri/metrics-platform/issues/75) | The one list of teams, and a team owner on every metric. Comes first |
+| [metrics-platform#75](https://github.com/ajaymuppuri/metrics-platform/issues/75) | The one list of teams, and a team owner on every metric. Done |
 | [#48](https://github.com/ajaymuppuri/metrics-copilot/issues/48) | Teams and metric owners in the graph, read from metrics-platform |
 | [#49](https://github.com/ajaymuppuri/metrics-copilot/issues/49) | User to team: a config stub, to be replaced by OAuth and identity-provider groups |
 | [#50](https://github.com/ajaymuppuri/metrics-copilot/issues/50) | Team readings in the glossary and `get_context`; answers state the team they assumed |

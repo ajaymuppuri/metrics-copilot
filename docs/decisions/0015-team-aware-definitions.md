@@ -41,7 +41,7 @@ This refines ADR-0003 rather than replacing it: a known team makes one reading t
 
 ## Consequences
 
-- The Phase 1 team issues wait for metrics-platform#75. Phase 1 grows from 9 issues to 14, and two of the new ones need Ajay (#50, #52).
+- The Phase 1 team issues need a pinned metrics-platform commit that has metrics-platform#75 (merged 2026-12-22, `047ce09`). Phase 1 grows from 9 issues to 14, and two of the new ones need Ajay (#50, #52).
 - **The stub is not security.** Anyone can set `COPILOT_USER`, so it may choose a definition but must never guard data. Access rules (which team may see which metrics or rows) can use the same profile, but only after real sign-in, and need their own ADR.
 - Real sign-in also means serving over HTTP: MCP's OAuth flow is for HTTP servers, not the local stdio server planned here.
 - This repo is public, so `context/users.yaml` holds only made-up users.
