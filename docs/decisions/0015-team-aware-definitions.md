@@ -1,6 +1,6 @@
 # ADR-0015: The asker's team picks which definition an ambiguous term means
 
-- **Status:** Accepted (not built yet; issues [#48](https://github.com/ajaymuppuri/metrics-copilot/issues/48) to [#52](https://github.com/ajaymuppuri/metrics-copilot/issues/52))
+- **Status:** Accepted (not built yet; issues [#48](https://github.com/ajaymuppuri/metrics-copilot/issues/48) to [#52](https://github.com/ajaymuppuri/metrics-copilot/issues/52)). `context/` moved to `deployments/metrics-platform/` by [ADR-0016](0016-deployment-folder-and-eval-sync.md)
 - **Date:** 2026-12-22
 
 ## Context
