@@ -7,7 +7,7 @@ Everything a person or agent needs to pick up this project without the original 
 - [`background/podcast-notes.md`](background/podcast-notes.md): the podcast notes that inspired the project.
 - [`background/metrics-platform-summary.md`](background/metrics-platform-summary.md): what the base repo contains and how this repo uses it.
 
-Outside `docs/`: `packages/` holds the code (the eval harness is `packages/evals/`) and `tests/` its pytest tests, with `pyproject.toml` and `uv.lock` for the Python environment. The `Makefile`, `scripts/` and `.github/workflows/` hold the checks and CI ([ADR-0013](decisions/0013-git-workflow-like-metrics-platform.md)); [`AGENTS.md`](../AGENTS.md) lists every folder.
+Outside `docs/`: `packages/` holds the code (the eval harness is `packages/evals/`) and `tests/` its pytest tests, `deployments/metrics-platform/` what is specific to metrics-platform (the pinned commit and the eval lake's build, with its tests), with `pyproject.toml` and `uv.lock` for the Python environment. The `Makefile`, `scripts/` and `.github/workflows/` hold the checks and CI ([ADR-0013](decisions/0013-git-workflow-like-metrics-platform.md)); [`AGENTS.md`](../AGENTS.md) lists every folder.
 
 ## How the design was made
 

@@ -42,10 +42,11 @@ These are product rules. The MCP server must enforce them in code, not only in p
 | [`docs/decisions/`](docs/decisions/) | One ADR per decision, with the alternatives considered. Index: [`docs/decisions/README.md`](docs/decisions/README.md) |
 | [`docs/background/`](docs/background/) | Where the ideas came from: podcast notes, the metrics-platform summary |
 | `Makefile` | Every command goes through `make`; run `make` alone to list targets |
+| [`deployments/metrics-platform/`](deployments/metrics-platform/) | What is specific to metrics-platform: `source.yaml` (pinned commit, readable tables), `build_lake.py` (the eval lake) and their tests |
 | `pyproject.toml`, `uv.lock` | The Python 3.12 environment, managed by uv |
 | [`packages/`](packages/) | Generic code; `packages/evals/` is the eval harness |
 | [`tests/`](tests/) | pytest tests, run by `make test` |
-| [`scripts/`](scripts/) | Repo checks: the Markdown link check behind `make lint`, and the README package table behind `make readme` |
+| [`scripts/`](scripts/) | Repo checks (the Markdown link check behind `make lint`, the README package table behind `make readme`) and `checkout_platform.py` behind `make platform` |
 | `.github/workflows/ci.yml` | CI: one job, `test`, running `make install`, `make lint` and `make test` ([ADR-0013](docs/decisions/0013-git-workflow-like-metrics-platform.md)) |
 | `.github/workflows/readme-packages.yml` | Regenerates the README package table when dependencies change and commits it (copied from metrics-platform) |
 | `.github/workflows/harness-review.yml` | Sets the `harness/review` status from the harness reviewer's verdict (copied unchanged from agents-harness) |
@@ -84,20 +85,22 @@ These are product rules. The MCP server must enforce them in code, not only in p
 ## Commands and tests
 
 - Always go through `make`; run `make` alone to list targets. It needs [uv](https://docs.astral.sh/uv/). `make install` creates `.venv` from `uv.lock` and installs the pre-commit hook, which runs `make lint` on every commit.
-- `make lint` checks the Markdown links, then `ruff check` and `ruff format --check`; `make format` fixes what it can.
-- Run `make test` before every commit: lint, the README package table check, then pytest. CI runs it too, as the `test` check. Don't skip the hook with `--no-verify`: fix the file.
+- `make lint` checks the Markdown links, then `ruff check` and `ruff format --check`; `make format` fixes what it can. Ruff also checks Python code blocks inside Markdown, including `.harness/` reports.
+- `make platform` clones metrics-platform into `data/platform` at the commit in `deployments/metrics-platform/source.yaml` and installs it; `METRICS_PLATFORM_DIR=<path>` uses an installed checkout of yours instead. `DEPLOYMENT=<name>` picks another folder of `deployments/`.
+- `make eval-lake` builds `data/eval-lake` from that checkout's fixtures. It does nothing while the checkout's commit is unchanged; `FORCE=1` rebuilds (needed after moving the repo, or changing an existing checkout without committing).
+- Run `make test` before every commit: lint, the eval lake, the README package table check, then pytest. CI runs it too, as the `test` check. Don't skip the hook with `--no-verify`: fix the file.
 - **Never `pip install`.** Add dependencies to `pyproject.toml` with a line in `[tool.readme-packages.purpose]`, run `uv lock`, then `make readme`.
 
 ## How to run it for review
 
-In the worktree (a new one has no `.venv`):
+In the worktree (a new one has no `.venv`, platform checkout or lake):
 
 ```bash
-make install   # .venv from uv.lock, and the git hook
-make test      # lint, README table check, pytest
+uv sync --frozen   # not `make install`: that repoints the shared git hook at this worktree's .venv
+make test          # lint, eval lake (the first run clones and installs metrics-platform), pytest
 ```
 
-Nothing to start yet: there are no services. Later issues extend this section.
+`make eval-lake FORCE=1` rebuilds the lake and prints metrics-platform's build. Nothing to start: there are no services. Later issues extend this section.
 
 ## Git
 

@@ -1,0 +1,13 @@
+# Issue #10: Fixed eval lake from metrics-platform's fixtures (Phase 0 2/10)
+
+## Ajay
+
+## Round 0: implementer
+
+- The lake is rebuilt in place (the issue's second option), not built in a temporary folder and renamed: DuckLake stores absolute paths. `data/eval-lake/built-from` is written last, so a failed build never looks finished.
+- The stamp holds the checkout's `HEAD`, so `METRICS_PLATFORM_DIR` at another commit is recorded as what it is. Uncommitted changes there don't rebuild; `FORCE=1` does.
+- `make lake` is run with `DAGSTER_PORT=0 API_PORT=0`: it refuses while anything answers on metrics-platform's ports, which guards the checkout's own lake, not the eval lake.
+- `make platform` reinstalls only when the commit changes or `.venv` is gone or broken (stamp in `.venv/installed-commit`).
+- CI caches `~/.duckdb/extensions` with the two `data/` folders: the platform's install downloads them, and a cached checkout skips the install.
+- `make lake` builds every day from 2026-11-01 to today, so the eval lake build gets slower as time passes (about 45s of dbt today, 52 days). The numbers don't change.
+- [for Ajay] ADR-0017 is new; an issue built in parallel may have taken the same number.

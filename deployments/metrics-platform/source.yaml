@@ -1,0 +1,10 @@
+# The metrics-platform version this deployment runs against (ADR-0016). The commit is written
+# here and nowhere else.
+repo: https://github.com/ajaymuppuri/metrics-platform
+branch: main
+commit: 047ce097b349a04d8f596ec065a07c8abc4f7950
+# The only tables Claude may read (ADR-0005).
+tables:
+  - core_metrics.revenue_events
+  - core_metrics.daily_revenue
+  - core_metrics.experiment_visitors

@@ -24,3 +24,16 @@ def test_check_links_exits_1_on_a_broken_relative_link(tmp_path):
     result = run()
     assert result.returncode == 1
     assert result.stdout == "broken link: README.md: missing.md\n"
+
+
+def test_no_file_in_packages_names_the_deployments_folder():
+    # The deployment folder always comes in as a parameter (ADR-0016).
+    packages = Path(__file__).resolve().parent.parent / "packages"
+    named = [
+        str(path.relative_to(packages))
+        for path in packages.rglob("*")
+        if path.is_file()
+        and "__pycache__" not in path.parts
+        and b"deployments/" in path.read_bytes()
+    ]
+    assert named == []

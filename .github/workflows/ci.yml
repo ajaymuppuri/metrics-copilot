@@ -21,6 +21,16 @@ jobs:
 
       - uses: astral-sh/setup-uv@v7
 
+      # The data platform's clone and the eval lake built from it, for the pinned commit.
+      # MetricsService also needs DuckDB's extensions, which the platform's install downloads.
+      - uses: actions/cache@v6
+        with:
+          path: |
+            data/platform
+            data/eval-lake
+            ~/.duckdb/extensions
+          key: eval-lake-${{ runner.os }}-${{ hashFiles('deployments/*/source.yaml', 'deployments/*/build_lake.py', 'scripts/checkout_platform.py') }}
+
       - name: Install
         run: make install
 

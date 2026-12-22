@@ -20,3 +20,4 @@ One file per decision: context, the decision, the alternatives considered, and c
 | [0014](0014-conversational-dashboards.md) | Build dashboards by asking for them (future idea) | Proposed |
 | [0015](0015-team-aware-definitions.md) | The asker's team picks which definition an ambiguous term means | Accepted; file paths moved by 0016 |
 | [0016](0016-deployment-folder-and-eval-sync.md) | One folder per data platform, and a pull request when metrics-platform changes | Accepted |
+| [0017](0017-evals-run-on-fixtures.md) | Evals run on metrics-platform's test fixtures, at a pinned commit | Accepted |
