@@ -39,3 +39,11 @@
 - "Latest day" in `make connect` is the latest day any certified metric has a row for, so no metric or table is named in `packages/`.
 - Checked from nothing in a temporary clone: `make platform` 99 s (packages already in uv's cache), then 16 passed. CI itself runs on the push.
 - [for Ajay] ADR-0015 still says "Finance 4,633.89 and Sales 5,202.99 on the eval lake". That lake is gone; #10 names only ADR-0009, 0010 and 0016 to update, so #51 and #52 need the wording fixed.
+
+## Round 3: reviewer
+
+- The rework holds: no build steps of our own, and `DELETE`, `CREATE` and `COPY TO` through `Platform.run` are refused.
+- `make platform` treats any `data/platform` as its own clone: with a symlink there to a user's checkout, it deleted that checkout's lake and detached its branch (tried on a copy).
+- After an interrupted `make platform`, `make connect` and `make test` pass on half the revenue.
+- [for Ajay] Until the first must-fix is in, don't link or put your own metrics-platform checkout at `data/platform`: `make platform` would delete its lake.
+- Proposed rule (repo): a script deletes only what it can prove it made (a marker it wrote), never what merely sits at the expected path.
