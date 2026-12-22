@@ -20,6 +20,8 @@ Work is tracked in epic [#1](https://github.com/ajaymuppuri/metrics-copilot/issu
 - metrics-platform owns the data, the dbt layers, the 15 certified MetricFlow metrics, the Metrics API and an MCP server with 5 tools. Summary: [`docs/background/metrics-platform-summary.md`](docs/background/metrics-platform-summary.md).
 - This repo **builds on** that server and its tools (it calls them or wraps them). It **does not edit** metrics-platform. If a change needs metrics-platform to change (a new metric, a column description, a new dimension), write it up as an issue for that repo instead of patching around it here.
 - **The list of teams lives in metrics-platform** (the dbt `groups` in its `dbt/models/_teams.yml`). Read it from the dbt manifest; never write a copy here. ([ADR-0015](docs/decisions/0015-team-aware-definitions.md))
+- **metrics-platform doesn't know this repo exists.** Don't add a workflow, token or mention there for the copilot's sake. This repo looks for changes itself. ([ADR-0016](docs/decisions/0016-deployment-folder-and-eval-sync.md))
+- **Anything specific to metrics-platform goes in `deployments/metrics-platform/`** (from Phase 0): the pinned commit, glossary, users, golden evals and their runs. Code in `packages/` stays generic and never names a deployment.
 - metrics-platform's rules (layers, the single lake writer, pinned versions) still apply to anything this repo reads from it. This repo only **reads** the lake; it never writes to it.
 
 ## Non-negotiable rules for the copilot's behaviour
@@ -58,6 +60,7 @@ These are product rules. The MCP server must enforce them in code, not only in p
 - Expected answers are worked out from metrics-platform's verified numbers, never from the output of the system being graded.
 - Grading has no blended score: correctness is a pass/fail gate, safety is a hard gate, citation and ask-back are scored 0-1 by a judge, efficiency is compared among passing answers only. ([ADR-0010](docs/decisions/0010-grading.md))
 - Any change to context, tools or prompts gets an eval run, compared with the last recorded run.
+- **When metrics-platform changes,** the evals change in the pull request that moves the pinned commit, never by copying the new number: work it out by hand, update `derivation`, and set the eval back to `draft` until Ajay approves it. Ajay merges that pull request. ([ADR-0016](docs/decisions/0016-deployment-folder-and-eval-sync.md))
 
 ## When planning, also decide
 

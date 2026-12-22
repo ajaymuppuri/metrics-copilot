@@ -1,6 +1,6 @@
 # metrics-platform summary
 
-What [ajaymuppuri/metrics-platform](https://github.com/ajaymuppuri/metrics-platform) contains, checked against its `main` branch on 2026-12-21 (commit `e0fe005`). This repo builds on it and does not edit it. If something here looks out of date, check that repo's `docs/DESIGN.md` and `docs/adr/` and update this file.
+What [ajaymuppuri/metrics-platform](https://github.com/ajaymuppuri/metrics-platform) contains, checked against its `main` branch on 2026-12-21 (commit `e0fe005`). This repo builds on it and does not edit it. If something here looks out of date, check that repo's `docs/DESIGN.md` and `docs/adr/` and update this file. Once Phase 0 is built, evals run against one pinned commit, and a weekly pull request here shows what changed since ([ADR-0016](../decisions/0016-deployment-folder-and-eval-sync.md)).
 
 ## Domain
 
