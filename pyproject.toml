@@ -1,0 +1,39 @@
+[project]
+name = "metrics-copilot"
+version = "0.1.0"
+description = "Metrics Copilot: a context engine for metrics-platform, with evals that prove the answers are right"
+readme = "README.md"
+requires-python = ">=3.12,<3.13"
+
+dependencies = [
+    # Claude API, with the helpers that hand MCP tools to it
+    "anthropic[mcp]>=2.24,<3",
+    "pydantic>=2.14,<3",
+    "pyyaml>=6,<7",
+]
+
+[dependency-groups]
+dev = [
+    "pytest>=9.2,<10",
+    "ruff>=0.17.8,<0.18",
+    "pre-commit>=4.7",
+]
+
+[tool.uv]
+# Not an installable package, as in metrics-platform.
+package = false
+default-groups = ["dev"]
+
+[tool.ruff]
+line-length = 100
+target-version = "py312"
+
+# "Used for" column of the package table in README.md.
+# Add an entry here when you add a dependency; scripts/update_readme_packages.py renders it.
+[tool.readme-packages.purpose]
+anthropic = "Claude API, with its MCP helpers"
+pydantic = "Data models"
+pyyaml = "Reading YAML files"
+pytest = "Tests"
+ruff = "Linting and formatting"
+pre-commit = "Git hook that runs make lint before every commit"

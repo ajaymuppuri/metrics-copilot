@@ -1,7 +1,7 @@
 name: CI
 
 # Same shape as metrics-platform's CI: one job named `test` running the same make
-# targets as a laptop. Phase 0 adds `make install` with uv and the pytest suite.
+# targets as a laptop.
 on:
   pull_request:
   push:
@@ -18,6 +18,11 @@ jobs:
 
     steps:
       - uses: actions/checkout@v7
+
+      - uses: astral-sh/setup-uv@v7
+
+      - name: Install
+        run: make install
 
       # Its own step so a lint failure shows by name. `make test` runs it again.
       - name: Lint

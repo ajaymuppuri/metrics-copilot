@@ -1,0 +1,26 @@
+import shutil
+import subprocess
+import sys
+from pathlib import Path
+
+CHECK_LINKS = Path(__file__).resolve().parent.parent / "scripts" / "check_links.py"
+
+
+def test_check_links_exits_1_on_a_broken_relative_link(tmp_path):
+    # The script checks the repo it sits in, so give it a small repo of its own.
+    script = tmp_path / "scripts" / "check_links.py"
+    script.parent.mkdir()
+    shutil.copy(CHECK_LINKS, script)
+    (tmp_path / "other.md").write_text("Another page.\n")
+    readme = tmp_path / "README.md"
+
+    def run():
+        return subprocess.run([sys.executable, script], check=False, capture_output=True, text=True)
+
+    readme.write_text("[good](other.md)\n")
+    assert run().returncode == 0
+
+    readme.write_text("[good](other.md) [bad](missing.md)\n")
+    result = run()
+    assert result.returncode == 1
+    assert result.stdout == "broken link: README.md: missing.md\n"

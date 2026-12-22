@@ -20,7 +20,7 @@ def markdown_files():
 
 
 def broken_links(path):
-    text = re.sub(r"```.*?```", "", path.read_text(encoding="utf-8"), flags=re.S)
+    text = re.sub(r"```.*?```", "", path.read_text(encoding="utf-8"), flags=re.DOTALL)
     for target in LINK.findall(text):
         if re.match(r"^[a-z][a-z0-9+.-]*:", target) or target.startswith("#"):
             continue  # a URL, mailto: or an anchor in the same file
@@ -31,7 +31,9 @@ def broken_links(path):
 
 def main():
     broken = [
-        f"{path.relative_to(ROOT)}: {target}" for path in sorted(markdown_files()) for target in broken_links(path)
+        f"{path.relative_to(ROOT)}: {target}"
+        for path in sorted(markdown_files())
+        for target in broken_links(path)
     ]
     for line in broken:
         print(f"broken link: {line}")
