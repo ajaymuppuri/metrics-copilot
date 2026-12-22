@@ -4,17 +4,23 @@
 
 `repo` and `commit` come from the deployment's source.yaml. Run through `make platform`. It runs
 the platform's own `make install` and `make lake`, and does nothing if that commit's lake is
-already there. The checkout is our own copy: its lake is deleted before a build, because
-`make lake` would keep a half-generated history from an interrupted run.
+already there.
+
+The script changes only a clone it made itself, which it knows by the marker in its `.git`
+(evals.platform.MARKER). Anything else at the checkout's path, a symlink too, stops it with nothing
+changed. In its own clone it deletes the lake before a build, because `make lake` would keep a
+half-generated history from an interrupted run.
 """
 
 import os
 import shutil
 import subprocess
 import sys
+import tempfile
 from pathlib import Path
 
 import yaml
+from evals.platform import MARKER
 
 
 def git(checkout: Path, *args: str) -> str:
@@ -26,11 +32,23 @@ def git(checkout: Path, *args: str) -> str:
 def main(deployment: Path, checkout: Path) -> None:
     source = yaml.safe_load((deployment / "source.yaml").read_text())
     commit = source["commit"]
-    if not (checkout / ".git").exists():
-        subprocess.run(["git", "clone", source["repo"], str(checkout)], check=True)
+    # The commit whose lake is complete: emptied before anything it vouches for, written last.
+    marker = checkout / ".git" / MARKER
+    if not checkout.exists() and not checkout.is_symlink():
+        # Renamed into place once marked, so an interrupted clone is never left at `checkout`.
+        checkout.parent.mkdir(parents=True, exist_ok=True)
+        with tempfile.TemporaryDirectory(dir=checkout.parent) as temporary:
+            clone = Path(temporary) / "clone"
+            subprocess.run(["git", "clone", source["repo"], str(clone)], check=True)
+            (clone / ".git" / MARKER).touch()
+            clone.rename(checkout)
+    if checkout.is_symlink() or not marker.is_file():
+        sys.exit(
+            f"{checkout} isn't a clone that `make platform` made, so it is left as it is. "
+            "Move it away and run `make platform` again, or connect to it with "
+            f"METRICS_PLATFORM_DIR={checkout}."
+        )
     data = checkout / source["lake"]
-    # The commit whose lake is complete: deleted before anything it vouches for, written last.
-    stamp = data / "built-from"
     needed = (
         checkout / ".venv" / "bin" / "python",  # False for a restored .venv without its Python
         data / "catalog.sqlite",
@@ -39,13 +57,12 @@ def main(deployment: Path, checkout: Path) -> None:
     )
     if (
         git(checkout, "rev-parse", "HEAD") == commit
-        and stamp.exists()
-        and stamp.read_text() == commit
+        and marker.read_text() == commit
         and all(path.exists() for path in needed)
     ):
         print(f"{checkout} already has the lake of {commit[:7]}")
         return
-    stamp.unlink(missing_ok=True)
+    marker.write_text("")
     if data.exists():
         shutil.rmtree(data)
     try:
@@ -59,7 +76,7 @@ def main(deployment: Path, checkout: Path) -> None:
     for target in ("install", "lake"):
         # CLICKHOUSE=0: an optional copy of the data that nothing here reads.
         subprocess.run(["make", "-C", str(checkout), target, "CLICKHOUSE=0"], env=env, check=True)
-    stamp.write_text(commit)
+    marker.write_text(commit)
     print(f"Built the lake of {commit[:7]} in {data}")
 
 

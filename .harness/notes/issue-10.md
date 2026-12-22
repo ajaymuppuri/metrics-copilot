@@ -47,3 +47,9 @@
 - After an interrupted `make platform`, `make connect` and `make test` pass on half the revenue.
 - [for Ajay] Until the first must-fix is in, don't link or put your own metrics-platform checkout at `data/platform`: `make platform` would delete its lake.
 - Proposed rule (repo): a script deletes only what it can prove it made (a marker it wrote), never what merely sits at the expected path.
+
+## Round 4: implementer
+
+- One file replaces the `built-from` stamp: `.git/made-by-make-platform` marks the clone as the script's own, holds the commit whose lake is complete, and is empty while a build is unfinished. `find` refuses an empty one.
+- A `data/platform` cloned by the earlier script has no marker, so `make platform` stops on it: move it away or delete it once. CI's cache key already hashes the script, so no old entry is restored.
+- An interrupted run was checked with a stand-in and by emptying the marker of a real build, not by stopping a real `make lake`.

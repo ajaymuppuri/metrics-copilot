@@ -8,7 +8,7 @@ Rules for AI agents (and people) working in this repo. Read this file, then [`do
 
 It has two parts:
 
-1. **An eval harness** that defines what a good answer is (golden questions and answers) and measures every change against it.
+1. **An eval harness** that defines what a good answer is (golden evals: a question and the reference query a right answer rests on) and measures every change against it.
 2. **A context engine**: an MCP server, used as a connector in Claude, that gives Claude *just enough* context (a lightweight knowledge graph, glossary, column docs) and a governed SQL fallback.
 
 The idea comes from the Data Engineering Podcast episode "What context really means in data engineering and AI" ([notes](docs/background/podcast-notes.md)).
@@ -88,7 +88,7 @@ These are product rules. The MCP server must enforce them in code, not only in p
 - Always go through `make`; run `make` alone to list targets. It needs [uv](https://docs.astral.sh/uv/). `make install` creates `.venv` from `uv.lock` and installs the pre-commit hook, which runs `make lint` on every commit.
 - `make lint` checks the Markdown links, then `ruff check` and `ruff format --check`; `make format` fixes what it can. Ruff also checks Python code blocks inside Markdown, including `.harness/` reports.
 - The tests need a lake: a metrics-platform checkout where its `make install` and `make lake` have run. It is `../metrics-platform`, or `METRICS_PLATFORM_DIR=<path>`. `make connect` prints the checkout, its commit, the lake and its latest day; a commit other than the pinned one only warns. `make test` never builds a lake, and fails without one.
-- Without a metrics-platform checkout (CI, a new machine), `make platform` clones it into `data/platform` at the commit in `deployments/metrics-platform/source.yaml` and runs its `make install` and `make lake`; then use `METRICS_PLATFORM_DIR=data/platform`. It does nothing if that commit's lake is there. metrics-platform's `make lake` refuses while its Dagster or API is running. `DEPLOYMENT=<name>` picks another folder of `deployments/`.
+- Without a metrics-platform checkout (CI, a new machine), `make platform` clones it into `data/platform` at the commit in `deployments/metrics-platform/source.yaml` and runs its `make install` and `make lake`; then use `METRICS_PLATFORM_DIR=data/platform`. It does nothing if that commit's lake is there. It only changes a clone it made itself (marked in its `.git`) and stops on anything else at `data/platform`, a symlink too; after an interrupted or failed run, run it again. metrics-platform's `make lake` refuses while its Dagster or API is running. `DEPLOYMENT=<name>` picks another folder of `deployments/`.
 - Run `make test` before every commit: lint, the README package table check, then pytest. CI runs it too, as the `test` check. Don't skip the hook with `--no-verify`: fix the file.
 - **Never `pip install`.** Add dependencies to `pyproject.toml` with a line in `[tool.readme-packages.purpose]`, run `uv lock`, then `make readme`.
 

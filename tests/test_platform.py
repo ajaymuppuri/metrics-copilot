@@ -5,7 +5,7 @@ import pytest
 from evals import platform
 
 PIECES = {
-    "metrics-platform checkout": ".git",
+    "shop-data checkout": ".git",
     "checkout's .venv": ".venv/bin/python",
     "lake": "data/catalog.sqlite",
     "dbt manifest": "dbt/target/manifest.json",
@@ -26,6 +26,7 @@ def checkout_with_everything(path):
 
 def deployment(folder, commit, path="checkout"):
     (folder / "source.yaml").write_text(
+        "repo: https://example.invalid/acme/shop-data.git\n"
         f"commit: {commit}\npath: {path}\nlake: data\ntables: [core.a]\n"
     )
     return folder
@@ -62,6 +63,16 @@ def test_each_missing_piece_says_what_to_run(tmp_path, piece):
     assert message.startswith(f"No {piece}: ")
     assert "`make install` and `make lake`" in message
     assert "`make platform`" in message
+
+
+def test_an_unfinished_build_is_refused(tmp_path):
+    commit = checkout_with_everything(tmp_path / "checkout")
+    marker = tmp_path / "checkout" / ".git" / platform.MARKER
+    marker.touch()
+    with pytest.raises(platform.PlatformError, match="Run `make platform` again"):
+        platform.find(deployment(tmp_path, commit))
+    marker.write_text(commit)
+    assert platform.find(deployment(tmp_path, commit)).commit == commit
 
 
 def test_the_environment_variable_wins_over_the_path(tmp_path, monkeypatch):

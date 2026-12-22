@@ -17,6 +17,10 @@ from typing import Any
 
 import yaml
 
+# The file `make platform` writes in the `.git` of a clone it makes. It holds the commit whose lake
+# is complete, and is empty while a build is unfinished.
+MARKER = "made-by-make-platform"
+
 ROOT = Path(__file__).resolve().parents[2]  # this repo, which `path` in source.yaml starts from
 
 
@@ -72,8 +76,15 @@ def find(deployment: Path) -> Platform:
     data_dir = checkout / source["lake"]
     python = checkout / ".venv" / "bin" / "python"
     target = checkout / "dbt" / "target"
+    name = source["repo"].rstrip("/").rsplit("/", 1)[-1].removesuffix(".git")
+    marker = checkout / ".git" / MARKER
+    if marker.is_file() and not marker.read_text():
+        raise PlatformError(
+            f"Unfinished build: `make platform` didn't finish building {checkout}. "
+            "Run `make platform` again."
+        )
     for piece, path in (
-        ("metrics-platform checkout", checkout / ".git"),
+        (f"{name} checkout", checkout / ".git"),
         ("checkout's .venv", python),
         ("lake", data_dir / "catalog.sqlite"),
         ("dbt manifest", target / "manifest.json"),
@@ -82,7 +93,7 @@ def find(deployment: Path) -> Platform:
         if not path.exists():
             raise PlatformError(
                 f"No {piece}: {path} doesn't exist. Run `make install` and `make lake` in "
-                "metrics-platform (METRICS_PLATFORM_DIR=<path> if it is elsewhere), or "
+                f"{name} (METRICS_PLATFORM_DIR=<path> if it is elsewhere), or "
                 "`make platform` here and use METRICS_PLATFORM_DIR=data/platform."
             )
     commit = subprocess.run(

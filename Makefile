@@ -21,7 +21,7 @@ install: ## Create .venv with the locked packages and install the git hook (need
 	@$(MAKE) --no-print-directory hooks
 
 platform: ## Check out the data platform at its pinned commit into data/platform and build its lake
-	$(UV) run --frozen python scripts/checkout_platform.py $(DEPLOYMENT_DIR) data/platform
+	PYTHONPATH=packages $(UV) run --frozen python scripts/checkout_platform.py $(DEPLOYMENT_DIR) data/platform
 
 connect: ## Show the data platform's checkout and lake (METRICS_PLATFORM_DIR=<path> picks another)
 	PYTHONPATH=packages $(UV) run --frozen python -m evals.platform $(DEPLOYMENT_DIR)

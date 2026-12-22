@@ -60,11 +60,11 @@ def test_runs_install_and_lake_once_for_each_pinned_commit(stand_in):
 
 def test_a_failed_build_is_not_taken_for_a_finished_one(stand_in):
     failing = stand_in.commit(MAKEFILE + "\t@touch data/half-built; [ $@ = install ]\n")
-    stamp = stand_in.checkout / "data" / "built-from"
+    marker = stand_in.checkout / ".git" / checkout_platform.MARKER
     for _ in range(2):
         with pytest.raises(subprocess.CalledProcessError):
             stand_in.platform(failing)
-        assert not stamp.exists()
+        assert marker.read_text() == ""
     # The next build starts without the failed one's files.
     assert stand_in.platform(stand_in.commit(MAKEFILE))[-2:] == ONE_BUILD
     assert not (stand_in.checkout / "data" / "half-built").exists()
@@ -81,4 +81,35 @@ def test_an_interrupted_delete_is_not_taken_for_a_finished_build(stand_in, monke
     monkeypatch.setattr(checkout_platform.shutil, "rmtree", interrupted)
     with pytest.raises(KeyboardInterrupt):
         stand_in.platform(first)
-    assert not (stand_in.checkout / "data" / "built-from").exists()
+    assert (stand_in.checkout / ".git" / checkout_platform.MARKER).read_text() == ""
+
+
+@pytest.mark.parametrize("linked", [False, True], ids=["no marker", "symlink"])
+def test_a_checkout_it_did_not_make_is_left_as_it_is(stand_in, tmp_path, linked):
+    commit = stand_in.commit(MAKEFILE)
+    theirs = tmp_path / "theirs" if linked else stand_in.checkout
+    subprocess.run(["git", "clone", "-q", str(tmp_path / "repo"), str(theirs)], check=True)
+    if linked:
+        # Even a clone with the marker is left alone behind a symlink.
+        (theirs / ".git" / checkout_platform.MARKER).touch()
+        stand_in.checkout.symlink_to(theirs)
+    (theirs / "data").mkdir()
+    (theirs / "data" / "catalog.sqlite").write_text("theirs")
+
+    def contents():
+        return {p: p.read_bytes() for p in theirs.rglob("*") if p.is_file()}
+
+    before = contents()
+    with pytest.raises(SystemExit, match="isn't a clone that `make platform` made"):
+        stand_in.platform(commit)
+    assert contents() == before
+    assert not (tmp_path / "runs").exists()
+
+
+def test_a_failed_clone_leaves_nothing_behind(stand_in, tmp_path):
+    commit = stand_in.commit(MAKEFILE)
+    (tmp_path / "repo").rename(tmp_path / "gone")
+    before = sorted(tmp_path.iterdir())
+    with pytest.raises(subprocess.CalledProcessError):
+        stand_in.platform(commit)
+    assert sorted(tmp_path.iterdir()) == sorted([*before, tmp_path / "source.yaml"])
