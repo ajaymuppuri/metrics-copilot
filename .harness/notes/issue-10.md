@@ -11,3 +11,11 @@
 - CI caches `~/.duckdb/extensions` with the two `data/` folders: the platform's install downloads them, and a cached checkout skips the install.
 - `make lake` builds every day from 2026-11-01 to today, so the eval lake build gets slower as time passes (about 45s of dbt today, 52 days). The numbers don't change.
 - [for Ajay] ADR-0017 is new; an issue built in parallel may have taken the same number.
+
+## Round 1: reviewer
+
+- The lake is the same whatever day it's built: builds ending 2026-11-10, 2026-12-22 and 2027-03-01 have identical rows in all 33 tables.
+- `DAGSTER_PORT=0 API_PORT=0` is safe: with the checkout's API running, its own lake didn't change and all its answers stayed the same. Not tried with Dagster running.
+- The lake's stamp covers the lake only, but queries also need the checkout's `dbt/target`. Whatever uses the lake next (#12, #55) needs both from the same commit.
+- [for Ajay] Building only the fixtures' nine days gives the same lake in 22 s instead of 38 s and growing, but uses two metrics-platform commands instead of `make lake`. Asked as a design question on the PR.
+- Proposed rule (repo): a "finished" stamp is deleted before anything it vouches for, and written after everything.
