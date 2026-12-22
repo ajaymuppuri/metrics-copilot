@@ -53,3 +53,9 @@
 - One file replaces the `built-from` stamp: `.git/made-by-make-platform` marks the clone as the script's own, holds the commit whose lake is complete, and is empty while a build is unfinished. `find` refuses an empty one.
 - A `data/platform` cloned by the earlier script has no marker, so `make platform` stops on it: move it away or delete it once. CI's cache key already hashes the script, so no old entry is restored.
 - An interrupted run was checked with a stand-in and by emptying the marker of a real build, not by stopping a real `make lake`.
+
+## Round 4: reviewer
+
+- Both fixes hold in real runs: a checkout without the marker or behind a symlink is unchanged file by file, and a real `make lake` stopped halfway is refused until `make platform` runs again.
+- A clone killed with SIGTERM or SIGKILL leaves a `data/tmp...` folder. It blocks nothing, but nothing removes it either.
+- [for Ajay] Passed, waiting for your OK. A `data/platform` made by an earlier version of this branch has no marker: `make platform` stops on it, so delete it once.
