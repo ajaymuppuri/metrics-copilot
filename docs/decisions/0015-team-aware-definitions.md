@@ -12,7 +12,7 @@ To use the team, the server has to know who is asking. This version has no sign-
 ## Decision
 
 - **One certified metric per definition.** Each has its own name and owner. The copilot never blends two definitions or makes up a third ([ADR-0004](0004-never-invent-metrics.md)).
-- **metrics-platform holds the only list of teams** (`finance`, `growth`, `product`, `sales`), as dbt `groups`. This repo reads them from the dbt manifest into the graph and keeps no copy ([metrics-platform#75](https://github.com/ajaymuppuri/metrics-platform/issues/75), its ADR-0010).
+- **metrics-platform holds the list of teams** (`finance`, `growth`, `product`, `sales`), as dbt `groups` and a matching Python enum that a test there keeps equal. This repo reads them from the dbt manifest into the graph and keeps no copy ([metrics-platform#75](https://github.com/ajaymuppuri/metrics-platform/issues/75), its ADR-0010).
 - **The glossary says which team means what.** A reading of a term can list the teams that use it, stored on the graph's `can_mean` edge. This is separate from the metric's owner, the team that maintains the definition.
 - **Identity is runtime context, not graph content.** The graph is the same for everyone. The server resolves user, then team, and passes the team into `get_context`. The team is never a tool parameter, so neither Claude nor the question's text can set it.
 - **A stub stands in for sign-in.** `context/users.yaml` maps dummy users to teams, and `COPILOT_USER` picks the user when the server starts. Both sit behind one function, so sign-in through OAuth, with teams from the identity provider's groups, can replace them later.
