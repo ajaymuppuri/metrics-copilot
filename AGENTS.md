@@ -42,8 +42,12 @@ These are product rules. The MCP server must enforce them in code, not only in p
 | [`docs/decisions/`](docs/decisions/) | One ADR per decision, with the alternatives considered. Index: [`docs/decisions/README.md`](docs/decisions/README.md) |
 | [`docs/background/`](docs/background/) | Where the ideas came from: podcast notes, the metrics-platform summary |
 | `Makefile` | Every command goes through `make`; run `make` alone to list targets |
-| [`scripts/`](scripts/) | Repo checks, such as the Markdown link check behind `make lint` |
-| `.github/workflows/ci.yml` | CI: one job, `test`, running `make lint` and `make test` ([ADR-0013](docs/decisions/0013-git-workflow-like-metrics-platform.md)) |
+| `pyproject.toml`, `uv.lock` | The Python 3.12 environment, managed by uv |
+| [`packages/`](packages/) | Generic code; `packages/evals/` is the eval harness |
+| [`tests/`](tests/) | pytest tests, run by `make test` |
+| [`scripts/`](scripts/) | Repo checks: the Markdown link check behind `make lint`, and the README package table behind `make readme` |
+| `.github/workflows/ci.yml` | CI: one job, `test`, running `make install`, `make lint` and `make test` ([ADR-0013](docs/decisions/0013-git-workflow-like-metrics-platform.md)) |
+| `.github/workflows/readme-packages.yml` | Regenerates the README package table when dependencies change and commits it (copied from metrics-platform) |
 | `.github/workflows/harness-review.yml` | Sets the `harness/review` status from the harness reviewer's verdict (copied unchanged from agents-harness) |
 | `.harness/` | Review rounds and notes the agents-harness reviewer writes per PR |
 
@@ -79,9 +83,21 @@ These are product rules. The MCP server must enforce them in code, not only in p
 
 ## Commands and tests
 
-- Always go through `make`; run `make` alone to list targets. `make install` installs the pre-commit hook, which runs `make lint` on every commit.
-- Run `make test` before every commit; CI runs it too, as the `test` check. Don't skip the hook with `--no-verify`: fix the file.
-- Until Phase 0, `make test` only checks that relative Markdown links resolve. Phase 0 adds the Python environment and pytest behind the same targets and keeps the CI job named `test`.
+- Always go through `make`; run `make` alone to list targets. It needs [uv](https://docs.astral.sh/uv/). `make install` creates `.venv` from `uv.lock` and installs the pre-commit hook, which runs `make lint` on every commit.
+- `make lint` checks the Markdown links, then `ruff check` and `ruff format --check`; `make format` fixes what it can.
+- Run `make test` before every commit: lint, the README package table check, then pytest. CI runs it too, as the `test` check. Don't skip the hook with `--no-verify`: fix the file.
+- **Never `pip install`.** Add dependencies to `pyproject.toml` with a line in `[tool.readme-packages.purpose]`, run `uv lock`, then `make readme`.
+
+## How to run it for review
+
+In the worktree (a new one has no `.venv`):
+
+```bash
+make install   # .venv from uv.lock, and the git hook
+make test      # lint, README table check, pytest
+```
+
+Nothing to start yet: there are no services. Later issues extend this section.
 
 ## Git
 
