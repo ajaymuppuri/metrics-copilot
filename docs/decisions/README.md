@@ -18,3 +18,4 @@ One file per decision: context, the decision, the alternatives considered, and c
 | [0012](0012-build-with-agents-harness.md) | Build the epic's issues with the agents-harness plugin | Accepted |
 | [0013](0013-git-workflow-like-metrics-platform.md) | Set up git and CI the way metrics-platform does | Accepted |
 | [0014](0014-conversational-dashboards.md) | Build dashboards by asking for them (future idea) | Proposed |
+| [0015](0015-team-aware-definitions.md) | The asker's team picks which definition an ambiguous term means | Accepted |

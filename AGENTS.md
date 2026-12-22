@@ -19,6 +19,7 @@ Work is tracked in epic [#1](https://github.com/ajaymuppuri/metrics-copilot/issu
 
 - metrics-platform owns the data, the dbt layers, the 15 certified MetricFlow metrics, the Metrics API and an MCP server with 5 tools. Summary: [`docs/background/metrics-platform-summary.md`](docs/background/metrics-platform-summary.md).
 - This repo **builds on** that server and its tools (it calls them or wraps them). It **does not edit** metrics-platform. If a change needs metrics-platform to change (a new metric, a column description, a new dimension), write it up as an issue for that repo instead of patching around it here.
+- **The list of teams lives in metrics-platform** (the dbt `groups` in its `dbt/models/_teams.yml`). Read it from the dbt manifest; never write a copy here. ([ADR-0015](docs/decisions/0015-team-aware-definitions.md))
 - metrics-platform's rules (layers, the single lake writer, pinned versions) still apply to anything this repo reads from it. This repo only **reads** the lake; it never writes to it.
 
 ## Non-negotiable rules for the copilot's behaviour
@@ -28,7 +29,7 @@ These are product rules. The MCP server must enforce them in code, not only in p
 1. **Never invent a metric.** Only the certified metrics in metrics-platform exist. A question about MRR, churn or anything else not in the list is refused or redirected, never computed ad hoc. ([ADR-0004](docs/decisions/0004-never-invent-metrics.md))
 2. **SQL only on `core_metrics`.** The SQL fallback is for non-metric questions and may read only `core_metrics.revenue_events`, `core_metrics.daily_revenue` and `core_metrics.experiment_visitors`, read-only. Its answers are labelled *uncertified*. A certified metric is always preferred when one fits. ([ADR-0005](docs/decisions/0005-sql-scope-core-metrics.md))
 3. **Always cite the source**: the certified metric, or the table the SQL read. ([ADR-0003](docs/decisions/0003-ambiguity-and-citation.md))
-4. **Ask back only when the readings change the numbers.** If two readings of a question give meaningfully different numbers, ask. Otherwise answer and state the assumption. ([ADR-0003](docs/decisions/0003-ambiguity-and-citation.md))
+4. **Ask back only when the readings change the numbers.** If two readings of a question give meaningfully different numbers, ask. Otherwise answer and state the assumption. ([ADR-0003](docs/decisions/0003-ambiguity-and-citation.md)) Once team-aware definitions are built, a known team's own definition settles the reading: answer with it and name the team. ([ADR-0015](docs/decisions/0015-team-aware-definitions.md))
 
 ## Where things live
 
