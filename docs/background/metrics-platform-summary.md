@@ -19,7 +19,7 @@ DuckLake on DuckDB (SQLite catalog, one writer at a time), dbt-core with microba
 
 ## Certified metrics (15)
 
-All marked `certified: true` with an owner and synonyms in their YAML.
+All marked `certified: true` with an owner and synonyms in their YAML. The owner is `ajay` everywhere today; [metrics-platform#75](https://github.com/ajaymuppuri/metrics-platform/issues/75) changes it to a team from a shared list ([ADR-0015](../decisions/0015-team-aware-definitions.md)).
 
 - Revenue (on `daily_revenue`, EUR): `gross_billed_revenue`, `purchases_revenue`, `discounts`, `credits`, `refunds`, `lost_chargebacks`, `chargeback_fees`, `net_revenue` (gross billed + purchases − discounts − credits − refunds − lost chargebacks; chargeback fees excluded), `card_payments`, `chargebacks_opened`, `chargeback_rate`.
 - Experiments (on `experiment_visitors`): `experiment_visitors`, `experiment_conversions`, `experiment_conversion_rate`, `experiment_excluded_visitors`.

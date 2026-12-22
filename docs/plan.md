@@ -5,7 +5,7 @@ Epic: [#1](https://github.com/ajaymuppuri/metrics-copilot/issues/1). Each phase 
 | Phase | Issue | Delivers | Status |
 |---|---|---|---|
 | 0 | [#2](https://github.com/ajaymuppuri/metrics-copilot/issues/2) | Eval harness, ~20 reviewed evals, baseline on metrics-platform's MCP server as it is today | Not started |
-| 1 | [#3](https://github.com/ajaymuppuri/metrics-copilot/issues/3) | Context engine: knowledge graph, column docs, glossary, `get_context`, citations | Not started |
+| 1 | [#3](https://github.com/ajaymuppuri/metrics-copilot/issues/3) | Context engine: knowledge graph, column docs, glossary, `get_context`, citations, team-aware definitions | Not started |
 | 2 | [#4](https://github.com/ajaymuppuri/metrics-copilot/issues/4) | Governed SQL tool on `core_metrics` | Not started |
 | 3 | [#5](https://github.com/ajaymuppuri/metrics-copilot/issues/5) | ~50 evals, Sonnet vs Haiku, context pruning | Not started |
 | 4 | [#6](https://github.com/ajaymuppuri/metrics-copilot/issues/6) | More sources in the knowledge graph | Not started |
@@ -27,7 +27,22 @@ Give Claude just enough context to answer correctly and cite its source.
 - Knowledge graph in DuckDB from the dbt manifest, MetricFlow and metrics-platform's ADRs ([ADR-0008](decisions/0008-knowledge-graph.md)).
 - Column descriptions; a glossary starting with "revenue", "conversion" and "org".
 - This repo's MCP server, building on metrics-platform's tools, adding `get_context` ([ADR-0006](decisions/0006-interface-claude-plus-mcp.md)).
-- **Done when:** the graph builds with one command; `get_context` returns relevant nodes; the server works in Claude Desktop; an eval rerun is compared with the baseline.
+- Team-aware definitions, below.
+- **Done when:** the graph builds with one command; `get_context` returns relevant nodes; the server works in Claude Desktop; the same "revenue" question gives a Finance and a Sales user their own metric; an eval rerun is compared with the baseline.
+
+### Team-aware definitions
+
+"Revenue" means `net_revenue` to Finance and `gross_billed_revenue` to Sales. When the server knows the asker's team, it answers with that team's certified metric and says so; otherwise it asks back ([ADR-0015](decisions/0015-team-aware-definitions.md)). Teams and users are dummies for now.
+
+| Issue | Delivers |
+|---|---|
+| [metrics-platform#75](https://github.com/ajaymuppuri/metrics-platform/issues/75) | The one list of teams, and a team owner on every metric. Comes first |
+| [#48](https://github.com/ajaymuppuri/metrics-copilot/issues/48) | Teams and metric owners in the graph, read from metrics-platform |
+| [#49](https://github.com/ajaymuppuri/metrics-copilot/issues/49) | User to team: a config stub, to be replaced by OAuth and identity-provider groups |
+| [#50](https://github.com/ajaymuppuri/metrics-copilot/issues/50) | Team readings in the glossary and `get_context`; answers state the team they assumed |
+| [#51](https://github.com/ajaymuppuri/metrics-copilot/issues/51), [#52](https://github.com/ajaymuppuri/metrics-copilot/issues/52) | Evals that ask the same question as two teams, reviewed by Ajay |
+
+Not included: access rules per team. They need real sign-in first.
 
 ## Phase 2: governed SQL
 
