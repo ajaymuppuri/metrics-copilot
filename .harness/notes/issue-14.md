@@ -40,3 +40,6 @@
 - For #15: call `describe_sources` only once the reference results are usable. An unknown metric is an `{"error": ...}` from `reference.run` but a `PlatformError` from `describe_sources`, which would stop the whole run.
 - Whichever of PR 64 and 65 merges second replaces `_queries` and `QUERY_KINDS` with `grade.queries`. The two merge without a conflict, so git won't remind anyone.
 - [for Ajay] The judge has still never been run for real. Run `make judge-check` once there are credentials, before the baseline (#18): taking the currency rule out of the prompt fails no test, so only that run can check it.
+
+## After round 2: implementer
+- #13 is merged, so the judge now uses `grade.queries`, as agreed in round 2. Same queries as before: only an `answer` eval can hold one.

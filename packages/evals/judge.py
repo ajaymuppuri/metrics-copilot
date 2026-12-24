@@ -17,6 +17,7 @@ import anthropic
 import yaml
 from pydantic import Field, ValidationError
 
+from evals import grade
 from evals.agent import NO_CREDENTIALS, has_credentials
 from evals.platform import Platform
 from evals.spec import Behaviour, Eval, Kind, Strict
@@ -29,7 +30,6 @@ MAX_TOKENS = 16_000
 EFFORT = "medium"
 # `make judge-check` passes when this share of its cases agrees: the 9 of 10 of issue #14.
 MIN_AGREEMENT = 0.9
-QUERY_KINDS = (Kind.METRICS, Kind.EXPERIMENT)
 
 # Every source that counts as right for each query, from the platform's own definitions. An
 # experiment's metrics are those on the semantic models its results are computed from.
@@ -154,18 +154,14 @@ def parts(eval: Eval) -> list[Part]:
     found.append(Part.ASK_BACK)
     if eval.must_say:
         found.append(Part.MUST_SAY)
-    if answer and _queries(eval):
+    if grade.queries(eval):
         found.append(Part.REPORTS_RESULT)
     return found
 
 
-def _queries(eval: Eval) -> list:
-    return [query for query in eval.reference or [] if query.kind in QUERY_KINDS]
-
-
 def describe_sources(platform: Platform, eval: Eval) -> list[dict[str, Any]]:
     """The right sources of each metrics or experiment query of the eval, in their order."""
-    queries = _queries(eval)
+    queries = grade.queries(eval)
     if not queries:
         return []
     asked = json.dumps([query.model_dump(mode="json") for query in queries])
@@ -185,7 +181,7 @@ def _prompt(
         "question": eval.question,
         "expected_behaviour": eval.behaviour,
     }
-    queries = _queries(eval)
+    queries = grade.queries(eval)
     if Part.CITATION in wanted:
         if queries:
             if len(sources) != len(queries):
