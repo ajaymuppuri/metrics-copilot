@@ -7,7 +7,7 @@
 - The loop is the SDK's tool runner with `async_mcp_tool`, so there is no bridge or loop of our own.
 - The runner turns any exception from a tool call into a tool error for the model. A dead server would then look like a tool error, so `_Session` remembers the failed call and the run ends as `error`.
 - Assumption: the runner is given `thread=False`, so every request carries the whole conversation and nothing is kept on the server.
-- Assumption: `max_tokens` is 16,000, the most that is safe without streaming.
+- Assumption: `max_tokens` is 16,000, a round number under the SDK's limit of about 21,000 without streaming.
 - Assumption: a reply cut short (`max_tokens`, `model_context_window_exceeded`) is `completed`, with its `stop_reason` recorded: it isn't an API or MCP failure.
 - Assumption: the server's environment is `Platform.env()` without the `ANTHROPIC_*` variables.
 - The tests are in `deployments/metrics-platform/tests/`, because they name metrics-platform's tools and metrics.

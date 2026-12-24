@@ -23,8 +23,11 @@ from evals.transcript import Outcome, ToolCall, Transcript, Usage
 
 MODEL = "claude-sonnet-5-6"
 EFFORT = "medium"
+# A judgement, not measured: an answer should take 3 to 5 requests (find the metric, read about it,
+# query it, answer), and this leaves room for retries. Check it against the first baseline run.
 MAX_REQUESTS = 15
-# Per reply. Larger values need streaming.
+# Per reply, thinking included: a round number, far more than an answer needs. Above about 21,000
+# the SDK insists on streaming.
 MAX_TOKENS = 16_000
 # For the server's start and for each of its calls. A server that hangs would stop the run for good.
 MCP_TIMEOUT_SECONDS = 60.0
