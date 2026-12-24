@@ -42,3 +42,10 @@
 ## Round 3: implementer (Ajay's request)
 - Ajay asked for more observability, to evaluate the tools: the text Claude writes between tool calls, and the time of each request and each call. `requests` now holds a `ModelRequest` (text, tokens, seconds) and a `ToolCall` says which request asked for it and how long it took. Grading (#13) reads none of these fields.
 - Not recorded: Claude's thinking.
+
+## Round 3: reviewer
+
+- Times, text and request numbers were right in every case I ran, including unknown tools, invalid input, a hang and a dead server. Merged with PR 64, all 140 tests pass.
+- The matching of times to calls relies on the SDK running a reply's calls in order. If the SDK starts running them in parallel, it needs another look.
+- Not checked: a real request (no credentials here).
+- [for Ajay] A request's time includes the SDK's waits and retries when the API is busy, so one slow request in an eval run may be the API, not Claude or our context.
