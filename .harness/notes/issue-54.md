@@ -24,3 +24,9 @@
 - Both must-fix findings are fixed: an eval keeps every warning, and two of three equal `differ` values has a test (it fails with `any` for `all`).
 - A `limit` without `order_by` is now invalid in `spec.py`. Two tests in `tests/test_grade.py` got an `order_by` for it; their expected values are unchanged.
 - One useless filter among several still gives no warning: the issue asks only about the whole `where`.
+
+## Round 2: reviewer
+
+- Both must-fix findings are fixed, and undoing each fix makes a test fail. The trial merge with PR 65 is still clean.
+- Not checked: an experiment with visitors, and the real golden evals.
+- [for Ajay] Still open from round 1: #16's five experiment evals make `make test` and CI fail until metrics-platform#77 is done.
