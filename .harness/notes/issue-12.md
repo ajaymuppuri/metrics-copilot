@@ -30,3 +30,11 @@
 - Assumption: the MCP time limit is 60 s, for the server's start and for each call. A real call takes seconds at most.
 - The design question: the runner stays as it is (`completed`, with the stop reason recorded), and PR 64 makes grading fail a cut-off reply.
 - The token total is `Transcript.total_usage`, a property, so the stored fields don't change.
+
+## Round 2: reviewer
+
+- All round 1 findings are fixed or settled. Each new test fails or never ends when its fix is taken out.
+- A server that blocks its process and ignores SIGTERM also ends as `error`, about 5 s after the limit.
+- Not checked: a real request (no credentials here), the 60 s default itself.
+- [for Ajay] The cut-off reply is failed by PR 64, not here, so merge PR 64 before any eval run counts.
+- [for Ajay] The PR description still says that MCP calls have no timeout. They have one now.
