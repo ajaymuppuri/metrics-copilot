@@ -1,0 +1,16 @@
+# Issue #12: Agent runner: Claude with the MCP server's tools
+
+## Ajay
+
+## Round 0: implementer
+
+- The loop is the SDK's tool runner with `async_mcp_tool`, so there is no bridge or loop of our own.
+- The runner turns any exception from a tool call into a tool error for the model. A dead server would then look like a tool error, so `_Session` remembers the failed call and the run ends as `error`.
+- Assumption: the runner is given `thread=False`, so every request carries the whole conversation and nothing is kept on the server.
+- Assumption: `max_tokens` is 16,000, the most that is safe without streaming.
+- Assumption: a reply cut short (`max_tokens`, `model_context_window_exceeded`) is `completed`, with its `stop_reason` recorded: it isn't an API or MCP failure.
+- Assumption: the server's environment is `Platform.env()` without the `ANTHROPIC_*` variables.
+- The tests are in `deployments/metrics-platform/tests/`, because they name metrics-platform's tools and metrics.
+- [for Ajay] No real `make ask` was run: there are no Anthropic credentials here.
+- [for Ajay] No server-side refusal `fallbacks`: a fallback would answer with another model, and the issue counts a refusal as a failed answer.
+- [for Ajay] No prompt caching is turned on, so the cache token counts will be 0 in real runs. If the eval cost matters, or the Claude app's cost should be mirrored, that is a change to ask for.

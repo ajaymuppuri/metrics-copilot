@@ -1,0 +1,203 @@
+"""Run one question as a user would in Claude, with an MCP server's tools, and record it.
+
+`run_question` starts the server over stdio and runs the Messages API tool loop until Claude stops.
+It grades nothing: it returns the Transcript that grading reads.
+
+    python -m evals.agent <deployment folder> "<question>"    (`make ask Q="..."`)
+"""
+
+import asyncio
+import datetime as dt
+import json
+import sys
+import time
+from pathlib import Path
+
+from anthropic import AsyncAnthropic
+from anthropic.lib.tools.mcp import async_mcp_tool
+from mcp import ClientSession, StdioServerParameters
+from mcp.client.stdio import stdio_client
+
+from evals.platform import Platform, PlatformError, find
+from evals.transcript import Outcome, ToolCall, Transcript, Usage
+
+MODEL = "claude-sonnet-5-6"
+EFFORT = "medium"
+MAX_REQUESTS = 15
+# Per reply. Larger values need streaming.
+MAX_TOKENS = 16_000
+
+
+def platform_server(platform: Platform) -> StdioServerParameters:
+    """The data platform's own MCP server, on the connected lake."""
+    # The server has no use for this process's Anthropic credentials.
+    env = {k: v for k, v in platform.env().items() if not k.startswith("ANTHROPIC_")}
+    script = platform.checkout / "packages" / "mcp_server" / "server.py"
+    return StdioServerParameters(command=str(platform.python), args=[str(script)], env=env)
+
+
+async def run_question(
+    question: str,
+    server: StdioServerParameters,
+    *,
+    model: str = MODEL,
+    client: AsyncAnthropic | None = None,
+) -> Transcript:
+    """One question, one turn. A failure of the API or the server is an outcome, not an exception."""
+    client = client or AsyncAnthropic()
+    calls: list[ToolCall] = []
+    requests: list[Usage] = []
+    reply = None
+    failure: BaseException | None = None
+    started = time.monotonic()
+    try:
+        async with stdio_client(server) as streams, ClientSession(*streams) as session:
+            instructions = (await session.initialize()).instructions
+            mcp = _Session(session)
+            runner = client.beta.messages.tool_runner(
+                model=model,
+                max_tokens=MAX_TOKENS,
+                output_config={"effort": EFFORT},
+                # The app's prompt isn't ours (ADR-0006), so no other help is added.
+                system=f"Today is {dt.date.today().isoformat()}.\n\n{instructions or ''}".strip(),
+                messages=[{"role": "user", "content": question}],
+                tools=[async_mcp_tool(t, mcp) for t in (await session.list_tools()).tools],
+                max_iterations=MAX_REQUESTS,
+                # Every request carries the whole conversation: nothing is kept on the server.
+                thread=False,
+            )
+            async for reply in runner:
+                requests.append(_usage(reply.usage))
+                if reply.stop_reason != "tool_use":
+                    continue  # the runner stops here, and runs no tool of this reply
+                # Runs the tools once: the runner sends this same response back to the model.
+                response = await runner.generate_tool_call_response()
+                calls += _calls(reply, response)
+                if mcp.failure:
+                    failure = mcp.failure
+                    break
+    except Exception as error:  # noqa: BLE001 - one failed run must not stop an eval run
+        failure = error
+    stop_reason = reply.stop_reason if reply else None
+    return Transcript(
+        question=question,
+        model=model,
+        outcome=_outcome(failure, stop_reason, len(requests)),
+        error=_describe(failure) if failure else None,
+        final_text="".join(b.text for b in reply.content if b.type == "text") if reply else "",
+        tool_calls=calls,
+        stop_reason=stop_reason,
+        requests=requests,
+        seconds=time.monotonic() - started,
+    )
+
+
+class _Session:
+    """The MCP session, remembering a failed call.
+
+    The tool runner hands any exception to the model as a tool error. A tool's own error comes back
+    as a result, so an exception here means the server or the connection failed.
+    """
+
+    def __init__(self, session: ClientSession):
+        self.session = session
+        self.failure: Exception | None = None
+
+    async def call_tool(self, name: str, arguments: dict):
+        try:
+            return await self.session.call_tool(name, arguments)
+        except Exception as error:
+            self.failure = error
+            raise
+
+
+def _calls(reply, response) -> list[ToolCall]:
+    results = {r["tool_use_id"]: r for r in response["content"]}
+    calls = []
+    for block in reply.content:
+        if block.type != "tool_use":
+            continue
+        result = results[block.id]
+        content = result["content"]
+        if not isinstance(content, str):
+            content = "\n".join(c["text"] for c in content if c["type"] == "text")
+        calls.append(
+            ToolCall(
+                name=block.name,
+                input=block.input,
+                result=content,
+                is_error=result.get("is_error", False),
+            )
+        )
+    return calls
+
+
+def _usage(usage) -> Usage:
+    return Usage(
+        input=usage.input_tokens,
+        output=usage.output_tokens,
+        cache_read=usage.cache_read_input_tokens or 0,
+        cache_write=usage.cache_creation_input_tokens or 0,
+    )
+
+
+def _outcome(failure: BaseException | None, stop_reason: str | None, requests: int) -> Outcome:
+    if failure:
+        return Outcome.ERROR
+    if stop_reason == "refusal":
+        return Outcome.MODEL_REFUSAL
+    # Claude wanted to go on, and the limit stopped it.
+    if requests == MAX_REQUESTS and stop_reason in ("tool_use", "pause_turn"):
+        return Outcome.MAX_TURNS
+    return Outcome.COMPLETED
+
+
+def _describe(error: BaseException) -> str:
+    # The MCP client's task groups wrap what is raised inside them.
+    while isinstance(error, BaseExceptionGroup):
+        error = error.exceptions[0]
+    return f"{type(error).__name__}: {error}"
+
+
+def report(transcript: Transcript) -> str:
+    """The answer and its tool calls, for a person to read."""
+    lines = [transcript.final_text or "(no answer)", "", "Tool calls:"]
+    for call in transcript.tool_calls:
+        lines.append(f"  {call.name} {json.dumps(call.input)}")
+        if call.is_error:
+            lines.append(f"    error: {call.result}")
+    if not transcript.tool_calls:
+        lines.append("  none")
+    stopped = f" ({transcript.stop_reason})" if transcript.stop_reason else ""
+    lines.append("")
+    lines.append(
+        f"{transcript.outcome}{stopped}, {transcript.model}, "
+        f"{len(transcript.requests)} requests, {transcript.seconds:.1f}s"
+    )
+    if transcript.error:
+        lines.append(transcript.error)
+    return "\n".join(lines)
+
+
+def main(deployment: Path, question: str) -> None:
+    if not question.strip():
+        sys.exit('Ask a question: make ask Q="..."')
+    client = AsyncAnthropic()
+    # What the SDK found in the environment or an `ant auth login` profile.
+    if not (client.api_key or client.auth_token or client.credentials):
+        sys.exit(
+            "No Anthropic credentials. Run `ant auth login` or set ANTHROPIC_API_KEY "
+            "(never commit a key)."
+        )
+    try:
+        server = platform_server(find(deployment))
+    except PlatformError as error:
+        sys.exit(str(error))
+    transcript = asyncio.run(run_question(question, server, client=client))
+    print(report(transcript))
+    if transcript.outcome != Outcome.COMPLETED:
+        sys.exit(1)
+
+
+if __name__ == "__main__":
+    main(Path(sys.argv[1]), sys.argv[2])

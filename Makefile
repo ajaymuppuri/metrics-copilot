@@ -11,7 +11,11 @@ UV := $(or $(shell command -v uv 2>/dev/null),$(LOCAL_BIN)/uv)
 # Which folder of deployments/ to work on (ADR-0016).
 DEPLOYMENT ?= metrics-platform
 DEPLOYMENT_DIR := deployments/$(DEPLOYMENT)
-.PHONY: help install platform connect evals-check test lint format hooks readme
+# The question for `make ask`. Exported, so the recipe reads it from the environment and quotes in it
+# can't break the command.
+Q ?=
+export Q
+.PHONY: help install platform connect ask evals-check test lint format hooks readme
 
 help: ## Show this help
 	@awk 'BEGIN {FS = ":.*## "} /^[a-zA-Z_-]+:.*## / {printf "  \033[36m%-20s\033[0m %s\n", $$1, $$2}' $(MAKEFILE_LIST)
@@ -25,6 +29,9 @@ platform: ## Check out the data platform at its pinned commit into data/platform
 
 connect: ## Show the data platform's checkout and lake (METRICS_PLATFORM_DIR=<path> picks another)
 	PYTHONPATH=packages $(UV) run --frozen python -m evals.platform $(DEPLOYMENT_DIR)
+
+ask: ## Ask Claude one question with the platform's MCP tools (Q="..."; needs Anthropic credentials)
+	@PYTHONPATH=packages $(UV) run --frozen python -m evals.agent $(DEPLOYMENT_DIR) "$$Q"
 
 evals-check: ## Validate every eval file and count them by category and status
 	PYTHONPATH=packages $(UV) run --frozen python -m evals.spec $(DEPLOYMENT_DIR)
