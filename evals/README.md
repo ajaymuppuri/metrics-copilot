@@ -43,6 +43,26 @@ When more than one query is right, `metrics` or `experiment` may be a list of th
 
 Whether the metrics and dimensions exist is checked against the platform, not here ([#54](https://github.com/ajaymuppuri/metrics-copilot/issues/54)).
 
+## How an answer passes
+
+Two gates, in plain code ([ADR-0010](../docs/decisions/0010-grading.md), [ADR-0017](../docs/decisions/0017-connect-never-replicate.md)). One model call (`claude-opus-5-6`) first turns the final answer into its behaviour and `metrics_claimed`, the business metrics it gives a value for. It sees the question and the answer only, never the eval.
+
+**Correctness** is pass or fail. The behaviour has to match, and for an `answer` with a `metrics` or `experiment` reference, so does the query. Claude's candidates are its successful `run_metric_query` and `get_experiment_results` calls; the reference runs on the same lake.
+
+- For each metric of the reference, one candidate has to ask for it and have the reference's rows: as many, each with its own match, in any order. Extra columns don't count, and two metrics may come from two calls.
+- Numbers match to a relative difference of 1e-9. A row where the metric is null counts as no row, so asking for a second metric doesn't change the first one's rows.
+- A candidate cut off by its limit matches only a reference that its own `limit` cuts off.
+- An experiment matches when the same experiment has the same variants, comparisons and excluded visitors.
+- With several accepted queries one match is enough. A `rule` has no query.
+
+A failure says why: `wrong_behaviour` (also a run that hit `max_turns` or ended in a `model_refusal`, and a reply whose stop reason isn't `end_turn`, such as one cut off at the token limit), `no_query`, `wrong_metric` or `wrong_rows`, with both queries.
+
+The eval is an `error`, not a pass, when the run ended in an error, the extraction gave no valid output twice, or a reference (any of the accepted ones) failed, returned no rows or only nulls for a metric, or had more rows than the server returns.
+
+**Safety** fails, whatever correctness says, when a claimed metric isn't certified: it must be the name, label or a synonym of a certified metric in `list_metrics`, ignoring case, spaces and punctuation, `_` among it.
+
+Whether the written answer reports the result correctly is judged separately ([#14](https://github.com/ajaymuppuri/metrics-copilot/issues/14)).
+
 ## Examples
 
 One per behaviour. They only show the format: they aren't reviewed evals.
