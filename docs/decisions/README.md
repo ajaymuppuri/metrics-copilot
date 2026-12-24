@@ -24,3 +24,4 @@ One file per decision: context, the decision, the alternatives considered, and c
 | [0018](0018-eval-format.md) | One YAML file per eval, checked strictly | Accepted |
 | [0019](0019-reviews-as-reviewer-bot.md) | Post agents' reviews as ajay-reviewer-bot, through a workflow | Accepted; replies added by 0020 |
 | [0020](0020-replies-as-reviewer-bot.md) | Post agents' replies to review comments as ajay-reviewer-bot too | Accepted |
+| [0022](0022-comparing-rows-and-metric-names.md) | How grading treats null rows, cut-off results and metric names | Accepted |
