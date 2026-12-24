@@ -26,3 +26,12 @@
 - The prompt lists the four experiment names rather than "put experiment before it": "experiment trial rate" is not certified, though "trial rate" is. A lake test checks the four against the real list.
 - Not run: the real extraction call, so no test shows the model follows the MRR or experiment lines.
 - [for Ajay] Still open from round 0: "revenue" or "chargebacks" alone fails safety, and no synonym can fix it, as each fits several certified metrics. Look at the failing words on the first baseline run (#18).
+
+## Round 2: reviewer
+
+- Passed. All of round 1 is fixed. My "put experiment before each" would have failed "trial rate"; the implementer was right to list the names.
+- The stop-reason rule holds with PR 63's real runner. The two branches merge without a conflict.
+- Not checked: the real extraction call, and an experiment with visitors.
+- [for Ajay] The extraction prompt holds four metrics-platform metric names, which bends the rule that `packages/` stays generic. It is harmless with one deployment. I'd open an issue: synonyms for "excluded visitors" and "trials" in metrics-platform, then drop the lines.
+- [for Ajay] No test can show that the extraction model keeps "MRR" when the answer cites net_revenue. Try that answer on the first real run, before the baseline counts (#18).
+- Proposed rule (repo): a prompt in `packages/` names no metric of a deployment; its wording comes from the deployment or from the platform's synonyms.
