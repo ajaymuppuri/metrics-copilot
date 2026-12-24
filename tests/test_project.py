@@ -44,7 +44,7 @@ def test_make_ask_passes_a_dollar_sign_on_unchanged():
     question = 'Who paid over $500 in "Nov", and what is $(shell echo this)?'
     root = Path(__file__).resolve().parent.parent
     # `echo` stands in for uv, so the recipe prints what it would run.
-    command = ["make", "ask", "UV=echo"]
+    command = ["make", "--no-print-directory", "ask", "UV=echo"]
     for args, env in (([f"Q={question}"], {}), ([], {"Q": question})):
         result = subprocess.run(
             command + args,
