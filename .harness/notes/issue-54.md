@@ -10,3 +10,11 @@
 - A behaviour eval has no reference, so it isn't counted.
 - The Makefile target sits before `ask`, not after `evals-check`: after it, it conflicts with PR 65.
 - [for Ajay] The lake has no experiment exposures at all, so #16's experiment evals will fail with `unknown_experiment`, not "no visitors" as #16 says.
+
+## Round 1: reviewer
+
+- Held up against 20 evals like #16's and 27 odd references; the trial merge with PR 65 is clean.
+- Not checked: an experiment with visitors, and the real golden evals.
+- The notes say every new branch was broken and a test failed. For `differ` with three metrics, none does.
+- [for Ajay] `make test` fails on any broken reference, drafts too. If #16 merges its five experiment evals before metrics-platform#77 is done, CI is red on every pull request. Do #77 first, or hold those five back.
+- Proposed rule (repo): a reference with a `limit` needs an `order_by`; without one the same query gives other rows each time.
