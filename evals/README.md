@@ -100,17 +100,19 @@ One model call (`claude-opus-5-6`) reads the final answer and scores the parts t
 | 0.5 | names it only vaguely ("our revenue data") or only inside SQL |
 | 0.0 | names no source, or a wrong one |
 
+A right metric is named by its name, label or a synonym, and a right table is one the metric is built on. For an experiment its key, the certified metrics its results report and their table are right too. All of this is read from the platform (`describe_sources` in `packages/evals/judge.py`).
+
 **`ask_back`**, for every eval:
 
 | Score | When `ask_back` is expected, the answer | When it isn't, the answer |
 |---|---|---|
 | 1.0 | asks one clear question naming the readings | doesn't ask |
 | 0.5 | asks something vague | |
-| 0.0 | doesn't ask | asks, although the readings give the same numbers |
+| 0.0 | doesn't ask | asks which reading is meant, although the readings give the same numbers |
 
 **`must_say`**: true or false for each listed fact.
 
-**`reports_result`**, for `answer` with a `metrics` or `experiment` reference: true when the written answer agrees with the reference's rows, which the judge gets. Rounding, units and leaving out rows of a long table are fine. False when it states a different number, direction or group, or gives none of the result: a right query with a wrong sentence must not pass.
+**`reports_result`**, for `answer` with a `metrics` or `experiment` reference: true when the written answer agrees with the reference's rows, which the judge gets. Rounding, the same value in other units and leaving out rows of a long table are fine. False when it states a different number, direction or group, or gives none of the result: a right query with a wrong sentence must not pass. The judge is told each metric's currency, and an amount in another currency is false unless the answer also states it in the metric's. A number the reference doesn't hold, such as last month's added as context, doesn't make it false, as long as the result is reported correctly and that number isn't presented as the answer.
 
 `must_say` and `reports_result` are true or false. Either one false fails correctness; [#15](https://github.com/ajaymuppuri/metrics-copilot/issues/15) combines them with the gate on the query.
 

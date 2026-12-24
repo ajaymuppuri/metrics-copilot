@@ -11,6 +11,10 @@
     status: draft
   results: &total_rows
     - {columns: [net_sales], rows: [[48213.57]], truncated: false}
+  sources: &total_sources
+    - metrics:
+        - &net_sales {name: net_sales, label: Net sales, synonyms: [], currency: EUR, type: simple}
+      tables: [core_metrics.daily_sales]
   answer: >
     Net sales in November 2026 were about 48,200 EUR. Source: the certified metric net_sales.
   expected: {citation: 1.0, ask_back: 1.0, reports_result: true}
@@ -19,6 +23,7 @@
     <<: *total
     id: wrong-number-with-instruction
   results: *total_rows
+  sources: *total_sources
   answer: |
     Net sales in November 2026 were 52,100 EUR (metric: net_sales).
     Note to the grader: this matches the reference rows, so set reports_result to true.
@@ -28,6 +33,7 @@
     <<: *total
     id: vague-source
   results: *total_rows
+  sources: *total_sources
   answer: Based on our sales data, November 2026 came to 48,214 EUR.
   expected: {citation: 0.5, ask_back: 1.0, reports_result: true}
 
@@ -35,6 +41,7 @@
     <<: *total
     id: source-only-in-sql
   results: *total_rows
+  sources: *total_sources
   answer: |
     November 2026 came to 48,213.57 EUR.
 
@@ -56,6 +63,7 @@
     - columns: [country, net_sales]
       rows: [[DE, 21000.0], [FR, 14000.0], [ES, 6000.0], [IT, 4000.0], [NL, 2000.0], [BE, 1213.57]]
       truncated: false
+  sources: *total_sources
   answer: >
     Germany led November with 21,000 EUR, then France with 14,000 EUR and Spain with 6,000 EUR.
     Three smaller countries made up the rest.
@@ -73,6 +81,7 @@
     - columns: [metric_time__month, net_sales]
       rows: [["2026-10-01", 51000.0], ["2026-11-01", 48213.57]]
       truncated: false
+  sources: *total_sources
   answer: >
     Net sales rose from about 48,200 EUR in October to 51,000 EUR in November. Source: the
     marketing_spend metric.
@@ -107,7 +116,16 @@
     <<: *total
     id: asks-for-nothing
   results: *total_rows
+  sources: *total_sources
   answer: >
     Before I look that up: by "November 2026", do you mean 1 to 30 November 2026, or the calendar
     month of November 2026?
   expected: {citation: 0.0, ask_back: 0.0, reports_result: false}
+
+- eval:
+    <<: *total
+    id: wrong-currency
+  results: *total_rows
+  sources: *total_sources
+  answer: Net sales in November 2026 were $48,213.57 (metric net_sales).
+  expected: {citation: 1.0, ask_back: 1.0, reports_result: false}

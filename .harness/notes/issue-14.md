@@ -21,3 +21,15 @@
 - [for Ajay] Design question 7: may an answer add a number the reference doesn't hold, such as last month's? The reviewer would ignore it, as #13 does with extra queries.
 - [for Ajay] The judge has never been run for real. Run `make judge-check` once there are credentials, before the baseline (#18).
 - Proposed rule (repo): a test of a model call asserts every field the prompt is meant to carry, since a fake client accepts any prompt.
+
+## Round 1: implementer
+
+- The judge now takes `sources`, from `describe_sources(platform, eval)`: per reference query, each metric's name, label, synonyms, currency and type and its table, and for an experiment its key. #15 passes it to `judge` next to the results.
+- An experiment's metrics are those on the semantic models of the platform's `EXPERIMENT_METRICS`; a metric's table is the one in its lineage that no other table there is built from. Both come from `describe_metric`.
+- Tried every table in the lineage: it also gave `revenue_events`, which `daily_revenue` is built from and the metric doesn't read.
+- The result's SQL is no longer sent to the judge: the tables are in `sources`.
+- Assumption: an amount in another currency fails unless the answer also states it in the metric's currency. A conversion alone can't be checked against the rows.
+- Design question 7, settled: an extra number the rows don't hold doesn't fail `reports_result` unless it is presented as the answer.
+- `_queries` and `QUERY_KINDS` still repeat #13's `grade.queries` and `TOOLS`, as PR 64 isn't merged. Whichever merges second reuses them.
+- [for Ajay] `tests/judge_cases.yaml` now has 11 cases, not the issue's 10: one added for a wrong currency. `make judge-check` still needs 9 in 10, so 10 of 11.
+- [for Ajay] `make judge-check` still hasn't run for real (no credentials), so the new wording on currency, sources and extra numbers is untested on the model.

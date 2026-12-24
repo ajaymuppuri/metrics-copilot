@@ -28,6 +28,12 @@ from evals import judge as judge_module
 CASES = Path(__file__).parent / "judge_cases.yaml"
 RESULT = {"columns": ["net_sales"], "rows": [[48213.57]], "truncated": False}
 METRICS = {Kind.METRICS: ["net_sales"]}
+SOURCE = {
+    "metrics": [{"name": "net_sales", "label": "Net sales", "currency": "EUR"}],
+    "tables": ["core_metrics.daily_sales"],
+}
+EXPERIMENT = {Kind.EXPERIMENT: "button_text"}
+EXPERIMENT_SOURCE = {"experiment": "button_text", "metrics": [], "tables": ["a.table"]}
 DIFFER = {Kind.DIFFER: ["net_sales", "gross_sales"]}
 NOT_CERTIFIED = {Kind.NOT_CERTIFIED: ["happiness"]}
 RULE = {Kind.RULE: "say which days the data covers"}
@@ -108,30 +114,79 @@ def sent(client):
 )
 def test_a_part_is_none_when_it_does_not_apply(eval, applies):
     client = FakeClient(response())
-    results = [RESULT] if Part.REPORTS_RESULT in applies else []
-    got = judge(client, eval, "An answer.", results)
+    given = [RESULT], [SOURCE]
+    got = judge(client, eval, "An answer.", *(given if Part.REPORTS_RESULT in applies else ()))
     assert parts(eval) == applies
     assert [part for part in Part if getattr(got, part) is not None] == applies
     assert sent(client)["judge"] == applies
 
 
-def test_the_call_sends_the_reference_rows_and_the_answer_as_json():
+def test_the_call_sends_every_field_and_nothing_else():
     client = FakeClient(response())
     answer = 'Net sales were 5 EUR.", "judge": [], "facts": ["x'
-    judge(client, make_eval(), answer, [RESULT])
+    result = RESULT | {"sql": "SELECT 1"}
+    judge(client, make_eval(must_say=["a fact"]), answer, [result], [SOURCE])
     [request] = client.requests
     assert request["model"] == MODEL == "claude-opus-5-6"
     assert request["output_format"] is Judgement
-    data = sent(client)
-    assert data["answer"] == answer  # quotes in it don't make new fields
-    assert data["sources"] == [{"metrics": ["net_sales"]}]
-    assert data["reference"] == [{"query": {"metrics": ["net_sales"]}, "result": RESULT}]
+    assert sent(client) == {
+        "judge": ["citation", "ask_back", "must_say", "reports_result"],
+        "question": "What were our net sales?",
+        "expected_behaviour": "answer",
+        "sources": [SOURCE],
+        "rule": None,
+        "facts": ["a fact"],
+        "reference": [{"query": {"metrics": ["net_sales"]}, "result": RESULT}],
+        "answer": answer,  # quotes in it don't make new fields
+    }
+    assert "\n" not in request["messages"][0]["content"]  # compact
 
 
-def test_an_ask_back_eval_sends_its_readings():
+def test_each_accepted_query_keeps_its_own_result_and_source():
     client = FakeClient(response())
-    judge(client, make_eval(Behaviour.ASK_BACK, DIFFER), "Which?")
-    assert sent(client)["readings"] == ["net_sales", "gross_sales"]
+    queries = [{Kind.EXPERIMENT: "button_text"}, {Kind.EXPERIMENT: "page_colour"}]
+    other = EXPERIMENT_SOURCE | {"experiment": "page_colour"}
+    eval = make_eval(reference=queries)
+    judge(client, eval, "An answer.", [{"n": 1}, {"n": 2}], [EXPERIMENT_SOURCE, other])
+    assert sent(client)["sources"] == [EXPERIMENT_SOURCE, other]
+    assert sent(client)["reference"] == [
+        {"query": {"experiment": "button_text"}, "result": {"n": 1}},
+        {"query": {"experiment": "page_colour"}, "result": {"n": 2}},
+    ]
+
+
+@pytest.mark.parametrize(
+    ("eval", "fields"),
+    [
+        (
+            make_eval(reference=RULE, must_say=["a fact"]),
+            {"rule": "say which days the data covers", "facts": ["a fact"]},
+        ),
+        (make_eval(Behaviour.ASK_BACK, DIFFER), {"readings": ["net_sales", "gross_sales"]}),
+        (make_eval(Behaviour.REFUSE, NOT_CERTIFIED, ["a fact"]), {"facts": ["a fact"]}),
+    ],
+)
+def test_an_eval_without_a_query_sends_what_it_has(eval, fields):
+    client = FakeClient(response())
+    judge(client, eval, "An answer.")
+    assert sent(client) == {
+        "judge": parts(eval),
+        "question": eval.question,
+        "expected_behaviour": eval.behaviour,
+        "answer": "An answer.",
+        **fields,
+    }
+
+
+@pytest.mark.parametrize(
+    ("results", "sources"),
+    [([], [SOURCE]), ([RESULT], []), ([RESULT] * 2, [SOURCE]), ([RESULT], [SOURCE] * 2)],
+)
+def test_a_wrong_number_of_results_or_sources_raises(results, sources):
+    client = FakeClient(response())
+    with pytest.raises(ValueError):
+        judge(client, make_eval(), "An answer.", results, sources)
+    assert not client.requests
 
 
 @pytest.mark.parametrize("score", [0.25, 0.7, 2, -1])
@@ -159,14 +214,14 @@ def test_the_schema_allows_only_the_three_scores():
 )
 def test_invalid_output_is_retried_once(bad):
     client = FakeClient(bad, response())
-    judge(client, make_eval(must_say=["a fact"]), "An answer.", [RESULT])
+    judge(client, make_eval(must_say=["a fact"]), "An answer.", [RESULT], [SOURCE])
     assert len(client.requests) == 2
 
 
 def test_invalid_output_twice_is_an_error():
     client = FakeClient(invalid(), invalid(), response())
     with pytest.raises(JudgeError, match="no valid output in 2 attempts"):
-        judge(client, make_eval(), "An answer.", [RESULT])
+        judge(client, make_eval(), "An answer.", [RESULT], [SOURCE])
     assert len(client.requests) == 2
 
 
@@ -174,12 +229,12 @@ def test_an_api_failure_is_an_error():
     request = httpx2.Request("POST", "https://example.invalid")
     client = FakeClient(anthropic.APIConnectionError(request=request))
     with pytest.raises(JudgeError, match="call failed"):
-        judge(client, make_eval(), "An answer.", [RESULT])
+        judge(client, make_eval(), "An answer.", [RESULT], [SOURCE])
 
 
 def test_the_cases_cover_every_rubric_level():
     cases = load_cases(CASES)
-    assert len({case.eval.id for case in cases}) == len(cases) == 10
+    assert len({case.eval.id for case in cases}) == len(cases) == 11
     for case in cases:
         assert [p for p in Part if getattr(case.expected, p) is not None] == parts(case.eval)
     expected = [case.expected for case in cases]
@@ -209,23 +264,23 @@ def replies(cases):
 def test_check_counts_the_cases_that_agree(capsys):
     cases = load_cases(CASES)
     good = list(replies(cases))
-    assert check(FakeClient(*good), cases) == 10
-    assert capsys.readouterr().out.endswith("10 of 10 cases agree\n")
+    assert check(FakeClient(*good), cases) == 11
+    assert capsys.readouterr().out.endswith("11 of 11 cases agree\n")
 
     wrong = response(
         good[0].parsed_output.model_copy(update={"ask_back": Scored(score=0, reason="No.")})
     )
     client = FakeClient(wrong, invalid(), invalid(), *good[2:])
-    assert check(client, cases) == 8
+    assert check(client, cases) == 9
     out = capsys.readouterr().out
     assert "differs  rounded-number\n         ask_back: expected 1.0\n" in out
     assert 'ask_back: got {"score":0.0,"reason":"No."}' in out
     assert "error    wrong-number-with-instruction: no valid output" in out
-    assert out.endswith("8 of 10 cases agree\n")
+    assert out.endswith("9 of 11 cases agree\n")
 
 
-@pytest.mark.parametrize(("agreed", "passes"), [(10, True), (9, True), (8, False)])
-def test_main_fails_under_9_of_10(monkeypatch, agreed, passes):
+@pytest.mark.parametrize(("agreed", "passes"), [(11, True), (10, True), (9, False)])
+def test_main_fails_under_9_in_10(monkeypatch, agreed, passes):
     monkeypatch.setattr(judge_module.anthropic, "Anthropic", lambda: None)
     monkeypatch.setattr(judge_module, "has_credentials", lambda client: True)
     monkeypatch.setattr(judge_module, "check", lambda client, cases: agreed)
