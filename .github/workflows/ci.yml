@@ -28,7 +28,7 @@ jobs:
           path: |
             data/platform
             ~/.duckdb/extensions
-          key: platform-${{ runner.os }}-${{ hashFiles('deployments/*/source.yaml', 'scripts/checkout_platform.py') }}
+          key: platform-${{ runner.os }}-${{ hashFiles('deployments/*/source.yaml', 'scripts/checkout_platform.py', 'packages/evals/platform.py') }}
 
       - name: Install
         run: make install
