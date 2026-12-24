@@ -26,6 +26,8 @@ EFFORT = "medium"
 MAX_REQUESTS = 15
 # Per reply. Larger values need streaming.
 MAX_TOKENS = 16_000
+# For the server's start and for each of its calls. A server that hangs would stop the run for good.
+MCP_TIMEOUT_SECONDS = 60.0
 
 
 def platform_server(platform: Platform) -> StdioServerParameters:
@@ -42,6 +44,7 @@ async def run_question(
     *,
     model: str = MODEL,
     client: AsyncAnthropic | None = None,
+    mcp_timeout: float = MCP_TIMEOUT_SECONDS,
 ) -> Transcript:
     """One question, one turn. A failure of the API or the server is an outcome, not an exception."""
     client = client or AsyncAnthropic()
@@ -49,33 +52,42 @@ async def run_question(
     requests: list[Usage] = []
     reply = None
     failure: BaseException | None = None
-    started = time.monotonic()
+    seconds = 0.0
     try:
-        async with stdio_client(server) as streams, ClientSession(*streams) as session:
+        async with (
+            stdio_client(server) as streams,
+            ClientSession(*streams, read_timeout_seconds=mcp_timeout) as session,
+        ):
             instructions = (await session.initialize()).instructions
             mcp = _Session(session)
-            runner = client.beta.messages.tool_runner(
-                model=model,
-                max_tokens=MAX_TOKENS,
-                output_config={"effort": EFFORT},
-                # The app's prompt isn't ours (ADR-0006), so no other help is added.
-                system=f"Today is {dt.date.today().isoformat()}.\n\n{instructions or ''}".strip(),
-                messages=[{"role": "user", "content": question}],
-                tools=[async_mcp_tool(t, mcp) for t in (await session.list_tools()).tools],
-                max_iterations=MAX_REQUESTS,
-                # Every request carries the whole conversation: nothing is kept on the server.
-                thread=False,
-            )
-            async for reply in runner:
-                requests.append(_usage(reply.usage))
-                if reply.stop_reason != "tool_use":
-                    continue  # the runner stops here, and runs no tool of this reply
-                # Runs the tools once: the runner sends this same response back to the model.
-                response = await runner.generate_tool_call_response()
-                calls += _calls(reply, response)
-                if mcp.failure:
-                    failure = mcp.failure
-                    break
+            tools = [async_mcp_tool(t, mcp) for t in (await session.list_tools()).tools]
+            # The server is already running in Claude, so its start and stop aren't timed.
+            started = time.monotonic()
+            try:
+                runner = client.beta.messages.tool_runner(
+                    model=model,
+                    max_tokens=MAX_TOKENS,
+                    output_config={"effort": EFFORT},
+                    # The app's prompt isn't ours (ADR-0006), so no other help is added.
+                    system=f"Today is {dt.date.today().isoformat()}.\n\n{instructions or ''}".strip(),
+                    messages=[{"role": "user", "content": question}],
+                    tools=tools,
+                    max_iterations=MAX_REQUESTS,
+                    # Every request carries the whole conversation: nothing is kept on the server.
+                    thread=False,
+                )
+                async for reply in runner:
+                    requests.append(_usage(reply.usage))
+                    if reply.stop_reason != "tool_use":
+                        continue  # the runner stops here, and runs no tool of this reply
+                    # Runs the tools once: the runner sends this same response back to the model.
+                    response = await runner.generate_tool_call_response()
+                    calls += _calls(reply, response)
+                    if mcp.failure:
+                        failure = mcp.failure
+                        break
+            finally:
+                seconds = time.monotonic() - started
     except Exception as error:  # noqa: BLE001 - one failed run must not stop an eval run
         failure = error
     stop_reason = reply.stop_reason if reply else None
@@ -88,7 +100,7 @@ async def run_question(
         tool_calls=calls,
         stop_reason=stop_reason,
         requests=requests,
-        seconds=time.monotonic() - started,
+        seconds=seconds,
     )
 
 

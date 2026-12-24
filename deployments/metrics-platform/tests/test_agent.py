@@ -81,8 +81,8 @@ def use(name, tool_input, call_id="toolu_1"):
     return {"type": "tool_use", "id": call_id, "name": name, "input": tool_input}
 
 
-def ask(api, server):
-    return asyncio.run(run_question(QUESTION, server, client=api.client()))
+def ask(api, server, **options):
+    return asyncio.run(run_question(QUESTION, server, client=api.client(), **options))
 
 
 def test_the_model_gets_the_five_tools_and_only_the_date_and_instructions(server):
@@ -152,7 +152,7 @@ def test_a_tool_error_goes_back_to_the_model_and_the_run_goes_on(server):
     assert transcript.final_text == "No certified metric covers that."
 
 
-def test_tokens_are_counted_for_each_request(server):
+def test_tokens_are_counted_for_each_request_and_summed(server):
     cached = {"cache_read_input_tokens": 30, "cache_creation_input_tokens": 40}
     api = FakeApi(
         message(
@@ -168,6 +168,7 @@ def test_tokens_are_counted_for_each_request(server):
         Usage(input=100, output=20, cache_read=30, cache_write=40),
         Usage(input=200, output=50),
     ]
+    assert transcript.total_usage == Usage(input=300, output=70, cache_read=30, cache_write=40)
 
 
 def test_the_run_stops_after_the_request_limit(server):
@@ -215,6 +216,19 @@ def test_a_server_that_does_not_start_is_an_error():
     assert transcript.outcome == Outcome.ERROR
     assert "FileNotFoundError" in transcript.error
     assert api.requests == []
+    assert transcript.seconds == 0
+
+
+def test_a_server_that_never_answers_its_start_is_an_error():
+    api = FakeApi(message("end_turn", text("Done.")))
+    silent = StdioServerParameters(
+        command=sys.executable, args=["-c", "import sys; sys.stdin.read()"]
+    )
+    transcript = ask(api, silent, mcp_timeout=1)
+
+    assert transcript.outcome == Outcome.ERROR
+    assert "'initialize' timed out" in transcript.error
+    assert api.requests == []
 
 
 # A server that exits instead of answering its one tool.
@@ -241,5 +255,34 @@ def test_a_server_that_dies_during_a_call_is_an_error_not_a_tool_error():
 
     assert transcript.outcome == Outcome.ERROR
     assert "Connection closed" in transcript.error
+    assert [call.is_error for call in transcript.tool_calls] == [True]
+    assert len(api.requests) == 1
+
+
+# A server whose one tool never returns.
+HANGING_SERVER = """
+import asyncio
+from mcp.server.mcpserver import MCPServer
+
+server = MCPServer(name="hanging", log_level="CRITICAL")
+
+
+@server.tool()
+async def hang() -> str:
+    await asyncio.Event().wait()
+
+
+server.run("stdio")
+"""
+
+
+def test_a_call_that_never_returns_is_an_error():
+    api = FakeApi(message("tool_use", use("hang", {})), message("end_turn", text("Done.")))
+    server = StdioServerParameters(command=sys.executable, args=["-c", HANGING_SERVER])
+    # Long enough for the server to start.
+    transcript = ask(api, server, mcp_timeout=5)
+
+    assert transcript.outcome == Outcome.ERROR
+    assert "'tools/call' timed out" in transcript.error
     assert [call.is_error for call in transcript.tool_calls] == [True]
     assert len(api.requests) == 1

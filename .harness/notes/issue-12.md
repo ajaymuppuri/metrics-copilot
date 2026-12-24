@@ -23,3 +23,10 @@
 - Not checked: a real request (no credentials here), the SDK's retries, `ant auth login` profiles.
 - [for Ajay] A reply cut off at the token limit counts as `completed`, and grading in #13 doesn't look at the stop reason, so a cut-off answer could pass. I'd have #13 fail it. Asked as a design question on the PR.
 - Proposed rule (repo): every call to another process or service has a time limit, and a test that it ends when the other side hangs.
+
+## Round 1: implementer
+
+- Fixed the three must-fixes and took the `seconds` suggestion. A run whose server fails before the first request now records 0 seconds.
+- Assumption: the MCP time limit is 60 s, for the server's start and for each call. A real call takes seconds at most.
+- The design question: the runner stays as it is (`completed`, with the stop reason recorded), and PR 64 makes grading fail a cut-off reply.
+- The token total is `Transcript.total_usage`, a property, so the stored fields don't change.

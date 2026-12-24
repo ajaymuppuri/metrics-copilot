@@ -12,8 +12,9 @@ UV := $(or $(shell command -v uv 2>/dev/null),$(LOCAL_BIN)/uv)
 DEPLOYMENT ?= metrics-platform
 DEPLOYMENT_DIR := deployments/$(DEPLOYMENT)
 # The question for `make ask`. Exported, so the recipe reads it from the environment and quotes in it
-# can't break the command.
+# can't break the command. `value` keeps make from expanding a `$` in it.
 Q ?=
+override Q := $(value Q)
 export Q
 .PHONY: help install platform connect ask evals-check test lint format hooks readme
 

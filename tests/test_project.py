@@ -1,3 +1,4 @@
+import os
 import shutil
 import subprocess
 import sys
@@ -37,3 +38,20 @@ def test_no_file_in_packages_names_the_deployments_folder():
         and b"deployments/" in path.read_bytes()
     ]
     assert named == []
+
+
+def test_make_ask_passes_a_dollar_sign_on_unchanged():
+    question = 'Who paid over $500 in "Nov", and what is $(shell echo this)?'
+    root = Path(__file__).resolve().parent.parent
+    # `echo` stands in for uv, so the recipe prints what it would run.
+    command = ["make", "ask", "UV=echo"]
+    for args, env in (([f"Q={question}"], {}), ([], {"Q": question})):
+        result = subprocess.run(
+            command + args,
+            cwd=root,
+            env=os.environ | env,
+            check=True,
+            capture_output=True,
+            text=True,
+        )
+        assert result.stdout.endswith(f" {question}\n")
