@@ -45,7 +45,7 @@ These are product rules. The MCP server must enforce them in code, not only in p
 | `Makefile` | Every command goes through `make`; run `make` alone to list targets |
 | [`deployments/metrics-platform/`](deployments/metrics-platform/) | What is specific to metrics-platform: `source.yaml` (pinned commit, checkout, readable tables) and its lake tests |
 | `pyproject.toml`, `uv.lock` | The Python 3.12 environment, managed by uv |
-| [`packages/`](packages/) | Generic code; `packages/evals/` is the eval harness, and its `platform.py` the connection to the data platform |
+| [`packages/`](packages/) | Generic code; `packages/evals/` is the eval harness, its `platform.py` the connection to the data platform and its `agent.py` the run of one question with the MCP server's tools |
 | [`tests/`](tests/) | pytest tests, run by `make test` |
 | [`evals/`](evals/README.md) | The eval format (`README.md`) and `behaviour/`, rule tests that hold for any data platform |
 | `deployments/metrics-platform/` | What is specific to metrics-platform: `source.yaml`, golden evals in `evals/golden/`, lake tests |
@@ -93,6 +93,7 @@ These are product rules. The MCP server must enforce them in code, not only in p
 - `make lint` validates the eval files (`make evals-check`) and checks the Markdown links, then `ruff check` and `ruff format --check`; `make format` fixes what it can. Ruff also checks Python code blocks inside Markdown, including `.harness/` reports.
 - The tests need a lake: a metrics-platform checkout where its `make install` and `make lake` have run. It is `../metrics-platform`, or `METRICS_PLATFORM_DIR=<path>`. `make connect` prints the checkout, its commit, the lake and its latest day; a commit other than the pinned one only warns. `make test` never builds a lake, and fails without one.
 - Without a metrics-platform checkout (CI, a new machine), `make platform` clones it into `data/platform` at the commit in `deployments/metrics-platform/source.yaml` and runs its `make install` and `make lake`; then use `METRICS_PLATFORM_DIR=data/platform`. It does nothing if that commit's lake is there. It only changes a clone it made itself (marked in its `.git`) and stops on anything else at `data/platform`, a symlink too; after an interrupted or failed run, run it again. metrics-platform's `make lake` refuses while its Dagster or API is running. `DEPLOYMENT=<name>` picks another folder of `deployments/`.
+- `make ask Q="What was net revenue in November 2026?"` asks Claude one question with metrics-platform's MCP tools on the connected lake, and prints the answer and each step to it: Claude's text, the tool calls, time and tokens. It calls the real Claude API, so it costs money and needs credentials: `ANTHROPIC_API_KEY` in the environment, or an `ant auth login` profile. **Never commit a key** or write one in a file of this repo. `make test` needs none and never calls the API.
 - Run `make test` before every commit: lint, the README package table check, then pytest. CI runs it too, as the `test` check. Don't skip the hook with `--no-verify`: fix the file.
 - **Never `pip install`.** Add dependencies to `pyproject.toml` with a line in `[tool.readme-packages.purpose]`, run `uv lock`, then `make readme`.
 
@@ -104,6 +105,8 @@ In the worktree (a new one has no `.venv`, and `../metrics-platform` doesn't lea
 uv sync --frozen   # not `make install`: that repoints the shared git hook at this worktree's .venv
 make platform      # only if you have no checkout with a lake to point at; takes a few minutes
 METRICS_PLATFORM_DIR=data/platform make connect   # or your checkout's path
+# Optional, needs Anthropic credentials and costs money:
+METRICS_PLATFORM_DIR=data/platform make ask Q="What was net revenue in November 2026?"
 METRICS_PLATFORM_DIR=data/platform make test
 ```
 
