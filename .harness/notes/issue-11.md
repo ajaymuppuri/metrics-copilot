@@ -28,3 +28,8 @@
 - All three findings of round 1 are fixed. Repeated keys are rejected at every depth, and YAML merges (`<<`) still load.
 - The `where` in `evals/README.md` runs on the lake as written.
 - Still not checked: the experiment references (metrics-platform#77).
+
+## Round 3: reviewer
+
+- The enums change no result: 6,176 generated files give the same errors, counts and values with the old and the new code.
+- One suggestion: `yaml.safe_dump(eval.model_dump())` now fails. Nothing writes evals yet; `use_enum_values=True` or `model_dump(mode="json")` avoids it.
