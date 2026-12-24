@@ -1,6 +1,6 @@
 # ADR-0019: Post agents' reviews as ajay-reviewer-bot, through a workflow
 
-- **Status:** Accepted
+- **Status:** Accepted; replies to review comments added by [ADR-0020](0020-replies-as-reviewer-bot.md)
 - **Date:** 2026-12-24
 
 ## Context
@@ -11,10 +11,9 @@ The agents run in Claude cloud sessions. There, the network proxy replaces the s
 
 ## Decision
 
-- The `bot-review` workflow holds the app's ID and key as repository secrets (`REVIEWER_APP_ID`, `REVIEWER_APP_KEY`), and posts as the app.
+- The `bot-review` workflow holds the app's ID and key as repository secrets (`REVIEWER_APP_ID`, `REVIEWER_APP_KEY`), and posts the review as the app.
 - An agent starts it with one `gh api` call, given in `AGENTS.md`.
-- It also posts agents' replies to review comments. Ajay asked for this after an agent's reply had appeared under Ajay's name.
-- Its reviews are comment reviews only. As before, the verdict is in the review's first line. `verdict=approve` waits for Ajay's OK, a rule Ajay set for all reviews that is now written in `AGENTS.md`.
+- It posts comment reviews only. As before, the verdict is in the review's first line. `verdict=approve` waits for Ajay's OK, a rule Ajay set for all reviews that is now written in `AGENTS.md`.
 - `harness-review.yml` accepts the bot's reviews as well as the owner's. Both repos now differ from the agents-harness copy by that change.
 
 ## Alternatives considered
@@ -28,5 +27,5 @@ The agents run in Claude cloud sessions. There, the network proxy replaces the s
 - The key is only in the repositories' secrets. Cloud sessions no longer need `REVIEWER_APP_ID` and `REVIEWER_APP_KEY_B64`.
 - A review takes a few seconds longer to appear, and a failed run has to be noticed: the agent checks that the review is there.
 - Anyone with write access to the repo can post as the bot. Today that is Ajay and the agents working for Ajay.
-- Commits and pull requests still come from Ajay's account.
+- Replies in review threads, commits and pull requests still come from Ajay's account.
 - Copying a newer `harness-review.yml` from agents-harness would drop the change, unless it is made there too.

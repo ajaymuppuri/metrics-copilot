@@ -116,7 +116,7 @@ gh api repos/ajaymuppuri/metrics-copilot/actions/workflows/bot-review.yml/dispat
 ```
 
 - Post it as soon as the review finishes, with findings or without. Line comments go in `-F 'inputs[comments]=@comments.json'` (the format is in `.github/workflows/bot-review.yml`).
-- **An agent's reply to a review comment goes through the bot too.** Give the thread's first comment as `reply_to`, and leave `commit` and `comments` out:
+- **An agent's reply to a review comment goes through the bot too** ([ADR-0020](docs/decisions/0020-replies-as-reviewer-bot.md)). Give the thread's first comment as `reply_to`, and leave `commit` and `comments` out:
 
   ```bash
   gh api repos/ajaymuppuri/metrics-copilot/actions/workflows/bot-review.yml/dispatches -f ref=main \
