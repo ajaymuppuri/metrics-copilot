@@ -164,11 +164,47 @@ def test_tokens_are_counted_for_each_request_and_summed(server):
     )
     transcript = ask(api, server)
 
-    assert transcript.requests == [
+    assert [request.usage for request in transcript.requests] == [
         Usage(input=100, output=20, cache_read=30, cache_write=40),
         Usage(input=200, output=50),
     ]
     assert transcript.total_usage == Usage(input=300, output=70, cache_read=30, cache_write=40)
+
+
+def test_each_step_is_recorded_with_its_text_and_time(server):
+    api = FakeApi(
+        message("tool_use", text("Which metrics are there?"), use("list_metrics", {})),
+        message(
+            "tool_use",
+            text("Net revenue fits."),
+            use("no_such_tool", {}, "toolu_1"),
+            use("run_metric_query", QUERY, "toolu_2"),
+        ),
+        message("end_turn", text("Here it is.")),
+    )
+    transcript = ask(api, server)
+
+    assert [request.text for request in transcript.requests] == [
+        "Which metrics are there?",
+        "Net revenue fits.",
+        "Here it is.",
+    ]
+    calls = transcript.tool_calls
+    assert [(call.name, call.request) for call in calls] == [
+        ("list_metrics", 0),
+        ("no_such_tool", 1),
+        ("run_metric_query", 1),
+    ]
+    # The unknown tool never reached the server, and doesn't take the next call's time.
+    assert [call.seconds > 0 for call in calls] == [True, False, True]
+    assert all(request.seconds > 0 for request in transcript.requests)
+    # The steps are parts of the whole, and none is counted twice.
+    steps = sum(step.seconds for step in [*transcript.requests, *calls])
+    assert steps <= transcript.seconds
+
+    printed = report(transcript)
+    order = ["Which metrics are there?", "list_metrics {}", "Net revenue fits.", "no_such_tool {}"]
+    assert sorted(order, key=printed.index) == order
 
 
 def test_the_run_stops_after_the_request_limit(server):

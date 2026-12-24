@@ -38,3 +38,7 @@
 - Not checked: a real request (no credentials here), the 60 s default itself.
 - [for Ajay] The cut-off reply is failed by PR 64, not here, so merge PR 64 before any eval run counts.
 - [for Ajay] The PR description still says that MCP calls have no timeout. They have one now.
+
+## Round 3: implementer (Ajay's request)
+- Ajay asked for more observability, to evaluate the tools: the text Claude writes between tool calls, and the time of each request and each call. `requests` now holds a `ModelRequest` (text, tokens, seconds) and a `ToolCall` says which request asked for it and how long it took. Grading (#13) reads none of these fields.
+- Not recorded: Claude's thinking.

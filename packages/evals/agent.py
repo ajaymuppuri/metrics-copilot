@@ -10,7 +10,9 @@ import asyncio
 import datetime as dt
 import json
 import sys
+import textwrap
 import time
+from collections import deque
 from pathlib import Path
 
 from anthropic import AsyncAnthropic
@@ -19,7 +21,7 @@ from mcp import ClientSession, StdioServerParameters
 from mcp.client.stdio import stdio_client
 
 from evals.platform import Platform, PlatformError, find
-from evals.transcript import Outcome, ToolCall, Transcript, Usage
+from evals.transcript import ModelRequest, Outcome, ToolCall, Transcript, Usage
 
 MODEL = "claude-sonnet-5-6"
 EFFORT = "medium"
@@ -52,7 +54,7 @@ async def run_question(
     """One question, one turn. A failure of the API or the server is an outcome, not an exception."""
     client = client or AsyncAnthropic()
     calls: list[ToolCall] = []
-    requests: list[Usage] = []
+    requests: list[ModelRequest] = []
     reply = None
     failure: BaseException | None = None
     seconds = 0.0
@@ -65,7 +67,7 @@ async def run_question(
             mcp = _Session(session)
             tools = [async_mcp_tool(t, mcp) for t in (await session.list_tools()).tools]
             # The server is already running in Claude, so its start and stop aren't timed.
-            started = time.monotonic()
+            started = asked = time.monotonic()
             try:
                 runner = client.beta.messages.tool_runner(
                     model=model,
@@ -80,15 +82,22 @@ async def run_question(
                     thread=False,
                 )
                 async for reply in runner:
-                    requests.append(_usage(reply.usage))
+                    requests.append(
+                        ModelRequest(
+                            text=_text(reply),
+                            usage=_usage(reply.usage),
+                            seconds=time.monotonic() - asked,
+                        )
+                    )
                     if reply.stop_reason != "tool_use":
                         continue  # the runner stops here, and runs no tool of this reply
                     # Runs the tools once: the runner sends this same response back to the model.
                     response = await runner.generate_tool_call_response()
-                    calls += _calls(reply, response)
+                    calls += _calls(reply, response, len(requests) - 1, mcp.timings)
                     if mcp.failure:
                         failure = mcp.failure
                         break
+                    asked = time.monotonic()
             finally:
                 seconds = time.monotonic() - started
     except Exception as error:  # noqa: BLE001 - one failed run must not stop an eval run
@@ -99,7 +108,7 @@ async def run_question(
         model=model,
         outcome=_outcome(failure, stop_reason, len(requests)),
         error=_describe(failure) if failure else None,
-        final_text="".join(b.text for b in reply.content if b.type == "text") if reply else "",
+        final_text=_text(reply) if reply else "",
         tool_calls=calls,
         stop_reason=stop_reason,
         requests=requests,
@@ -108,7 +117,7 @@ async def run_question(
 
 
 class _Session:
-    """The MCP session, remembering a failed call.
+    """The MCP session, remembering a failed call and how long each call took.
 
     The tool runner hands any exception to the model as a tool error. A tool's own error comes back
     as a result, so an exception here means the server or the connection failed.
@@ -117,16 +126,24 @@ class _Session:
     def __init__(self, session: ClientSession):
         self.session = session
         self.failure: Exception | None = None
+        self.timings: deque[tuple[str, float]] = deque()  # of the calls `_calls` hasn't read yet
 
     async def call_tool(self, name: str, arguments: dict):
+        started = time.monotonic()
         try:
             return await self.session.call_tool(name, arguments)
         except Exception as error:
             self.failure = error
             raise
+        finally:
+            self.timings.append((name, time.monotonic() - started))
 
 
-def _calls(reply, response) -> list[ToolCall]:
+def _text(reply) -> str:
+    return "".join(b.text for b in reply.content if b.type == "text")
+
+
+def _calls(reply, response, request: int, timings: deque[tuple[str, float]]) -> list[ToolCall]:
     results = {r["tool_use_id"]: r for r in response["content"]}
     calls = []
     for block in reply.content:
@@ -136,12 +153,16 @@ def _calls(reply, response) -> list[ToolCall]:
         content = result["content"]
         if not isinstance(content, str):
             content = "\n".join(c["text"] for c in content if c["type"] == "text")
+        # The runner runs a reply's calls in order, and answers one for an unknown tool itself.
+        timed = timings and timings[0][0] == block.name
         calls.append(
             ToolCall(
                 name=block.name,
                 input=block.input,
                 result=content,
                 is_error=result.get("is_error", False),
+                request=request,
+                seconds=timings.popleft()[1] if timed else 0.0,
             )
         )
     return calls
@@ -175,14 +196,21 @@ def _describe(error: BaseException) -> str:
 
 
 def report(transcript: Transcript) -> str:
-    """The answer and its tool calls, for a person to read."""
-    lines = [transcript.final_text or "(no answer)", "", "Tool calls:"]
-    for call in transcript.tool_calls:
-        lines.append(f"  {call.name} {json.dumps(call.input)}")
-        if call.is_error:
-            lines.append(f"    error: {call.result}")
-    if not transcript.tool_calls:
-        lines.append("  none")
+    """The answer and the steps to it, for a person to read."""
+    lines = [transcript.final_text or "(no answer)", "", "Steps:"]
+    for number, request in enumerate(transcript.requests):
+        usage = request.usage
+        lines.append(
+            f"{number + 1}. Claude, {request.seconds:.1f}s, "
+            f"{usage.input} tokens in, {usage.output} out"
+        )
+        calls = [call for call in transcript.tool_calls if call.request == number]
+        if calls and request.text:
+            lines.append(textwrap.indent(request.text, "   "))
+        for call in calls:
+            lines.append(f"   {call.name} {json.dumps(call.input)}, {call.seconds:.1f}s")
+            if call.is_error:
+                lines.append(f"     error: {call.result}")
     stopped = f" ({transcript.stop_reason})" if transcript.stop_reason else ""
     lines.append("")
     lines.append(

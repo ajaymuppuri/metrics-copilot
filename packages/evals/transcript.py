@@ -22,15 +22,25 @@ class ToolCall(Record):
     input: dict[str, Any]
     result: str  # the text the model was given: JSON when the tool succeeded
     is_error: bool = False
+    request: int = 0  # the place in `requests` of the reply that asked for this call
+    seconds: float = 0.0  # 0 when the call never reached the server, as for an unknown tool
 
 
 class Usage(Record):
-    """The tokens of one model request."""
+    """The tokens of one model request, or of several together."""
 
     input: int = 0
     output: int = 0
     cache_read: int = 0
     cache_write: int = 0
+
+
+class ModelRequest(Record):
+    """One request to the model, and what its reply says beside the tool calls."""
+
+    text: str = ""  # the last request's text is the final answer
+    usage: Usage = Usage()
+    seconds: float = 0.0
 
 
 class Transcript(Record):
@@ -41,12 +51,15 @@ class Transcript(Record):
     final_text: str = ""
     tool_calls: list[ToolCall] = []
     stop_reason: str | None = None
-    requests: list[Usage] = []
+    requests: list[ModelRequest] = []
     seconds: float = 0.0
 
     @property
     def total_usage(self) -> Usage:
         """The tokens of all requests together."""
         return Usage(
-            **{name: sum(getattr(r, name) for r in self.requests) for name in Usage.model_fields}
+            **{
+                name: sum(getattr(r.usage, name) for r in self.requests)
+                for name in Usage.model_fields
+            }
         )
