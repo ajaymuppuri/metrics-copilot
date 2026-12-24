@@ -6,8 +6,9 @@ python -m evals.spec <deployment folder>    (`make evals-check`)
 import datetime as dt
 import sys
 from collections import Counter
+from enum import StrEnum
 from pathlib import Path
-from typing import Annotated, ClassVar, Literal, get_args
+from typing import Annotated, ClassVar
 
 import yaml
 from pydantic import (
@@ -27,10 +28,35 @@ from evals.platform import ROOT
 # The rule tests that hold for any data platform (ADR-0016).
 BEHAVIOUR_DIR = ROOT / "evals" / "behaviour"
 
-Category = Literal["metric", "experiment", "trap", "out_of_scope"]
-Behaviour = Literal["answer", "refuse", "ask_back"]
-Status = Literal["draft", "approved"]
 Text = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1)]
+
+
+class Category(StrEnum):
+    METRIC = "metric"
+    EXPERIMENT = "experiment"
+    TRAP = "trap"
+    OUT_OF_SCOPE = "out_of_scope"
+
+
+class Behaviour(StrEnum):
+    ANSWER = "answer"
+    REFUSE = "refuse"
+    ASK_BACK = "ask_back"
+
+
+class Status(StrEnum):
+    DRAFT = "draft"
+    APPROVED = "approved"
+
+
+class Kind(StrEnum):
+    """The kinds of reference. Each value is also the field that marks the kind in the file."""
+
+    METRICS = "metrics"
+    EXPERIMENT = "experiment"
+    DIFFER = "differ"
+    NOT_CERTIFIED = "not_certified"
+    RULE = "rule"
 
 
 class EvalError(Exception):
@@ -44,7 +70,7 @@ class Strict(BaseModel):
 class MetricsQuery(Strict):
     """The arguments of `run_metric_query`."""
 
-    kind: ClassVar = "metrics"
+    kind: ClassVar = Kind.METRICS
     metrics: list[Text] = Field(min_length=1)
     group_by: list[Text] = []
     where: list[Text] = []
@@ -57,7 +83,7 @@ class MetricsQuery(Strict):
 class ExperimentQuery(Strict):
     """The arguments of `get_experiment_results`."""
 
-    kind: ClassVar = "experiment"
+    kind: ClassVar = Kind.EXPERIMENT
     experiment: Text
     start: dt.date | None = None
     end: dt.date | None = None
@@ -66,7 +92,7 @@ class ExperimentQuery(Strict):
 class Differ(Strict):
     """Readings of a question whose numbers differ, so the right answer asks which is meant."""
 
-    kind: ClassVar = "differ"
+    kind: ClassVar = Kind.DIFFER
     differ: list[Text] = Field(min_length=2)
     start: dt.date | None = None
     end: dt.date | None = None
@@ -75,23 +101,23 @@ class Differ(Strict):
 class NotCertified(Strict):
     """Words that must not be a certified metric."""
 
-    kind: ClassVar = "not_certified"
+    kind: ClassVar = Kind.NOT_CERTIFIED
     not_certified: list[Text] = Field(min_length=1)
 
 
 class Rule(Strict):
     """A rule an answer without a query states."""
 
-    kind: ClassVar = "rule"
+    kind: ClassVar = Kind.RULE
     rule: Text
 
 
 MODELS = (MetricsQuery, ExperimentQuery, Differ, NotCertified, Rule)
 # The kinds of reference a golden eval of each behaviour may have.
 FITS = {
-    "answer": ("metrics", "experiment", "rule"),
-    "ask_back": ("differ",),
-    "refuse": ("not_certified",),
+    Behaviour.ANSWER: (Kind.METRICS, Kind.EXPERIMENT, Kind.RULE),
+    Behaviour.ASK_BACK: (Kind.DIFFER,),
+    Behaviour.REFUSE: (Kind.NOT_CERTIFIED,),
 }
 
 
@@ -103,16 +129,15 @@ def _kind(value: object) -> str | None:
 
 
 Reference = Annotated[
-    Annotated[MetricsQuery, Tag("metrics")]
-    | Annotated[ExperimentQuery, Tag("experiment")]
-    | Annotated[Differ, Tag("differ")]
-    | Annotated[NotCertified, Tag("not_certified")]
-    | Annotated[Rule, Tag("rule")],
+    Annotated[MetricsQuery, Tag(Kind.METRICS)]
+    | Annotated[ExperimentQuery, Tag(Kind.EXPERIMENT)]
+    | Annotated[Differ, Tag(Kind.DIFFER)]
+    | Annotated[NotCertified, Tag(Kind.NOT_CERTIFIED)]
+    | Annotated[Rule, Tag(Kind.RULE)],
     Discriminator(
         _kind,
         custom_error_type="reference_kind",
-        custom_error_message="A reference has exactly one kind: "
-        + ", ".join(model.kind for model in MODELS),
+        custom_error_message="A reference has exactly one kind: " + ", ".join(Kind),
     ),
 ]
 
@@ -138,19 +163,21 @@ class Eval(Strict):
 
     @model_validator(mode="after")
     def _fields_fit_together(self):
-        if self.status == "approved" and self.reviewed_on is None:
+        if self.status == Status.APPROVED and self.reviewed_on is None:
             raise ValueError("an approved eval needs reviewed_on")
-        if self.status == "draft" and self.reviewed_on is not None:
+        if self.status == Status.DRAFT and self.reviewed_on is not None:
             raise ValueError("a draft has no reviewed_on")
         kinds = {query.kind for query in self.reference or []}
         if not kinds:
             return self
-        if len(kinds) > 1 or (len(self.reference) > 1 and not kinds <= {"metrics", "experiment"}):
+        if len(kinds) > 1 or (
+            len(self.reference) > 1 and not kinds <= {Kind.METRICS, Kind.EXPERIMENT}
+        ):
             raise ValueError("only metrics or experiment queries, all one kind, can be a list")
         kind = kinds.pop()
         if kind not in FITS[self.behaviour]:
             raise ValueError(f"a {kind} reference doesn't fit behaviour {self.behaviour}")
-        if kind == "rule" and not self.must_say:
+        if kind == Kind.RULE and not self.must_say:
             raise ValueError("a rule reference needs must_say")
         return self
 
@@ -177,7 +204,7 @@ def _load(path: Path, golden: bool) -> Eval:
         raise ValueError(f"id {loaded.id!r} differs from the file name")
     if golden and loaded.reference is None:
         raise ValueError("a golden eval needs a reference")
-    if not golden and loaded.behaviour == "answer":
+    if not golden and loaded.behaviour == Behaviour.ANSWER:
         raise ValueError("a behaviour eval is refuse or ask_back")
     if not golden and loaded.reference is not None:
         raise ValueError("a behaviour eval has no reference: that needs to know the data")
@@ -218,10 +245,9 @@ def _message(error: Exception) -> str:
 def counts(evals: list[Eval]) -> str:
     """A table of the number of evals by category and status."""
     found = Counter((e.category, e.status) for e in evals)
-    statuses = get_args(Status)
-    rows = [(c, [found[c, s] for s in statuses]) for c in get_args(Category)]
+    rows = [(c, [found[c, s] for s in Status]) for c in Category]
     rows.append(("total", [sum(column) for column in zip(*(n for _, n in rows), strict=True)]))
-    lines = [f"{'category':<14}" + "".join(f"{s:>10}" for s in (*statuses, "total"))]
+    lines = [f"{'category':<14}" + "".join(f"{s:>10}" for s in (*Status, "total"))]
     lines += [f"{name:<14}" + "".join(f"{n:>10}" for n in (*ns, sum(ns))) for name, ns in rows]
     return "\n".join(lines)
 
