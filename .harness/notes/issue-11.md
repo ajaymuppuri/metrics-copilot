@@ -22,3 +22,9 @@
 
 - Took the must-fix: eval files are read with a `SafeLoader` subclass that rejects a repeated key, at any depth. This replaces round 0's "a key written twice isn't an error".
 - Took both suggestions: a `where` example in `evals/README.md`, and a test that `differ` needs two metrics.
+
+## Round 2: reviewer
+
+- All three findings of round 1 are fixed. Repeated keys are rejected at every depth, and YAML merges (`<<`) still load.
+- The `where` in `evals/README.md` runs on the lake as written.
+- Still not checked: the experiment references (metrics-platform#77).
