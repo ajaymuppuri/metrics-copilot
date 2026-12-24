@@ -1,6 +1,6 @@
 # ADR-0012: Build the epic's issues with the agents-harness plugin
 
-- **Status:** Accepted
+- **Status:** Accepted; `harness-review.yml` is no longer an unchanged copy ([ADR-0019](0019-reviews-as-reviewer-bot.md))
 - **Date:** 2026-12-21
 
 ## Context
