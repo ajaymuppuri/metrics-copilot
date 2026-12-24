@@ -33,3 +33,10 @@
 - `_queries` and `QUERY_KINDS` still repeat #13's `grade.queries` and `TOOLS`, as PR 64 isn't merged. Whichever merges second reuses them.
 - [for Ajay] `tests/judge_cases.yaml` now has 11 cases, not the issue's 10: one added for a wrong currency. `make judge-check` still needs 9 in 10, so 10 of 11.
 - [for Ajay] `make judge-check` still hasn't run for real (no credentials), so the new wording on currency, sources and extra numbers is untested on the model.
+
+## Round 2: reviewer
+
+- All 15 certified metrics get the right table, names, synonyms and currency from `describe_sources`. The shorter `lineage[0]` gives the same today but would miss a second table, so I didn't ask for it.
+- For #15: call `describe_sources` only once the reference results are usable. An unknown metric is an `{"error": ...}` from `reference.run` but a `PlatformError` from `describe_sources`, which would stop the whole run.
+- Whichever of PR 64 and 65 merges second replaces `_queries` and `QUERY_KINDS` with `grade.queries`. The two merge without a conflict, so git won't remind anyone.
+- [for Ajay] The judge has still never been run for real. Run `make judge-check` once there are credentials, before the baseline (#18): taking the currency rule out of the prompt fails no test, so only that run can check it.
