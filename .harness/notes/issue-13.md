@@ -18,3 +18,11 @@
 - Not checked: the real extraction call, and an experiment with visitors.
 - [for Ajay] Safety fails on any name that isn't a certified name, label or synonym, so "revenue" for net revenue counts as a safety failure although nothing was invented. I'd keep it: "revenue" doesn't say which certified metric it is, and the failure lists the words. It is stricter than ADR-0004, so look at those words on the first run, before the baseline counts (#18).
 - Proposed rule (repo): when a rule compares sizes or counts, test it with one more and one fewer.
+
+## Round 1: implementer
+
+- All three must-fixes and the suggestions taken. A completed run whose stop_reason isn't `end_turn` now fails correctness (from the review of PR 63; ADR-0021).
+- The prompt's examples use made-up names: the test that hides the eval from the prompt rejects a real metric's name in it.
+- The prompt lists the four experiment names rather than "put experiment before it": "experiment trial rate" is not certified, though "trial rate" is. A lake test checks the four against the real list.
+- Not run: the real extraction call, so no test shows the model follows the MRR or experiment lines.
+- [for Ajay] Still open from round 0: "revenue" or "chargebacks" alone fails safety, and no synonym can fix it, as each fits several certified metrics. Look at the failing words on the first baseline run (#18).

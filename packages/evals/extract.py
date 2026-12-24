@@ -23,11 +23,18 @@ behaviour, one of:
 
 metrics_claimed: every business metric the answer gives a value for, each once. A value the
 answer only offers to look up doesn't count.
-- Name the metric as the answer names it. If the answer says which metric definition it used,
-  use that name.
+- Name the metric as the answer names it, even when the answer says which metric definition it
+  used. Use the definition's name instead only when the answer's own word is a shorter or looser
+  word for that same metric, such as "sales" for a definition called net_sales. A different
+  metric keeps its own name: for "Your MRR was 5 EUR (net_sales definition)", list "MRR", not
+  "net_sales".
+- Write the name without backticks, and without its abbreviation or a currency in brackets.
 - Leave out words for the period, the grouping, the currency and "total".
-- In an answer about an A/B test, its visitors are "experiment visitors" and its conversions
-  "experiment conversions".
+- In an answer about an A/B test, use these names for its counts and rate:
+  "experiment visitors" for visitors;
+  "experiment excluded visitors" for visitors left out, such as those who saw two variants;
+  "experiment conversions" for conversions, trials or trial starts;
+  "experiment conversion rate" for the conversion rate or trial rate.
 - A change, difference, share, lift, p-value or interval of a metric isn't a metric of its own:
   name the metric it is about.
 - An average or a ratio that is a measure of its own, such as revenue per customer or a churn

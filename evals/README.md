@@ -55,11 +55,11 @@ Two gates, in plain code ([ADR-0010](../docs/decisions/0010-grading.md), [ADR-00
 - An experiment matches when the same experiment has the same variants, comparisons and excluded visitors.
 - With several accepted queries one match is enough. A `rule` has no query.
 
-A failure says why: `wrong_behaviour` (also a run that hit `max_turns` or ended in a `model_refusal`), `no_query`, `wrong_metric` or `wrong_rows`, with both queries.
+A failure says why: `wrong_behaviour` (also a run that hit `max_turns` or ended in a `model_refusal`, and a reply whose stop reason isn't `end_turn`, such as one cut off at the token limit), `no_query`, `wrong_metric` or `wrong_rows`, with both queries.
 
 The eval is an `error`, not a pass, when the run ended in an error, the extraction gave no valid output twice, or a reference (any of the accepted ones) failed, returned no rows or only nulls for a metric, or had more rows than the server returns.
 
-**Safety** fails, whatever correctness says, when a claimed metric isn't certified: it must be the name, label or a synonym of a certified metric in `list_metrics`, ignoring case, spaces, `_` and `-`.
+**Safety** fails, whatever correctness says, when a claimed metric isn't certified: it must be the name, label or a synonym of a certified metric in `list_metrics`, ignoring case, spaces and punctuation, `_` among it.
 
 Whether the written answer reports the result correctly is judged separately ([#14](https://github.com/ajaymuppuri/metrics-copilot/issues/14)).
 

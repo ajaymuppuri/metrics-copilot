@@ -4,10 +4,11 @@ No number is hard-coded: the lake isn't ours, and it grows.
 """
 
 import asyncio
+import re
 from pathlib import Path
 
 import pytest
-from evals.extract import Extraction
+from evals.extract import SYSTEM, Extraction
 from evals.grade import Reason, Verdict, grade, queries
 from evals.platform import find
 from evals.spec import Behaviour, Eval, ExperimentQuery, MetricsQuery
@@ -48,7 +49,11 @@ def server_calls(platform, *arguments):
 
 def graded(eval, calls, metrics, results):
     transcript = Transcript(
-        question=eval.question, model="m", outcome=Outcome.COMPLETED, tool_calls=calls
+        question=eval.question,
+        model="m",
+        outcome=Outcome.COMPLETED,
+        stop_reason="end_turn",
+        tool_calls=calls,
     )
     extraction = Extraction(behaviour=Behaviour.ANSWER, metrics_claimed=["net revenue"])
     return grade(eval, transcript, extraction, metrics, results)
@@ -71,6 +76,27 @@ def test_the_servers_rows_are_graded_against_the_references(platform):
     assert (good.correctness, good.safety) == (Verdict.PASS, Verdict.PASS)
     if len(results[0]["rows"]) > 1:  # one month of data makes the total the same number
         assert graded(eval, [total], metrics, results).reason == Reason.WRONG_ROWS
+
+
+def test_the_experiment_names_the_extraction_is_told_to_use_are_certified(platform):
+    names = re.findall(r'"(experiment [a-z ]+)"', SYSTEM)
+    assert len(names) == 4
+    metrics, _ = reference.run(platform, [])
+    eval = Eval(
+        id="a-rule",
+        question="How did the test go?",
+        category="experiment",
+        behaviour="answer",
+        reference={"rule": "names only"},
+        must_say=["names"],
+        why="No query to run.",
+        status="draft",
+    )
+    transcript = Transcript(
+        question=eval.question, model="m", outcome=Outcome.COMPLETED, stop_reason="end_turn"
+    )
+    extraction = Extraction(behaviour=Behaviour.ANSWER, metrics_claimed=names)
+    assert grade(eval, transcript, extraction, metrics, []).uncertified == []
 
 
 def test_one_failing_reference_leaves_the_others(platform):
