@@ -22,4 +22,5 @@ One file per decision: context, the decision, the alternatives considered, and c
 | [0016](0016-deployment-folder-and-eval-sync.md) | One folder per data platform, and a pull request when metrics-platform changes | Accepted; lake build and answer check replaced by 0017 |
 | [0017](0017-connect-never-replicate.md) | Connect to metrics-platform's lake, never replicate it; evals hold the query | Accepted |
 | [0018](0018-eval-format.md) | One YAML file per eval, checked strictly | Accepted |
-| [0019](0019-reviews-as-reviewer-bot.md) | Post agents' reviews as ajay-reviewer-bot, through a workflow | Accepted |
+| [0019](0019-reviews-as-reviewer-bot.md) | Post agents' reviews as ajay-reviewer-bot, through a workflow | Accepted; replies added by 0020 |
+| [0020](0020-replies-as-reviewer-bot.md) | Post agents' replies to review comments as ajay-reviewer-bot too | Accepted |
