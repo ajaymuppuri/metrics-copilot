@@ -1,4 +1,4 @@
-# ADR-0022: What grading does with null rows, cut-off results and metric names
+# ADR-0021: What grading does with null rows, cut-off results and metric names
 
 - **Status:** Accepted
 - **Date:** 2026-12-24
