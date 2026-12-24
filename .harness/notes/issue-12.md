@@ -14,3 +14,12 @@
 - [for Ajay] No real `make ask` was run: there are no Anthropic credentials here.
 - [for Ajay] No server-side refusal `fallbacks`: a fallback would answer with another model, and the issue counts a refusal as a failed answer.
 - [for Ajay] No prompt caching is turned on, so the cache token counts will be 0 in real runs. If the eval cost matters, or the Claude app's cost should be mirrored, that is a change to ask for.
+
+## Round 1: reviewer
+
+- Right in every case I ran: a server that dies during, between or after calls, an API failure, the 15-request limit with a call pending, a refusal, and the exact text of 7 odd tool calls.
+- A server that hangs gives no outcome at all: the run waits forever.
+- `make` expands `$` in `Q`, so "over $500" reaches Claude as "over 00".
+- Not checked: a real request (no credentials here), the SDK's retries, `ant auth login` profiles.
+- [for Ajay] A reply cut off at the token limit counts as `completed`, and grading in #13 doesn't look at the stop reason, so a cut-off answer could pass. I'd have #13 fail it. Asked as a design question on the PR.
+- Proposed rule (repo): every call to another process or service has a time limit, and a test that it ends when the other side hangs.
