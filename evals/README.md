@@ -11,7 +11,7 @@ No two evals share an id, across both folders.
 
 ## Fields
 
-An unknown field is an error.
+An unknown field is an error, and so is a key written twice.
 
 | Field | Meaning |
 |---|---|
@@ -36,6 +36,8 @@ Exactly one kind. There is no expected number ([ADR-0017](../docs/decisions/0017
 | `differ` | `ask_back` | `differ`: two or more metrics whose numbers differ; `start`, `end` |
 | `not_certified` | `refuse` | `not_certified`: words that must not be a certified metric |
 | `rule` | `answer` without a query | `rule`: the rule it tests. Needs `must_say` |
+
+`where` holds MetricFlow filters, in double quotes because of the braces: `where: ["{{ Dimension('revenue__country_code') }} = 'DE'"]`.
 
 When more than one query is right, `metrics` or `experiment` may be a list of them, such as grouping by `revenue__org_id` or by `revenue__org_name`. Claude's query has to match one.
 

@@ -17,3 +17,8 @@
 - Eight of #16's evals, covering all five kinds, load, and the four metric references run on the lake straight from the model.
 - Not checked: the experiment references, because the lake has no visitors yet (metrics-platform#77).
 - Proposed rule (repo): read hand-written YAML that decides a grade with a loader that rejects repeated keys.
+
+## Round 1: implementer
+
+- Took the must-fix: eval files are read with a `SafeLoader` subclass that rejects a repeated key, at any depth. This replaces round 0's "a key written twice isn't an error".
+- Took both suggestions: a `where` example in `evals/README.md`, and a test that `differ` needs two metrics.

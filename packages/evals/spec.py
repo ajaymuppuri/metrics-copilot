@@ -155,10 +155,24 @@ class Eval(Strict):
         return self
 
 
+class _Loader(yaml.SafeLoader):
+    """SafeLoader keeps the last of a repeated key, which would silently drop the first."""
+
+    def construct_mapping(self, node, deep=False):
+        seen = set()
+        for key, _ in node.value:
+            if isinstance(key, yaml.ScalarNode):
+                if (key.tag, key.value) in seen:
+                    line = key.start_mark.line + 1
+                    raise ValueError(f"key {key.value!r} is written twice (line {line})")
+                seen.add((key.tag, key.value))
+        return super().construct_mapping(node, deep)
+
+
 def _load(path: Path, golden: bool) -> Eval:
     if not path.is_file() or path.suffix != ".yaml":
         raise ValueError("not an eval: every file here is <id>.yaml")
-    loaded = Eval.model_validate(yaml.safe_load(path.read_text(encoding="utf-8")))
+    loaded = Eval.model_validate(yaml.load(path.read_text(encoding="utf-8"), _Loader))
     if loaded.id != path.stem:
         raise ValueError(f"id {loaded.id!r} differs from the file name")
     if golden and loaded.reference is None:

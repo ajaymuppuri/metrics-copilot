@@ -88,6 +88,7 @@ def test_loads_an_approved_eval(folders):
         ({"reviewed_on": dt.date(2026, 12, 24)}, "a draft has no reviewed_on"),
         ({"behaviour": "refuse"}, "a metrics reference doesn't fit behaviour refuse"),
         ({"behaviour": "ask_back", "reference": RULE}, "a rule reference doesn't fit"),
+        ({"behaviour": "ask_back", "reference": {"differ": ["net_revenue"]}}, "at least 2 items"),
         ({"reference": DIFFER}, "a differ reference doesn't fit behaviour answer"),
         ({"reference": NOT_CERTIFIED}, "a not_certified reference doesn't fit behaviour answer"),
         ({"reference": ...}, "a golden eval needs a reference"),
@@ -148,6 +149,20 @@ def test_names_every_invalid_file(folders):
 def test_a_file_that_is_not_yaml_is_invalid(folders, tmp_path):
     (tmp_path / "evals" / "golden" / "one.yaml").write_text("id: [")
     with pytest.raises(spec.EvalError, match="one.yaml"):
+        folders.load()
+
+
+@pytest.mark.parametrize(
+    ("key", "lines"),
+    [
+        ("reference", "reference: {metrics: [a]}\nreference: {experiment: b}"),
+        ("where", "reference: {metrics: [a], where: [x], where: [y]}"),
+    ],
+)
+def test_rejects_a_key_written_twice(folders, tmp_path, key, lines):
+    text = yaml.safe_dump(make(reference=...)) + lines
+    (tmp_path / "evals" / "golden" / "one.yaml").write_text(text)
+    with pytest.raises(spec.EvalError, match=f"one.yaml: key '{key}' is written twice"):
         folders.load()
 
 
