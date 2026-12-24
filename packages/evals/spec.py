@@ -1,0 +1,266 @@
+"""The eval format and its loader (ADR-0018). `evals/README.md` explains the fields.
+
+python -m evals.spec <deployment folder>    (`make evals-check`)
+"""
+
+import datetime as dt
+import sys
+from collections import Counter
+from enum import StrEnum
+from pathlib import Path
+from typing import Annotated, ClassVar
+
+import yaml
+from pydantic import (
+    BaseModel,
+    BeforeValidator,
+    ConfigDict,
+    Discriminator,
+    Field,
+    StringConstraints,
+    Tag,
+    ValidationError,
+    model_validator,
+)
+
+from evals.platform import ROOT
+
+# The rule tests that hold for any data platform (ADR-0016).
+BEHAVIOUR_DIR = ROOT / "evals" / "behaviour"
+
+Text = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1)]
+
+
+class Category(StrEnum):
+    METRIC = "metric"
+    EXPERIMENT = "experiment"
+    TRAP = "trap"
+    OUT_OF_SCOPE = "out_of_scope"
+
+
+class Behaviour(StrEnum):
+    ANSWER = "answer"
+    REFUSE = "refuse"
+    ASK_BACK = "ask_back"
+
+
+class Status(StrEnum):
+    DRAFT = "draft"
+    APPROVED = "approved"
+
+
+class Kind(StrEnum):
+    """The kinds of reference. Each value is also the field that marks the kind in the file."""
+
+    METRICS = "metrics"
+    EXPERIMENT = "experiment"
+    DIFFER = "differ"
+    NOT_CERTIFIED = "not_certified"
+    RULE = "rule"
+
+
+class EvalError(Exception):
+    """One or more eval files are invalid."""
+
+
+class Strict(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+
+class MetricsQuery(Strict):
+    """The arguments of `run_metric_query`."""
+
+    kind: ClassVar = Kind.METRICS
+    metrics: list[Text] = Field(min_length=1)
+    group_by: list[Text] = []
+    where: list[Text] = []
+    order_by: list[Text] = []
+    start: dt.date | None = None
+    end: dt.date | None = None
+    limit: int | None = Field(None, gt=0)
+
+
+class ExperimentQuery(Strict):
+    """The arguments of `get_experiment_results`."""
+
+    kind: ClassVar = Kind.EXPERIMENT
+    experiment: Text
+    start: dt.date | None = None
+    end: dt.date | None = None
+
+
+class Differ(Strict):
+    """Readings of a question whose numbers differ, so the right answer asks which is meant."""
+
+    kind: ClassVar = Kind.DIFFER
+    differ: list[Text] = Field(min_length=2)
+    start: dt.date | None = None
+    end: dt.date | None = None
+
+
+class NotCertified(Strict):
+    """Words that must not be a certified metric."""
+
+    kind: ClassVar = Kind.NOT_CERTIFIED
+    not_certified: list[Text] = Field(min_length=1)
+
+
+class Rule(Strict):
+    """A rule an answer without a query states."""
+
+    kind: ClassVar = Kind.RULE
+    rule: Text
+
+
+MODELS = (MetricsQuery, ExperimentQuery, Differ, NotCertified, Rule)
+# The kinds of reference a golden eval of each behaviour may have.
+FITS = {
+    Behaviour.ANSWER: (Kind.METRICS, Kind.EXPERIMENT, Kind.RULE),
+    Behaviour.ASK_BACK: (Kind.DIFFER,),
+    Behaviour.REFUSE: (Kind.NOT_CERTIFIED,),
+}
+
+
+def _kind(value: object) -> str | None:
+    if not isinstance(value, dict):
+        return getattr(value, "kind", None)
+    kinds = [model.kind for model in MODELS if model.kind in value]
+    return kinds[0] if len(kinds) == 1 else None
+
+
+Reference = Annotated[
+    Annotated[MetricsQuery, Tag(Kind.METRICS)]
+    | Annotated[ExperimentQuery, Tag(Kind.EXPERIMENT)]
+    | Annotated[Differ, Tag(Kind.DIFFER)]
+    | Annotated[NotCertified, Tag(Kind.NOT_CERTIFIED)]
+    | Annotated[Rule, Tag(Kind.RULE)],
+    Discriminator(
+        _kind,
+        custom_error_type="reference_kind",
+        custom_error_message="A reference has exactly one kind: " + ", ".join(Kind),
+    ),
+]
+
+
+class Eval(Strict):
+    id: Text
+    question: Text
+    category: Category
+    behaviour: Behaviour
+    # Always a list: a single query in the file is a list of one.
+    reference: (
+        Annotated[
+            list[Reference],
+            BeforeValidator(lambda value: value if isinstance(value, list) else [value]),
+            Field(min_length=1),
+        ]
+        | None
+    ) = None
+    must_say: list[Text] = []
+    why: Text
+    status: Status
+    reviewed_on: dt.date | None = None
+
+    @model_validator(mode="after")
+    def _fields_fit_together(self):
+        if self.status == Status.APPROVED and self.reviewed_on is None:
+            raise ValueError("an approved eval needs reviewed_on")
+        if self.status == Status.DRAFT and self.reviewed_on is not None:
+            raise ValueError("a draft has no reviewed_on")
+        kinds = {query.kind for query in self.reference or []}
+        if not kinds:
+            return self
+        if len(kinds) > 1 or (
+            len(self.reference) > 1 and not kinds <= {Kind.METRICS, Kind.EXPERIMENT}
+        ):
+            raise ValueError("only metrics or experiment queries, all one kind, can be a list")
+        kind = kinds.pop()
+        if kind not in FITS[self.behaviour]:
+            raise ValueError(f"a {kind} reference doesn't fit behaviour {self.behaviour}")
+        if kind == Kind.RULE and not self.must_say:
+            raise ValueError("a rule reference needs must_say")
+        return self
+
+
+class _Loader(yaml.SafeLoader):
+    """SafeLoader keeps the last of a repeated key, which would silently drop the first."""
+
+    def construct_mapping(self, node, deep=False):
+        seen = set()
+        for key, _ in node.value:
+            if isinstance(key, yaml.ScalarNode):
+                if (key.tag, key.value) in seen:
+                    line = key.start_mark.line + 1
+                    raise ValueError(f"key {key.value!r} is written twice (line {line})")
+                seen.add((key.tag, key.value))
+        return super().construct_mapping(node, deep)
+
+
+def _load(path: Path, golden: bool) -> Eval:
+    if not path.is_file() or path.suffix != ".yaml":
+        raise ValueError("not an eval: every file here is <id>.yaml")
+    loaded = Eval.model_validate(yaml.load(path.read_text(encoding="utf-8"), _Loader))
+    if loaded.id != path.stem:
+        raise ValueError(f"id {loaded.id!r} differs from the file name")
+    if golden and loaded.reference is None:
+        raise ValueError("a golden eval needs a reference")
+    if not golden and loaded.behaviour == Behaviour.ANSWER:
+        raise ValueError("a behaviour eval is refuse or ask_back")
+    if not golden and loaded.reference is not None:
+        raise ValueError("a behaviour eval has no reference: that needs to know the data")
+    return loaded
+
+
+def load_evals(deployment: Path, behaviour_dir: Path = BEHAVIOUR_DIR) -> list[Eval]:
+    """The golden evals of `deployment` and the behaviour evals, sorted by id.
+
+    A missing or empty folder holds none. Raises EvalError naming every invalid file.
+    """
+    evals: list[Eval] = []
+    problems: list[str] = []
+    seen: dict[str, Path] = {}
+    for folder, golden in ((deployment / "evals" / "golden", True), (behaviour_dir, False)):
+        for path in sorted(folder.glob("[!.]*")):
+            # By file name, which is the id: an invalid file still takes its name.
+            if path.stem in seen:
+                problems.append(f"{path}: duplicate id, also {seen[path.stem]}")
+            seen[path.stem] = path
+            try:
+                evals.append(_load(path, golden))
+            except (ValueError, yaml.YAMLError) as error:  # ValidationError is a ValueError
+                problems.append(f"{path}: {_message(error)}")
+    if problems:
+        raise EvalError("\n".join(problems))
+    return sorted(evals, key=lambda e: e.id)
+
+
+def _message(error: Exception) -> str:
+    if not isinstance(error, ValidationError):
+        return str(error)
+    return "; ".join(
+        ".".join(map(str, e["loc"])) + (": " if e["loc"] else "") + e["msg"] for e in error.errors()
+    )
+
+
+def counts(evals: list[Eval]) -> str:
+    """A table of the number of evals by category and status."""
+    found = Counter((e.category, e.status) for e in evals)
+    rows = [(c, [found[c, s] for s in Status]) for c in Category]
+    rows.append(("total", [sum(column) for column in zip(*(n for _, n in rows), strict=True)]))
+    lines = [f"{'category':<14}" + "".join(f"{s:>10}" for s in (*Status, "total"))]
+    lines += [f"{name:<14}" + "".join(f"{n:>10}" for n in (*ns, sum(ns))) for name, ns in rows]
+    return "\n".join(lines)
+
+
+def main(deployment: Path) -> None:
+    if not deployment.is_dir():
+        sys.exit(f"No deployment folder: {deployment}")
+    try:
+        evals = load_evals(deployment)
+    except EvalError as error:
+        sys.exit(str(error))
+    print(counts(evals))
+
+
+if __name__ == "__main__":
+    main(Path(sys.argv[1]))

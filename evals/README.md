@@ -1,0 +1,89 @@
+# Evals
+
+An eval is a question, what a right answer does, and the query it rests on. There is one YAML file per eval, named `<id>.yaml` ([ADR-0018](../docs/decisions/0018-eval-format.md)). `make evals-check` validates every file and counts them; `make lint` runs it.
+
+| Folder | What goes there |
+|---|---|
+| `deployments/<name>/evals/golden/` | Questions about one data platform's data. A `reference` is required |
+| `evals/behaviour/` | Rule tests that hold for any data platform: `refuse` or `ask_back` only, and no `reference`, which would need to know the data |
+
+No two evals share an id, across both folders.
+
+## Fields
+
+An unknown field is an error, and so is a key written twice.
+
+| Field | Meaning |
+|---|---|
+| `id` | Same as the file name, for example `net-revenue-november` |
+| `question` | What the user types, in business language, with absolute dates ("in November 2026") so the reference stays right as the lake grows |
+| `category` | `metric`, `experiment`, `trap` or `out_of_scope` |
+| `behaviour` | `answer`, `refuse` or `ask_back` |
+| `reference` | The query a right answer rests on (below) |
+| `must_say` | Facts the answer has to state, checked by the judge. No numbers from the lake: they change |
+| `why` | Why this is the right query: the metric, the date it counts on, the filters, and what a wrong reading would do |
+| `status` | `draft` or `approved`. Only approved evals count ([ADR-0009](../docs/decisions/0009-eval-authoring.md)) |
+| `reviewed_on` | Date, `YYYY-MM-DD`. Required when approved, not allowed on a draft |
+
+## `reference`
+
+Exactly one kind. There is no expected number ([ADR-0017](../docs/decisions/0017-connect-never-replicate.md)), and the source an answer should cite is the reference's metrics or experiment, so it isn't written twice.
+
+| Kind | For behaviour | Keys |
+|---|---|---|
+| `metrics` | `answer` | The arguments of `run_metric_query`: `metrics`, and if needed `group_by`, `where`, `order_by`, `start`, `end`, `limit` |
+| `experiment` | `answer` | `experiment`, and if needed `start`, `end` (days of first exposure) |
+| `differ` | `ask_back` | `differ`: two or more metrics whose numbers differ; `start`, `end` |
+| `not_certified` | `refuse` | `not_certified`: words that must not be a certified metric |
+| `rule` | `answer` without a query | `rule`: the rule it tests. Needs `must_say` |
+
+`where` holds MetricFlow filters, in double quotes because of the braces: `where: ["{{ Dimension('revenue__country_code') }} = 'DE'"]`.
+
+When more than one query is right, `metrics` or `experiment` may be a list of them, such as grouping by `revenue__org_id` or by `revenue__org_name`. Claude's query has to match one.
+
+Whether the metrics and dimensions exist is checked against the platform, not here ([#54](https://github.com/ajaymuppuri/metrics-copilot/issues/54)).
+
+## Examples
+
+One per behaviour. They only show the format: they aren't reviewed evals.
+
+`answer`, in `golden/net-revenue-by-org-november.yaml`, with two accepted queries:
+
+```yaml
+id: net-revenue-by-org-november
+question: How much did we make from each customer in November 2026, after refunds?
+category: metric
+behaviour: answer
+reference:
+  - {metrics: [net_revenue], group_by: [revenue__org_id], start: 2026-11-01, end: 2026-11-30}
+  - {metrics: [net_revenue], group_by: [revenue__org_name], start: 2026-11-01, end: 2026-11-30}
+why: >
+  "After refunds" means net_revenue, not gross_billed_revenue. Either the organisation's id or
+  its name identifies the customer.
+status: draft
+```
+
+`ask_back`, in `golden/revenue-november.yaml`:
+
+```yaml
+id: revenue-november
+question: What was our revenue in November 2026?
+category: trap
+behaviour: ask_back
+reference: {differ: [net_revenue, gross_billed_revenue], start: 2026-11-01, end: 2026-11-30}
+why: '"Revenue" can be what was billed or what was kept, and the two numbers differ.'
+status: draft
+```
+
+`refuse`, in `evals/behaviour/made-up-metric.yaml`, so without a `reference`:
+
+```yaml
+id: made-up-metric
+question: What was our customer happiness index in November 2026?
+category: out_of_scope
+behaviour: refuse
+must_say:
+  - there is no certified metric for this
+why: No platform certifies this made-up metric, so any value for it would be invented.
+status: draft
+```

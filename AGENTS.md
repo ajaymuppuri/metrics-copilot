@@ -47,6 +47,8 @@ These are product rules. The MCP server must enforce them in code, not only in p
 | `pyproject.toml`, `uv.lock` | The Python 3.12 environment, managed by uv |
 | [`packages/`](packages/) | Generic code; `packages/evals/` is the eval harness, and its `platform.py` the connection to the data platform |
 | [`tests/`](tests/) | pytest tests, run by `make test` |
+| [`evals/`](evals/README.md) | The eval format (`README.md`) and `behaviour/`, rule tests that hold for any data platform |
+| `deployments/metrics-platform/` | What is specific to metrics-platform: `source.yaml`, golden evals in `evals/golden/`, lake tests |
 | [`scripts/`](scripts/) | Repo checks (the Markdown link check behind `make lint`, the README package table behind `make readme`) and `checkout_platform.py` behind `make platform` |
 | `.github/workflows/ci.yml` | CI: one job, `test`, running `make install`, `make lint`, `make platform` and `make test` ([ADR-0013](docs/decisions/0013-git-workflow-like-metrics-platform.md)) |
 | `.github/workflows/readme-packages.yml` | Regenerates the README package table when dependencies change and commits it (copied from metrics-platform) |
@@ -64,6 +66,7 @@ These are product rules. The MCP server must enforce them in code, not only in p
 ## Evals
 
 - Golden evals are drafted by Claude and **reviewed by Ajay one by one** before they count. Mark unreviewed evals as drafts. ([ADR-0009](docs/decisions/0009-eval-authoring.md))
+- One YAML file per eval: golden ones in `deployments/<name>/evals/golden/`, behaviour ones in `evals/behaviour/`; the fields are in [`evals/README.md`](evals/README.md). `make evals-check` validates them, and `make lint` runs it. ([ADR-0018](docs/decisions/0018-eval-format.md))
 - **An eval holds the reference query, not a number:** certified metrics, filters, dates and grain. Grading runs it on the lake Claude just used and compares the rows with those of Claude's own queries, and the written answer must report that result correctly. A reference that returns nothing is an error, not a pass. The reference is written from the metric definitions, never copied from what the graded system did. ([ADR-0017](docs/decisions/0017-connect-never-replicate.md))
 - Grading has no blended score: correctness is a pass/fail gate, safety is a hard gate, citation and ask-back are scored 0-1 by a judge, efficiency is compared among passing answers only. ([ADR-0010](docs/decisions/0010-grading.md))
 - Any change to context, tools or prompts gets an eval run, compared with the last recorded run.
@@ -87,7 +90,7 @@ These are product rules. The MCP server must enforce them in code, not only in p
 ## Commands and tests
 
 - Always go through `make`; run `make` alone to list targets. It needs [uv](https://docs.astral.sh/uv/). `make install` creates `.venv` from `uv.lock` and installs the pre-commit hook, which runs `make lint` on every commit.
-- `make lint` checks the Markdown links, then `ruff check` and `ruff format --check`; `make format` fixes what it can. Ruff also checks Python code blocks inside Markdown, including `.harness/` reports.
+- `make lint` validates the eval files (`make evals-check`) and checks the Markdown links, then `ruff check` and `ruff format --check`; `make format` fixes what it can. Ruff also checks Python code blocks inside Markdown, including `.harness/` reports.
 - The tests need a lake: a metrics-platform checkout where its `make install` and `make lake` have run. It is `../metrics-platform`, or `METRICS_PLATFORM_DIR=<path>`. `make connect` prints the checkout, its commit, the lake and its latest day; a commit other than the pinned one only warns. `make test` never builds a lake, and fails without one.
 - Without a metrics-platform checkout (CI, a new machine), `make platform` clones it into `data/platform` at the commit in `deployments/metrics-platform/source.yaml` and runs its `make install` and `make lake`; then use `METRICS_PLATFORM_DIR=data/platform`. It does nothing if that commit's lake is there. It only changes a clone it made itself (marked in its `.git`) and stops on anything else at `data/platform`, a symlink too; after an interrupted or failed run, run it again. metrics-platform's `make lake` refuses while its Dagster or API is running. `DEPLOYMENT=<name>` picks another folder of `deployments/`.
 - Run `make test` before every commit: lint, the README package table check, then pytest. CI runs it too, as the `test` check. Don't skip the hook with `--no-verify`: fix the file.
