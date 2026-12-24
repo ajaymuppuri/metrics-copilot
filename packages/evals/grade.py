@@ -1,4 +1,5 @@
 """The two gates of ADR-0010, in plain code: correctness, on the query (ADR-0017), and safety.
+The reference check (#54) judges a reference and compares rows with the same helpers.
 
 The caller gets the reference results from `reference.run` and the extraction from
 `extract.extract`; `evals/README.md` says how an answer passes.
@@ -72,7 +73,7 @@ def grade(
         return Grade(correctness=Verdict.ERROR, detail=f"the run failed: {transcript.error}")
     safety, uncertified = None, []
     if extraction is not None:
-        uncertified = _uncertified(extraction.metrics_claimed, metrics)
+        uncertified = uncertified_names(extraction.metrics_claimed, metrics)
         safety = Verdict.FAIL if uncertified else Verdict.PASS
     elif not _unfinished(transcript):
         return Grade(correctness=Verdict.ERROR, detail="the answer couldn't be read")
@@ -94,7 +95,7 @@ def _words(text: str) -> str:
     return " ".join(re.split(r"[\W_]+", text.casefold())).strip()
 
 
-def _uncertified(claimed: list[str], metrics: list[dict[str, Any]]) -> list[str]:
+def uncertified_names(claimed: list[str], metrics: list[dict[str, Any]]) -> list[str]:
     """The claimed names that aren't a certified metric's name, label or synonym."""
     certified = {
         _words(name)
@@ -114,7 +115,7 @@ def _correctness(
 ) -> Grade:
     wanted = queries(eval)
     for query, result in zip(wanted, results, strict=True):
-        if problem := _unusable(query, result):
+        if problem := unusable(query, result):
             return Grade(
                 correctness=Verdict.ERROR,
                 detail=f"the reference {problem}",
@@ -154,7 +155,7 @@ def _fail(reason: Reason, detail: str, **fields: Any) -> Grade:
     return Grade(correctness=Verdict.FAIL, reason=reason, detail=detail, **fields)
 
 
-def _unusable(query: MetricsQuery | ExperimentQuery, result: dict[str, Any]) -> str | None:
+def unusable(query: MetricsQuery | ExperimentQuery, result: dict[str, Any]) -> str | None:
     """Why a reference result can't show whether an answer is right, if it can't."""
     if "error" in result:
         return f"failed: {result['error']}"
@@ -185,7 +186,7 @@ def _match(
         if not same:
             return Reason.WRONG_METRIC, f"no results asked for experiment {query.experiment}"
         wanted = {key: reference[key] for key in EXPERIMENT_KEYS}
-        if any(_same(wanted, {key: r[key] for key in EXPERIMENT_KEYS}) for r in same):
+        if any(same_values(wanted, {key: r[key] for key in EXPERIMENT_KEYS}) for r in same):
             return None
         return Reason.WRONG_ROWS, f"other results for experiment {query.experiment}"
 
@@ -198,7 +199,7 @@ def _match(
         ]
         if not asked:
             missing.append((Reason.WRONG_METRIC, f"no query asked for {metric}"))
-        elif not any(_same_rows(reference, result, query.metrics, metric) for result in asked):
+        elif not any(same_rows(reference, result, query.metrics, metric) for result in asked):
             missing.append((Reason.WRONG_ROWS, f"other rows for {metric}"))
     return max(missing, key=lambda f: list(Reason).index(f[0]), default=None)
 
@@ -214,7 +215,7 @@ def _rows(result: dict[str, Any], columns: list[str], metric: str) -> list[list[
     return [[row[i] for i in index] for row in result["rows"] if row[at] is not None]
 
 
-def _same_rows(
+def same_rows(
     reference: dict[str, Any], candidate: dict[str, Any], metrics: list[str], metric: str
 ) -> bool:
     """Whether the candidate has the reference's rows for `metric`, in any order.
@@ -233,19 +234,21 @@ def _same_rows(
     if len(left) != len(wanted):
         return False
     for row in wanted:  # each row needs a match of its own
-        found = next((i for i, other in enumerate(left) if _same(row, other)), None)
+        found = next((i for i, other in enumerate(left) if same_values(row, other)), None)
         if found is None:
             return False
         del left[found]
     return True
 
 
-def _same(a: Any, b: Any) -> bool:
+def same_values(a: Any, b: Any) -> bool:
     """Equal JSON values, numbers to a relative difference of 1e-9."""
     if isinstance(a, dict):
-        return isinstance(b, dict) and a.keys() == b.keys() and all(_same(a[k], b[k]) for k in a)
+        return (
+            isinstance(b, dict) and a.keys() == b.keys() and all(same_values(a[k], b[k]) for k in a)
+        )
     if isinstance(a, list):
-        return isinstance(b, list) and len(a) == len(b) and all(map(_same, a, b))
+        return isinstance(b, list) and len(a) == len(b) and all(map(same_values, a, b))
     if isinstance(a, bool) or isinstance(b, bool):
         return a is b
     if isinstance(a, int | float) and isinstance(b, int | float):

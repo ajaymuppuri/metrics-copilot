@@ -31,6 +31,10 @@ platform: ## Check out the data platform at its pinned commit into data/platform
 connect: ## Show the data platform's checkout and lake (METRICS_PLATFORM_DIR=<path> picks another)
 	PYTHONPATH=packages $(UV) run --frozen python -m evals.platform $(DEPLOYMENT_DIR)
 
+.PHONY: references-check
+references-check: ## Check every eval's reference on the connected lake (no Claude, no API key)
+	@PYTHONPATH=packages $(UV) run --frozen python -m evals.reference_check $(DEPLOYMENT_DIR)
+
 ask: ## Ask Claude one question with the platform's MCP tools (Q="..."; needs Anthropic credentials)
 	@PYTHONPATH=packages $(UV) run --frozen python -m evals.agent $(DEPLOYMENT_DIR) "$$Q"
 
@@ -40,6 +44,7 @@ evals-check: ## Validate every eval file and count them by category and status
 test: lint ## Lint, check the README table and run the tests on the connected lake (never builds one)
 	$(UV) run --frozen python scripts/update_readme_packages.py --check
 	$(UV) run --frozen pytest -q
+	@$(MAKE) --no-print-directory references-check
 
 lint: evals-check ## Check the eval files, the Markdown links, and Python lint rules and formatting
 	python3 scripts/check_links.py
