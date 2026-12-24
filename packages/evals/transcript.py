@@ -40,6 +40,7 @@ class ModelRequest(Record):
 
     text: str = ""  # the last request's text is the final answer
     usage: Usage = Usage()
+    # The SDK's waits and retries included. A request that fails for good has no entry.
     seconds: float = 0.0
 
 

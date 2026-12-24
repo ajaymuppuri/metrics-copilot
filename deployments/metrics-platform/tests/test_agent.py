@@ -320,5 +320,7 @@ def test_a_call_that_never_returns_is_an_error():
 
     assert transcript.outcome == Outcome.ERROR
     assert "'tools/call' timed out" in transcript.error
-    assert [call.is_error for call in transcript.tool_calls] == [True]
+    [call] = transcript.tool_calls
+    assert call.is_error
+    assert call.seconds >= 5
     assert len(api.requests) == 1
