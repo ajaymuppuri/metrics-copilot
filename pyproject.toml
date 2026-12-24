@@ -24,6 +24,11 @@ dev = [
 package = false
 default-groups = ["dev"]
 
+[tool.pytest.ini_options]
+# Only these: data/ holds the platform's clone, with tests of its own.
+testpaths = ["tests", "deployments"]
+pythonpath = ["packages"]
+
 [tool.ruff]
 line-length = 100
 target-version = "py312"

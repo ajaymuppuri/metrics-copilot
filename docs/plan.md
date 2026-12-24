@@ -4,7 +4,7 @@ Epic: [#1](https://github.com/ajaymuppuri/metrics-copilot/issues/1). Each phase 
 
 | Phase | Issue | Delivers | Status |
 |---|---|---|---|
-| 0 | [#2](https://github.com/ajaymuppuri/metrics-copilot/issues/2) | Eval harness, ~20 reviewed evals kept in sync with metrics-platform, baseline on its MCP server as it is today | Not started |
+| 0 | [#2](https://github.com/ajaymuppuri/metrics-copilot/issues/2) | Eval harness, ~20 reviewed evals kept in sync with metrics-platform, baseline on its MCP server as it is today | In progress |
 | 1 | [#3](https://github.com/ajaymuppuri/metrics-copilot/issues/3) | Context engine: knowledge graph, column docs, glossary, `get_context`, citations, team-aware definitions | Not started |
 | 2 | [#4](https://github.com/ajaymuppuri/metrics-copilot/issues/4) | Governed SQL tool on `core_metrics` | Not started |
 | 3 | [#5](https://github.com/ajaymuppuri/metrics-copilot/issues/5) | ~50 evals, Sonnet vs Haiku, context pruning | Not started |
@@ -15,20 +15,21 @@ Epic: [#1](https://github.com/ajaymuppuri/metrics-copilot/issues/1). Each phase 
 Measure how well Claude answers with today's 5 metrics-platform tools, before adding any context.
 
 - Python harness that calls the Claude API with the same MCP tools users get in Claude.
-- Eval format: question, expected answer (result set or behaviour), category (metric, experiment, trap, out-of-scope), review status.
-- ~20 evals drafted by Claude from verified numbers and known traps, reviewed by Ajay ([ADR-0009](decisions/0009-eval-authoring.md)).
+- Eval format: question, the reference query a right answer rests on or the expected behaviour, category (metric, experiment, trap, out-of-scope), review status.
+- ~20 evals drafted by Claude from metric definitions and known traps, reviewed by Ajay ([ADR-0009](decisions/0009-eval-authoring.md)).
 - Grading per [ADR-0010](decisions/0010-grading.md); a report per run that can be diffed.
+- Runs on the lake metrics-platform builds, never a copy; an answer is right when its query returns the reference query's rows ([ADR-0017](decisions/0017-connect-never-replicate.md)).
 - Everything specific to metrics-platform in `deployments/metrics-platform/`; the harness itself stays generic ([ADR-0016](decisions/0016-deployment-folder-and-eval-sync.md)).
 - Eval sync, below.
 - **Done when:** one command runs the set and writes a report; evals are approved; the baseline run is committed; the sync workflow has run once.
 
 ### Keeping evals in sync with metrics-platform
 
-Evals run against a pinned metrics-platform commit. Every Monday, or when Ajay clicks "Run workflow", a workflow here looks for new commits and opens one pull request that moves the pin. It lists the evals whose answers no longer match and the metrics that changed. Ajay fixes or approves the evals there and merges ([ADR-0016](decisions/0016-deployment-folder-and-eval-sync.md)). metrics-platform isn't touched, and no paid eval run starts by itself.
+Evals run against a pinned metrics-platform commit. Every Monday, or when Ajay clicks "Run workflow", a workflow here looks for new commits and opens one pull request that moves the pin. It lists the evals whose reference queries no longer work and the metrics that changed. Ajay fixes or approves the evals there and merges ([ADR-0016](decisions/0016-deployment-folder-and-eval-sync.md)). metrics-platform isn't touched, and no paid eval run starts by itself.
 
 | Issue | Delivers |
 |---|---|
-| [#54](https://github.com/ajaymuppuri/metrics-copilot/issues/54) | A free check of every stored answer against metrics-platform, also in CI |
+| [#54](https://github.com/ajaymuppuri/metrics-copilot/issues/54) | A free check of every reference query against metrics-platform, also in CI |
 | [#55](https://github.com/ajaymuppuri/metrics-copilot/issues/55) | `make platform-diff` and the workflow that opens the pull request |
 
 The baseline doesn't wait for #55.

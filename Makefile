@@ -1,5 +1,5 @@
-# Metrics Copilot: install, checks, tests and git hooks. Phase 0 (docs/plan.md) adds the
-# eval run here.
+# Metrics Copilot: install, the data platform, checks, tests and git hooks. Phase 0 (docs/plan.md)
+# adds the eval run here.
 
 SHELL := /bin/bash
 .SHELLFLAGS := -eu -o pipefail -c
@@ -8,7 +8,10 @@ SHELL := /bin/bash
 LOCAL_BIN := $(HOME)/.local/bin
 UV := $(or $(shell command -v uv 2>/dev/null),$(LOCAL_BIN)/uv)
 
-.PHONY: help install test lint format hooks readme
+# Which folder of deployments/ to work on (ADR-0016).
+DEPLOYMENT ?= metrics-platform
+DEPLOYMENT_DIR := deployments/$(DEPLOYMENT)
+.PHONY: help install platform connect test lint format hooks readme
 
 help: ## Show this help
 	@awk 'BEGIN {FS = ":.*## "} /^[a-zA-Z_-]+:.*## / {printf "  \033[36m%-20s\033[0m %s\n", $$1, $$2}' $(MAKEFILE_LIST)
@@ -17,7 +20,13 @@ install: ## Create .venv with the locked packages and install the git hook (need
 	$(UV) sync --frozen
 	@$(MAKE) --no-print-directory hooks
 
-test: lint ## Lint, check the README table and run the tests
+platform: ## Check out the data platform at its pinned commit into data/platform and build its lake
+	PYTHONPATH=packages $(UV) run --frozen python scripts/checkout_platform.py $(DEPLOYMENT_DIR) data/platform
+
+connect: ## Show the data platform's checkout and lake (METRICS_PLATFORM_DIR=<path> picks another)
+	PYTHONPATH=packages $(UV) run --frozen python -m evals.platform $(DEPLOYMENT_DIR)
+
+test: lint ## Lint, check the README table and run the tests on the connected lake (never builds one)
 	$(UV) run --frozen python scripts/update_readme_packages.py --check
 	$(UV) run --frozen pytest -q
 

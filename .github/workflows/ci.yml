@@ -21,6 +21,15 @@ jobs:
 
       - uses: astral-sh/setup-uv@v7
 
+      # metrics-platform's checkout with its lake, for the pinned commit (in source.yaml).
+      # MetricsService also needs DuckDB's extensions, which the platform's install downloads.
+      - uses: actions/cache@v6
+        with:
+          path: |
+            data/platform
+            ~/.duckdb/extensions
+          key: platform-${{ runner.os }}-${{ hashFiles('deployments/*/source.yaml', 'scripts/checkout_platform.py') }}
+
       - name: Install
         run: make install
 
@@ -28,5 +37,10 @@ jobs:
       - name: Lint
         run: make lint
 
+      - name: Data platform
+        run: make platform
+
       - name: Test
         run: make test
+        env:
+          METRICS_PLATFORM_DIR: data/platform
