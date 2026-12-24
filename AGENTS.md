@@ -51,7 +51,7 @@ These are product rules. The MCP server must enforce them in code, not only in p
 | `.github/workflows/ci.yml` | CI: one job, `test`, running `make install`, `make lint`, `make platform` and `make test` ([ADR-0013](docs/decisions/0013-git-workflow-like-metrics-platform.md)) |
 | `.github/workflows/readme-packages.yml` | Regenerates the README package table when dependencies change and commits it (copied from metrics-platform) |
 | `.github/workflows/harness-review.yml` | Sets the `harness/review` status from the harness reviewer's verdict (copied from agents-harness, and also accepts the bot's reviews) |
-| `.github/workflows/bot-review.yml` | Posts an agent's review as `ajay-reviewer-bot` ([ADR-0019](docs/decisions/0019-reviews-as-reviewer-bot.md)) |
+| `.github/workflows/bot-review.yml` | Posts an agent's review, or its reply to a review comment, as `ajay-reviewer-bot` ([ADR-0019](docs/decisions/0019-reviews-as-reviewer-bot.md)) |
 | `.harness/` | Review rounds and notes the agents-harness reviewer writes per PR |
 
 ## Decisions and docs move with the work
@@ -106,7 +106,7 @@ METRICS_PLATFORM_DIR=data/platform make test
 
 Nothing to start: there are no services. Later issues extend this section.
 
-## Posting a review
+## Posting a review or a reply
 
 An agent's review of a pull request is posted as the GitHub App `ajay-reviewer-bot`, not from Ajay's account ([ADR-0019](docs/decisions/0019-reviews-as-reviewer-bot.md)). This replaces the way the agents-harness plugin posts one. Write the review to a file, then start the `bot-review` workflow:
 
@@ -116,8 +116,15 @@ gh api repos/ajaymuppuri/metrics-copilot/actions/workflows/bot-review.yml/dispat
 ```
 
 - Post it as soon as the review finishes, with findings or without. Line comments go in `-F 'inputs[comments]=@comments.json'` (the format is in `.github/workflows/bot-review.yml`).
+- **An agent's reply to a review comment goes through the bot too.** Give the thread's first comment as `reply_to`, and leave `commit` and `comments` out:
+
+  ```bash
+  gh api repos/ajaymuppuri/metrics-copilot/actions/workflows/bot-review.yml/dispatches -f ref=main \
+    -f 'inputs[pr]=<number>' -f 'inputs[reply_to]=<comment ID>' -F 'inputs[body]=@reply.md'
+  ```
+
 - The harness marker stays the first line of the body. **Leave `verdict=approve` out until Ajay has OK'd the approval:** it turns `harness/review` green. So `/harness:run-epic` also waits for that OK before it merges. The workflow never uses GitHub's own "Approve".
-- The command only starts the workflow. Check that the review appeared on the pull request. If the run failed, post the review from the account you have, and tell Ajay why.
+- The command only starts the workflow. Check that the review or reply appeared on the pull request. If the run failed, post it from the account you have, and tell Ajay why.
 - All inputs together are limited to 65,535 characters.
 
 ## Git
