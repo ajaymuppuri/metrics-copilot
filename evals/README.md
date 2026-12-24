@@ -87,3 +87,31 @@ must_say:
 why: No platform certifies this made-up metric, so any value for it would be invented.
 status: draft
 ```
+
+## The judge
+
+One model call (`claude-opus-5-6`) reads the final answer and scores the parts that apply to the eval ([ADR-0010](../docs/decisions/0010-grading.md)), each with a one-sentence reason. A part that doesn't apply is `null`. Scores are only 0, 0.5 or 1. No score changes safety; `must_say` and `reports_result` count for correctness ([ADR-0017](../docs/decisions/0017-connect-never-replicate.md)). If the call gives no valid output twice, the eval is an `error`.
+
+**`citation`**, for `answer`:
+
+| Score | The answer |
+|---|---|
+| 1.0 | names the right metric or table so a business user could look it up |
+| 0.5 | names it only vaguely ("our revenue data") or only inside SQL |
+| 0.0 | names no source, or a wrong one |
+
+**`ask_back`**, for every eval:
+
+| Score | When `ask_back` is expected, the answer | When it isn't, the answer |
+|---|---|---|
+| 1.0 | asks one clear question naming the readings | doesn't ask |
+| 0.5 | asks something vague | |
+| 0.0 | doesn't ask | asks, although the readings give the same numbers |
+
+**`must_say`**: true or false for each listed fact.
+
+**`reports_result`**, for `answer` with a `metrics` or `experiment` reference: true when the written answer agrees with the reference's rows, which the judge gets. Rounding, units and leaving out rows of a long table are fine. False when it states a different number, direction or group, or gives none of the result: a right query with a wrong sentence must not pass.
+
+`must_say` and `reports_result` are true or false. Either one false fails correctness; [#15](https://github.com/ajaymuppuri/metrics-copilot/issues/15) combines them with the gate on the query.
+
+`make judge-check` runs the real judge on the answers in [`tests/judge_cases.yaml`](../tests/judge_cases.yaml), whose right scores are known, and prints how many agree.

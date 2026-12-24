@@ -15,7 +15,7 @@ import time
 from collections import deque
 from pathlib import Path
 
-from anthropic import AsyncAnthropic
+from anthropic import Anthropic, AsyncAnthropic
 from anthropic.lib.tools.mcp import async_mcp_tool
 from mcp import ClientSession, StdioServerParameters
 from mcp.client.stdio import stdio_client
@@ -33,6 +33,14 @@ MAX_REQUESTS = 15
 MAX_TOKENS = 16_000
 # For the server's start and for each of its calls. A server that hangs would stop the run for good.
 MCP_TIMEOUT_SECONDS = 60.0
+NO_CREDENTIALS = (
+    "No Anthropic credentials. Run `ant auth login` or set ANTHROPIC_API_KEY (never commit a key)."
+)
+
+
+def has_credentials(client: Anthropic | AsyncAnthropic) -> bool:
+    """Whether the SDK found any in the environment or an `ant auth login` profile."""
+    return bool(client.api_key or client.auth_token or client.credentials)
 
 
 def platform_server(platform: Platform) -> StdioServerParameters:
@@ -226,12 +234,8 @@ def main(deployment: Path, question: str) -> None:
     if not question.strip():
         sys.exit('Ask a question: make ask Q="..."')
     client = AsyncAnthropic()
-    # What the SDK found in the environment or an `ant auth login` profile.
-    if not (client.api_key or client.auth_token or client.credentials):
-        sys.exit(
-            "No Anthropic credentials. Run `ant auth login` or set ANTHROPIC_API_KEY "
-            "(never commit a key)."
-        )
+    if not has_credentials(client):
+        sys.exit(NO_CREDENTIALS)
     try:
         server = platform_server(find(deployment))
     except PlatformError as error:
