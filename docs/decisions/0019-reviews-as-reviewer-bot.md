@@ -1,6 +1,6 @@
 # ADR-0019: Post agents' reviews as ajay-reviewer-bot, through a workflow
 
-- **Status:** Accepted
+- **Status:** Accepted; replies to review comments added by [ADR-0020](0020-replies-as-reviewer-bot.md)
 - **Date:** 2026-12-24
 
 ## Context
