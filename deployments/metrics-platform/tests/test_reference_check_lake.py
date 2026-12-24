@@ -61,12 +61,14 @@ def report(platform, tmp_path_factory):
         one_of_two_empty=[NET, BY_DAY | NO_SUCH_DAYS],
         differ={"differ": ["net_revenue", "gross_billed_revenue"]},
         same={"differ": ["net_revenue", "net_revenue"]},
+        two_of_three_same={"differ": ["net_revenue", "net_revenue", "gross_billed_revenue"]},
         differ_no_rows={"differ": ["net_revenue", "gross_billed_revenue"], **NO_SUCH_DAYS},
         mrr={"not_certified": ["MRR"]},
         dispute_rate={"not_certified": ["MRR", "Dispute-Rate"]},
         unknown={"metrics": ["no_such_metric"]},
         no_such_experiment={"experiment": "no_such_experiment"},
         useless_filter=BY_DAY | {"where": [EVERY_ROW]},
+        two_useless_filters=[NET | {"where": [EVERY_ROW]}, BY_DAY | {"where": [EVERY_ROW]}],
         useful_filter=NET | {"where": [GERMANY]},
         a_rule={"rule": "a refund is subtracted"},
     )
@@ -79,6 +81,8 @@ def test_references_that_hold_pass(report):
         "mrr",
         "per_day",
         "total",
+        "two_of_three_same",
+        "two_useless_filters",
         "useful_filter",
         "useless_filter",
     ]
@@ -116,7 +120,13 @@ def test_an_error_fails_its_own_eval_only(report):
 
 
 def test_only_a_filter_that_changes_nothing_is_a_warning(report):
-    assert list(report.warnings) == ["useless_filter"]
+    assert sorted(report.warnings) == ["two_useless_filters", "useless_filter"]
+
+
+def test_every_query_keeps_its_warning(report):
+    assert report.warnings["two_useless_filters"] == (
+        "query 1: the same rows without its where; query 2: the same rows without its where"
+    )
 
 
 def test_a_rule_is_listed_and_not_counted_as_passed(report):

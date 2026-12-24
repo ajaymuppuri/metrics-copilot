@@ -87,7 +87,7 @@ def check(platform: Platform, evals: Sequence[Eval]) -> Report:
         if e.reference[0].kind == Kind.RULE:
             report.rules[e.id] = e.reference[0].rule
             continue
-        problems = []
+        problems, warnings = [], []
         for number, wanted in enumerate(e.reference, 1):
             ran = _queries(wanted)
             found = list(islice(results, len(ran)))
@@ -95,7 +95,9 @@ def check(platform: Platform, evals: Sequence[Eval]) -> Report:
             if problem := _problem(wanted, ran, found, metrics):
                 problems.append(which + problem)
             elif wanted.kind == Kind.METRICS and wanted.where and _changes_nothing(wanted, *found):
-                report.warnings[e.id] = f"{which}the same rows without its where"
+                warnings.append(f"{which}the same rows without its where")
+        if warnings:
+            report.warnings[e.id] = "; ".join(warnings)
         if problems:
             report.failed[e.id] = "; ".join(problems)
         else:

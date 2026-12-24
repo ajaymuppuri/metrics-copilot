@@ -173,7 +173,7 @@ def test_a_null_group_matches_only_a_null_group():
 
 
 def test_a_limit_the_reference_has_too_passes():
-    eval = make(BY_MONTH | {"limit": 1})
+    eval = make(BY_MONTH | {"order_by": ["-net_revenue"], "limit": 1})
     top = rows([MONTH, "net_revenue"], ["2026-10-01", 100.5], truncated=True)
     assert verdict(run(call(top), eval=eval, results=[top])) == PASSED
 
@@ -334,7 +334,7 @@ def test_a_reference_that_cannot_show_anything_is_an_error(reference):
 
 
 def test_a_reference_limit_above_the_cap_does_not_excuse_a_cut_off_result():
-    eval = make(BY_MONTH | {"limit": 5000})
+    eval = make(BY_MONTH | {"order_by": ["-net_revenue"], "limit": 5000})
     capped = rows([MONTH, "net_revenue"], ["2026-10-01", 1], truncated=True)
     assert run(call(capped), eval=eval, results=[capped]).correctness == Verdict.ERROR
 

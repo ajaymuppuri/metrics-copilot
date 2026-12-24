@@ -18,3 +18,9 @@
 - The notes say every new branch was broken and a test failed. For `differ` with three metrics, none does.
 - [for Ajay] `make test` fails on any broken reference, drafts too. If #16 merges its five experiment evals before metrics-platform#77 is done, CI is red on every pull request. Do #77 first, or hold those five back.
 - Proposed rule (repo): a reference with a `limit` needs an `order_by`; without one the same query gives other rows each time.
+
+## Round 1: implementer
+
+- Both must-fix findings are fixed: an eval keeps every warning, and two of three equal `differ` values has a test (it fails with `any` for `all`).
+- A `limit` without `order_by` is now invalid in `spec.py`. Two tests in `tests/test_grade.py` got an `order_by` for it; their expected values are unchanged.
+- One useless filter among several still gives no warning: the issue asks only about the whole `where`.
