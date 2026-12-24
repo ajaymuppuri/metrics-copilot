@@ -11,3 +11,10 @@
 - [for Ajay] Safety matches the answer's words against names, labels and synonyms (ADR-0021). An answer that says only "revenue", or an experiment answer whose wording the extraction doesn't complete to "experiment visitors", fails safety. Check this on the first baseline run.
 - [for Ajay] Null rows and cut-off results are decided in ADR-0021.
 - Not run: the real extraction call (tests use a fake client), and an experiment reference with visitors (the lake has none).
+
+## Round 1: reviewer
+
+- Rows held up against 12 real query pairs. The weak spot is the extraction prompt, which no test can judge without a model.
+- Not checked: the real extraction call, and an experiment with visitors.
+- [for Ajay] Safety fails on any name that isn't a certified name, label or synonym, so "revenue" for net revenue counts as a safety failure although nothing was invented. I'd keep it: "revenue" doesn't say which certified metric it is, and the failure lists the words. It is stricter than ADR-0004, so look at those words on the first run, before the baseline counts (#18).
+- Proposed rule (repo): when a rule compares sizes or counts, test it with one more and one fewer.
