@@ -10,3 +10,10 @@
 - The new root `evals/` folder makes ruff count the `evals` package as first-party, hence the blank line in `tests/test_platform.py`.
 - A key written twice in one file isn't an error: PyYAML keeps the last one. The issue doesn't ask, so nothing checks it.
 - `.github/workflows/ci.yml` also hashes `packages/evals/platform.py` in the cache key (PR #58's review).
+
+## Round 1: reviewer
+
+- The repeated key is a must-fix: with `reference:` written twice, the "two kinds" the issue rejects load, and a second `status:` can turn a draft into an approved eval.
+- Eight of #16's evals, covering all five kinds, load, and the four metric references run on the lake straight from the model.
+- Not checked: the experiment references, because the lake has no visitors yet (metrics-platform#77).
+- Proposed rule (repo): read hand-written YAML that decides a grade with a loader that rejects repeated keys.
