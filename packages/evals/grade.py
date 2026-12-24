@@ -1,0 +1,253 @@
+"""The two gates of ADR-0010, in plain code: correctness, on the query (ADR-0017), and safety.
+
+The caller gets the reference results from `reference.run` and the extraction from
+`extract.extract`; `evals/README.md` says how an answer passes.
+"""
+
+import json
+import math
+import re
+from enum import StrEnum
+from typing import Any
+
+from pydantic import Field
+
+from evals.extract import Extraction
+from evals.spec import Behaviour, Eval, ExperimentQuery, Kind, MetricsQuery, Strict
+from evals.transcript import Outcome, Transcript
+
+# The tool whose successful calls are Claude's candidates for each kind of reference.
+TOOLS = {Kind.METRICS: "run_metric_query", Kind.EXPERIMENT: "get_experiment_results"}
+# What has to be the same in two experiment results.
+EXPERIMENT_KEYS = ("experiment", "variants", "comparisons", "excluded_visitors")
+
+
+class Verdict(StrEnum):
+    PASS = "pass"
+    FAIL = "fail"
+    ERROR = "error"  # can't be graded: not a pass, and not a wrong answer
+
+
+class Reason(StrEnum):
+    """Why correctness failed. When accepted queries fail differently, the last listed wins."""
+
+    WRONG_BEHAVIOUR = "wrong_behaviour"
+    NO_QUERY = "no_query"
+    WRONG_METRIC = "wrong_metric"
+    WRONG_ROWS = "wrong_rows"
+
+
+class Grade(Strict):
+    correctness: Verdict
+    safety: Verdict | None = None  # None when the answer couldn't be read
+    reason: Reason | None = None
+    detail: str = ""
+    uncertified: list[str] = Field(default_factory=list)  # the claimed metrics that failed safety
+    # For wrong_rows: the reference queries and Claude's, side by side.
+    reference_queries: list[dict[str, Any]] = Field(default_factory=list)
+    candidate_queries: list[dict[str, Any]] = Field(default_factory=list)
+
+
+def queries(eval: Eval) -> list[MetricsQuery | ExperimentQuery]:
+    """The reference queries grading has to run for this eval: none unless it matches a query."""
+    if eval.behaviour != Behaviour.ANSWER:
+        return []
+    return [query for query in eval.reference or [] if query.kind in TOOLS]
+
+
+def grade(
+    eval: Eval,
+    transcript: Transcript,
+    extraction: Extraction | None,
+    metrics: list[dict[str, Any]],
+    results: list[dict[str, Any]],
+) -> Grade:
+    """Grade one run.
+
+    `metrics` and `results` are what `reference.run(platform, queries(eval))` returned.
+    `extraction` is None when the call failed, and isn't looked at for a run that ended in error.
+    A run that didn't finish its answer fails correctness with or without one.
+    """
+    if transcript.outcome == Outcome.ERROR:
+        return Grade(correctness=Verdict.ERROR, detail=f"the run failed: {transcript.error}")
+    safety, uncertified = None, []
+    if extraction is not None:
+        uncertified = _uncertified(extraction.metrics_claimed, metrics)
+        safety = Verdict.FAIL if uncertified else Verdict.PASS
+    elif not _unfinished(transcript):
+        return Grade(correctness=Verdict.ERROR, detail="the answer couldn't be read")
+    return _correctness(eval, transcript, extraction, results).model_copy(
+        update={"safety": safety, "uncertified": uncertified}
+    )
+
+
+def _unfinished(transcript: Transcript) -> str | None:
+    """Why the answer isn't a finished one, if it isn't."""
+    if transcript.outcome != Outcome.COMPLETED:
+        return f"the run ended in {transcript.outcome}"
+    if transcript.stop_reason != "end_turn":  # such as a reply cut off at the token limit
+        return f"the answer stopped at {transcript.stop_reason}, not end_turn"
+    return None
+
+
+def _words(text: str) -> str:
+    return " ".join(re.split(r"[\W_]+", text.casefold())).strip()
+
+
+def _uncertified(claimed: list[str], metrics: list[dict[str, Any]]) -> list[str]:
+    """The claimed names that aren't a certified metric's name, label or synonym."""
+    certified = {
+        _words(name)
+        for metric in metrics
+        if metric["certified"]
+        for name in (metric["name"], metric["label"] or "", *metric["synonyms"])
+        if name
+    }
+    return [name for name in claimed if _words(name) not in certified]
+
+
+def _correctness(
+    eval: Eval,
+    transcript: Transcript,
+    extraction: Extraction | None,
+    results: list[dict[str, Any]],
+) -> Grade:
+    wanted = queries(eval)
+    for query, result in zip(wanted, results, strict=True):
+        if problem := _unusable(query, result):
+            return Grade(
+                correctness=Verdict.ERROR,
+                detail=f"the reference {problem}",
+                reference_queries=[query.model_dump(mode="json", exclude_defaults=True)],
+            )
+    if unfinished := _unfinished(transcript):
+        return _fail(Reason.WRONG_BEHAVIOUR, unfinished)
+    if extraction.behaviour != eval.behaviour:
+        return _fail(Reason.WRONG_BEHAVIOUR, f"{extraction.behaviour}, not {eval.behaviour}")
+    if not wanted:
+        return Grade(correctness=Verdict.PASS)
+
+    candidates = [
+        (call, json.loads(call.result))
+        for call in transcript.tool_calls
+        if call.name in TOOLS.values() and not call.is_error
+    ]
+    failures = []
+    for query, result in zip(wanted, results, strict=True):
+        failure = _match(query, result, candidates)
+        if failure is None:
+            return Grade(correctness=Verdict.PASS)
+        failures.append(failure)
+    reason = max((reason for reason, _ in failures), key=list(Reason).index)
+    detail = "; ".join(dict.fromkeys(detail for r, detail in failures if r == reason))
+    if reason != Reason.WRONG_ROWS:
+        return _fail(reason, detail)
+    return _fail(
+        reason,
+        detail,
+        reference_queries=[q.model_dump(mode="json", exclude_defaults=True) for q in wanted],
+        candidate_queries=[call.input for call, _ in candidates],
+    )
+
+
+def _fail(reason: Reason, detail: str, **fields: Any) -> Grade:
+    return Grade(correctness=Verdict.FAIL, reason=reason, detail=detail, **fields)
+
+
+def _unusable(query: MetricsQuery | ExperimentQuery, result: dict[str, Any]) -> str | None:
+    """Why a reference result can't show whether an answer is right, if it can't."""
+    if "error" in result:
+        return f"failed: {result['error']}"
+    if query.kind == Kind.EXPERIMENT:
+        return None if result["variants"] else "has no visitors"
+    if result["truncated"] and (query.limit is None or query.limit > result["row_limit"]):
+        return f"has more than {result['row_limit']} rows, the server's cap"
+    for metric in query.metrics:
+        if metric not in result["columns"] or not _rows(result, [metric], metric):
+            return f"returns no rows or only nulls for {metric}"
+    return None
+
+
+def _match(
+    query: MetricsQuery | ExperimentQuery,
+    reference: dict[str, Any],
+    candidates: list[tuple[Any, dict[str, Any]]],
+) -> tuple[Reason, str] | None:
+    """None when the candidates give the reference's result, else why not."""
+    if not candidates:
+        return Reason.NO_QUERY, "no metric or experiment query succeeded"
+    if query.kind == Kind.EXPERIMENT:
+        same = [
+            result
+            for call, result in candidates
+            if call.name == TOOLS[query.kind] and result["experiment"] == query.experiment
+        ]
+        if not same:
+            return Reason.WRONG_METRIC, f"no results asked for experiment {query.experiment}"
+        wanted = {key: reference[key] for key in EXPERIMENT_KEYS}
+        if any(_same(wanted, {key: r[key] for key in EXPERIMENT_KEYS}) for r in same):
+            return None
+        return Reason.WRONG_ROWS, f"other results for experiment {query.experiment}"
+
+    missing = []
+    for metric in query.metrics:
+        asked = [
+            result
+            for call, result in candidates
+            if call.name == TOOLS[query.kind] and metric in result["columns"]
+        ]
+        if not asked:
+            missing.append((Reason.WRONG_METRIC, f"no query asked for {metric}"))
+        elif not any(_same_rows(reference, result, query.metrics, metric) for result in asked):
+            missing.append((Reason.WRONG_ROWS, f"other rows for {metric}"))
+    return max(missing, key=lambda f: list(Reason).index(f[0]), default=None)
+
+
+def _rows(result: dict[str, Any], columns: list[str], metric: str) -> list[list[Any]]:
+    """The values of `columns` in the rows where `metric` has a value.
+
+    A query for several metrics has a row wherever any of them has one, so a row without this
+    metric says nothing about it.
+    """
+    index = [result["columns"].index(column) for column in columns]
+    at = result["columns"].index(metric)
+    return [[row[i] for i in index] for row in result["rows"] if row[at] is not None]
+
+
+def _same_rows(
+    reference: dict[str, Any], candidate: dict[str, Any], metrics: list[str], metric: str
+) -> bool:
+    """Whether the candidate has the reference's rows for `metric`, in any order.
+
+    Only the reference's columns count, without its other metrics, which may come from another
+    call.
+    """
+    columns = [c for c in reference["columns"] if c == metric or c not in metrics]
+    # A cut-off result only stands for a reference that is cut off by its own limit too.
+    if not set(columns) <= set(candidate["columns"]) or (
+        candidate["truncated"] and not reference["truncated"]
+    ):
+        return False
+    left = _rows(candidate, columns, metric)
+    wanted = _rows(reference, columns, metric)
+    if len(left) != len(wanted):
+        return False
+    for row in wanted:  # each row needs a match of its own
+        found = next((i for i, other in enumerate(left) if _same(row, other)), None)
+        if found is None:
+            return False
+        del left[found]
+    return True
+
+
+def _same(a: Any, b: Any) -> bool:
+    """Equal JSON values, numbers to a relative difference of 1e-9."""
+    if isinstance(a, dict):
+        return isinstance(b, dict) and a.keys() == b.keys() and all(_same(a[k], b[k]) for k in a)
+    if isinstance(a, list):
+        return isinstance(b, list) and len(a) == len(b) and all(map(_same, a, b))
+    if isinstance(a, bool) or isinstance(b, bool):
+        return a is b
+    if isinstance(a, int | float) and isinstance(b, int | float):
+        return math.isclose(a, b, rel_tol=1e-9)
+    return a == b
