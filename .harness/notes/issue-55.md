@@ -25,3 +25,11 @@
 - All six suggestions taken. The six time limits are gone: the workflow has its own, and a limit on `make` left dbt writing to the lake.
 - The value limit is raised to 5,000 characters rather than cutting around the difference: less code.
 - The build step gets no token, but it still runs on the same runner as the step that pushes, so it could tamper with what that step runs. Closing that needs two jobs, not done here.
+
+## Round 2: reviewer
+
+- All six suggestions settled, no new findings.
+- The build and the push share a runner. Accepted: metrics-platform is Ajay's own repo, the token covers this repo only, and `main` is protected.
+- CI on `812231c` failed on a 503 while looking up uv's version, before any code of this repo ran.
+- [for Ajay] Before the first run, turn on Settings > Actions > General > "Allow GitHub Actions to create and approve pull requests".
+- [for Ajay] After the merge, start `platform-sync` once by hand: it is the last acceptance criterion.
