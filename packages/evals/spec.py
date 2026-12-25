@@ -177,14 +177,11 @@ class Eval(Strict):
         kinds = {query.kind for query in self.reference or []}
         if not kinds:
             return self
-        if len(kinds) > 1 or (
-            len(self.reference) > 1 and not kinds <= {Kind.METRICS, Kind.EXPERIMENT}
-        ):
-            raise ValueError("only metrics or experiment queries, all one kind, can be a list")
-        kind = kinds.pop()
-        if kind not in FITS[self.behaviour]:
-            raise ValueError(f"a {kind} reference doesn't fit behaviour {self.behaviour}")
-        if kind == Kind.RULE and not self.must_say:
+        if len(self.reference) > 1 and not kinds <= {Kind.METRICS, Kind.EXPERIMENT}:
+            raise ValueError("only metrics and experiment queries can be a list")
+        if unfit := sorted(kinds - set(FITS[self.behaviour])):
+            raise ValueError(f"a {unfit[0]} reference doesn't fit behaviour {self.behaviour}")
+        if Kind.RULE in kinds and not self.must_say:
             raise ValueError("a rule reference needs must_say")
         return self
 

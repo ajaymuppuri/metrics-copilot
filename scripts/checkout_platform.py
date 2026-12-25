@@ -83,11 +83,10 @@ def main(deployment: Path, checkout: Path) -> None:
     # Our own make and virtualenv settings must not leak into the platform's.
     ours = ("MAKEFLAGS", "MFLAGS", "MAKEOVERRIDES", "VIRTUAL_ENV")
     env = {k: v for k, v in os.environ.items() if k not in ours}
-    # From the environment, which the platform's `?=` variables take.
-    env.update(source.get("lake_vars", {}))
     for target in ("install", "lake"):
         # CLICKHOUSE=0: an optional copy of the data that nothing here reads.
-        subprocess.run(["make", "-C", str(checkout), target, "CLICKHOUSE=0"], env=env, check=True)
+        make = ["make", "-C", str(checkout), target, "CLICKHOUSE=0", *variables]
+        subprocess.run(make, env=env, check=True)
     marker.write_text(commit)
     print(f"Built the lake of {commit[:7]} in {data}")
 

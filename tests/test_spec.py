@@ -67,6 +67,12 @@ def test_loads_a_golden_eval_of_each_behaviour_and_kind(folders, behaviour, refe
     assert len(loaded.reference) == (len(reference) if isinstance(reference, list) else 1)
 
 
+def test_accepted_queries_may_mix_metrics_and_experiment_queries(folders):
+    folders.write(make(reference=[EXPERIMENT, METRICS]))
+    (loaded,) = folders.load()
+    assert [query.kind for query in loaded.reference] == ["experiment", "metrics"]
+
+
 @pytest.mark.parametrize("behaviour", ["refuse", "ask_back"])
 def test_loads_a_behaviour_eval(folders, behaviour):
     folders.write(make(behaviour=behaviour, reference=...), folder="behaviour")
@@ -96,7 +102,7 @@ def test_loads_an_approved_eval(folders):
         ({"reference": METRICS | {"limit": 3}}, "a limit needs an order_by"),
         ({"reference": METRICS | EXPERIMENT}, "exactly one kind"),
         ({"reference": {"start": None}}, "exactly one kind"),
-        ({"reference": [METRICS, EXPERIMENT]}, "all one kind"),
+        ({"reference": [METRICS, RULE]}, "can be a list"),
         ({"behaviour": "ask_back", "reference": [DIFFER, DIFFER]}, "can be a list"),
         ({"reference": RULE}, "a rule reference needs must_say"),
         ({"why": ...}, "why: Field required"),

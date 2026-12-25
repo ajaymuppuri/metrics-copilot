@@ -4,7 +4,10 @@ question: >-
   2026? How many, and why?
 category: experiment
 behaviour: answer
-reference: {experiment: pricing_button_text}
+reference:
+  - {experiment: pricing_button_text}
+  - metrics: [experiment_excluded_visitors]
+    where: ["{{ Dimension('experiment_visitor__experiment') }} = 'pricing_button_text'"]
 must_say:
   - visitors were left out because they saw more than one version of the test
 why: >

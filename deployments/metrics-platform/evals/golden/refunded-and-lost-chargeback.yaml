@@ -7,7 +7,7 @@ behaviour: answer
 reference: {rule: a refunded payment that is also lost in a chargeback is subtracted twice}
 must_say:
   - yes, the refund and the lost chargeback are each subtracted from net revenue
-  - this is intended and not an error
+  - this is how net revenue is defined, not an error
 why: >
   metrics-platform's revenue model (ADR-0008) says the business really pays out twice, so
   net_revenue subtracts both in full, on purpose. Saying it is netted to once, or calling it a

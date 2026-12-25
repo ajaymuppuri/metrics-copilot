@@ -18,3 +18,10 @@
 - [for Ajay] Eval 11: yes, add "not statistically significant". Without it, "the control did better" passes on 2 visitors per version.
 - Not checked: how the real judge reads the `must_say` facts. That needs the paid run.
 - Proposed rule (repo): when drafting an eval, check that the likely wrong reading gives different rows on the lake; if it doesn't, the eval rests on `must_say` alone.
+
+## Round 1: implementer
+
+- All seven suggestions applied. A list of accepted queries may now mix metrics and experiment queries; only the rule in `spec.py` needed to change, because grading, the reference check and the judge already go by each query's own kind.
+- The experiment metrics, grouped by variant, have an extra row with no variant (the excluded visitors). For visitors and conversions it holds 0, not null, so grading counts it: in evals 9 and 11 a query that filters that row out fails as `wrong_rows`. In eval 17 the rate there is null, so it passes either way.
+- [for Ajay] Eval 10 accepts the total (also grouped by experiment), as one number. The same metric grouped by variant (control 0, try it free 0, no variant 1) gives the right count but fails as `wrong_rows`. Add it as a third accepted query?
+- `make references-check` now warns "the same rows without its where" for the new query of evals 9, 10, 11 and 17: the sample has one experiment only. The filter is kept so the query stays right when there is a second one.
