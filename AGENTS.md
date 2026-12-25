@@ -108,7 +108,8 @@ The `platform-sync` workflow runs it every Monday at 06:00 UTC, or with "Run wor
 
 1. Approve its CI run: GitHub holds the runs of a pull request that a workflow opened.
 2. A red `test` check means references fail on the new commit. Fix them on that branch, and read again the evals the report lists, as under [Evals](#evals). Add evals for new metrics.
-3. Ajay approves the changed evals and merges.
+3. Ajay approves the changed evals.
+4. `main` also requires a green `harness/review`: have the agents-harness reviewer review the pull request and post its review [as below](#posting-a-review-or-a-reply), with `verdict=approve` once Ajay has OK'd that. Then Ajay merges.
 
 The workflow needs Settings > Actions > General > Workflow permissions > "Allow GitHub Actions to create and approve pull requests". It never pushes over a branch: one left from a merged or closed pull request is deleted if that pull request holds its last commit, and otherwise the run fails and leaves it.
 

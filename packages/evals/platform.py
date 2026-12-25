@@ -21,10 +21,6 @@ import yaml
 # is complete, and is empty while a build is unfinished.
 MARKER = "made-by-make-platform"
 
-# Time limits, in seconds, of what runs in the checkout.
-RUN_TIMEOUT = 600
-GIT_TIMEOUT = 60
-
 ROOT = Path(__file__).resolve().parents[2]  # this repo, which `path` in source.yaml starts from
 
 
@@ -67,7 +63,6 @@ class Platform:
             capture_output=True,
             text=True,
             check=False,
-            timeout=RUN_TIMEOUT,
         )
         if done.returncode:
             raise PlatformError(done.stderr[-3000:])
@@ -109,7 +104,6 @@ def find(deployment: Path, checkout: Path | None = None) -> Platform:
         check=True,
         capture_output=True,
         text=True,
-        timeout=GIT_TIMEOUT,
     ).stdout.strip()
     if commit != source["commit"]:
         warnings.warn(

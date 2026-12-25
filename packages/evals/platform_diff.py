@@ -28,11 +28,8 @@ from evals.platform import ROOT, Platform, PlatformError, find
 from evals.spec import Eval, EvalError, ExperimentQuery, Kind, MetricsQuery, load_evals
 
 CHECKOUT_SCRIPT = ROOT / "scripts" / "checkout_platform.py"
-# Time limits, in seconds: a build has its own limits inside the script.
-BUILD_TIMEOUT = 3600
-GIT_TIMEOUT = 600
 BODY_LIMIT = 65_536  # characters GitHub takes in a pull request's body
-VALUE_LIMIT = 500  # characters of one piece of text from the platform
+VALUE_LIMIT = 5000  # characters of one piece of text from the platform
 ROWS_SHOWN = 5  # of the rows that only one of two results has
 
 
@@ -259,9 +256,7 @@ def assemble(sections: list[str], link: str) -> str:
 
 
 def _git(*args: str) -> str:
-    return subprocess.run(
-        ["git", *args], check=True, capture_output=True, text=True, timeout=GIT_TIMEOUT
-    ).stdout.strip()
+    return subprocess.run(["git", *args], check=True, capture_output=True, text=True).stdout.strip()
 
 
 def _build(deployment: Path, checkout: Path, commit: str) -> None:
@@ -269,7 +264,6 @@ def _build(deployment: Path, checkout: Path, commit: str) -> None:
         [sys.executable, str(CHECKOUT_SCRIPT), str(deployment), str(checkout), commit],
         env={**os.environ, "PYTHONPATH": str(ROOT / "packages")},
         check=True,
-        timeout=BUILD_TIMEOUT,
     )
 
 

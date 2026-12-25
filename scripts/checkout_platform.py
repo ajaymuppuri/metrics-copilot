@@ -26,18 +26,10 @@ from pathlib import Path
 import yaml
 from evals.platform import MARKER
 
-# Time limits, in seconds: the platform's install downloads its packages, its lake takes minutes.
-GIT_TIMEOUT = 600
-MAKE_TIMEOUT = 1800
-
 
 def git(checkout: Path, *args: str) -> str:
     return subprocess.run(
-        ["git", "-C", str(checkout), *args],
-        check=True,
-        capture_output=True,
-        text=True,
-        timeout=GIT_TIMEOUT,
+        ["git", "-C", str(checkout), *args], check=True, capture_output=True, text=True
     ).stdout.strip()
 
 
@@ -56,9 +48,7 @@ def main(deployment: Path, checkout: Path, commit: str | None = None) -> None:
         checkout.parent.mkdir(parents=True, exist_ok=True)
         with tempfile.TemporaryDirectory(dir=checkout.parent) as temporary:
             clone = Path(temporary) / "clone"
-            subprocess.run(
-                ["git", "clone", source["repo"], str(clone)], check=True, timeout=GIT_TIMEOUT
-            )
+            subprocess.run(["git", "clone", source["repo"], str(clone)], check=True)
             (clone / ".git" / MARKER).touch()
             clone.rename(checkout)
     if checkout.is_symlink() or not marker.is_file():
@@ -95,12 +85,7 @@ def main(deployment: Path, checkout: Path, commit: str | None = None) -> None:
     env = {k: v for k, v in os.environ.items() if k not in ours}
     for target in ("install", "lake"):
         # CLICKHOUSE=0: an optional copy of the data that nothing here reads.
-        subprocess.run(
-            ["make", "-C", str(checkout), target, "CLICKHOUSE=0"],
-            env=env,
-            check=True,
-            timeout=MAKE_TIMEOUT,
-        )
+        subprocess.run(["make", "-C", str(checkout), target, "CLICKHOUSE=0"], env=env, check=True)
     marker.write_text(commit)
     print(f"Built the lake of {commit[:7]} in {data}")
 

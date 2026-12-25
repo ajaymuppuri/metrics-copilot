@@ -97,6 +97,27 @@ def test_metrics_added_removed_and_changed(tmp_path):
     assert report.index("Evals to read again") < report.index("## Metrics")
 
 
+def test_a_measures_table_and_date(tmp_path):
+    new = copy.deepcopy(SEMANTIC)
+    model = new["semantic_models"][0]
+    model["node_relation"]["alias"] = "orders"
+    model["defaults"]["agg_time_dimension"] = "paid"  # takings' measure has no date of its own
+    model["measures"][1]["agg_time_dimension"] = "shipped"
+
+    report = "\n".join(
+        platform_diff.describe(
+            definitions(tmp_path / "old"), definitions(tmp_path / "new", new), []
+        )
+    )
+
+    for line in (
+        '`measures.amount.table`: `"core.sales"` -> `"core.orders"`',
+        '`measures.amount.agg_time_dimension`: `"day"` -> `"paid"`',
+        '`measures.orders.agg_time_dimension`: `"day"` -> `"shipped"`',
+    ):
+        assert line in report
+
+
 def test_owners_synonyms_dimensions_teams_and_columns(tmp_path):
     semantic, manifest = copy.deepcopy(SEMANTIC), copy.deepcopy(MANIFEST)
     semantic["metrics"][0]["config"]["meta"] = {"owner": "shop", "synonyms": ["sales"]}

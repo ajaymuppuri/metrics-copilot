@@ -19,3 +19,9 @@
 - [for Ajay] The sync pull request needs a green `harness/review` too, like any other, so it can't be merged on a green `test` alone.
 - [for Ajay] Before the first run, turn on Settings > Actions > General > "Allow GitHub Actions to create and approve pull requests".
 - Proposed rule (repo): a workflow step that runs metrics-platform's code gets no write token.
+
+## Round 1: implementer
+
+- All six suggestions taken. The six time limits are gone: the workflow has its own, and a limit on `make` left dbt writing to the lake.
+- The value limit is raised to 5,000 characters rather than cutting around the difference: less code.
+- The build step gets no token, but it still runs on the same runner as the step that pushes, so it could tamper with what that step runs. Closing that needs two jobs, not done here.

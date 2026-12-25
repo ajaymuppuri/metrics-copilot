@@ -17,7 +17,6 @@ concurrency:
 env:
   BRANCH: sync/metrics-platform
   SOURCE: deployments/metrics-platform/source.yaml
-  GH_TOKEN: ${{ github.token }}
 
 jobs:
   sync:
@@ -28,9 +27,13 @@ jobs:
       - uses: actions/checkout@v7
         with:
           ref: main
+          # The build runs metrics-platform's code, so it gets no token: only the `gh` steps do.
+          persist-credentials: false
 
       - name: Look for an open pull request
         id: open
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
           url=$(gh api "repos/$GITHUB_REPOSITORY/pulls?state=open&head=$GITHUB_REPOSITORY_OWNER:$BRANCH" --jq '.[0].html_url // ""')
           echo "url=$url" >> "$GITHUB_OUTPUT"
@@ -47,12 +50,15 @@ jobs:
 
       - name: Open the pull request
         if: steps.open.outputs.url == ''
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
           if [ ! -f data/platform-diff.md ]; then
             echo "Up to date." >> "$GITHUB_STEP_SUMMARY"
             exit 0
           fi
           commit=$(git -C data/platform-next rev-parse HEAD)
+          gh auth setup-git  # git's credentials, for this step only
 
           # A branch without an open pull request is left from a merged or closed one. It is
           # deleted only when that pull request holds its last commit, so nothing is lost.
@@ -64,7 +70,7 @@ jobs:
               echo "::error::The branch $BRANCH has commits that no pull request holds. Keep what you need from it, delete it and run this workflow again."
               exit 1
             fi
-            git push origin --delete "$BRANCH"
+            git push --force-with-lease="$BRANCH:$tip" origin ":$BRANCH"
             echo "Deleted $BRANCH, left from pull request #$old." >> "$GITHUB_STEP_SUMMARY"
           fi
 
