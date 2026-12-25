@@ -79,6 +79,13 @@ class MetricsQuery(Strict):
     end: dt.date | None = None
     limit: int | None = Field(None, gt=0)
 
+    @model_validator(mode="after")
+    def _a_limit_is_ordered(self):
+        # Without an order, which rows the limit keeps changes from run to run.
+        if self.limit and not self.order_by:
+            raise ValueError("a limit needs an order_by")
+        return self
+
 
 class ExperimentQuery(Strict):
     """The arguments of `get_experiment_results`."""

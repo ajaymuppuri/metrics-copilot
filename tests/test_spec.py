@@ -93,6 +93,7 @@ def test_loads_an_approved_eval(folders):
         ({"reference": NOT_CERTIFIED}, "a not_certified reference doesn't fit behaviour answer"),
         ({"reference": ...}, "a golden eval needs a reference"),
         ({"reference": []}, "at least 1 item"),
+        ({"reference": METRICS | {"limit": 3}}, "a limit needs an order_by"),
         ({"reference": METRICS | EXPERIMENT}, "exactly one kind"),
         ({"reference": {"start": None}}, "exactly one kind"),
         ({"reference": [METRICS, EXPERIMENT]}, "all one kind"),

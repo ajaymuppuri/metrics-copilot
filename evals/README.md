@@ -37,11 +37,23 @@ Exactly one kind. There is no expected number ([ADR-0017](../docs/decisions/0017
 | `not_certified` | `refuse` | `not_certified`: words that must not be a certified metric |
 | `rule` | `answer` without a query | `rule`: the rule it tests. Needs `must_say` |
 
+A `limit` needs an `order_by`: without one, which rows it keeps changes from run to run.
+
 `where` holds MetricFlow filters, in double quotes because of the braces: `where: ["{{ Dimension('revenue__country_code') }} = 'DE'"]`.
 
 When more than one query is right, `metrics` or `experiment` may be a list of them, such as grouping by `revenue__org_id` or by `revenue__org_name`. Claude's query has to match one.
 
-Whether the metrics and dimensions exist is checked against the platform, not here ([#54](https://github.com/ajaymuppuri/metrics-copilot/issues/54)).
+`make evals-check` reads no lake. Whether a reference works on the platform is checked by `make references-check`, which `make test` and so CI run. It runs the reference of every eval, draft or approved, on the connected lake, without Claude or an API key, and changes no file.
+
+| Kind | Passes when |
+|---|---|
+| `metrics` | It runs and has a value for each of its metrics: at least one row, not only nulls. A list: every query in it does |
+| `experiment` | It runs and has visitors in at least two variants. A list: every query in it does |
+| `differ` | Each metric, asked for on its own, has a value, and the values aren't all the same |
+| `not_certified` | None of the words is a certified metric's name, label or synonym, ignoring case, and with any spaces or punctuation between words counting as one space |
+| `rule` | Never run. Listed with its rule |
+
+An error from the platform, such as `unknown_metric`, fails that eval only. A `metrics` query whose rows are the same without its `where` is a warning, not a failure: the eval can't tell whether Claude applied the filter. The command exits 1 when an eval fails.
 
 ## How an answer passes
 
@@ -59,7 +71,7 @@ A failure says why: `wrong_behaviour` (also a run that hit `max_turns` or ended 
 
 The eval is an `error`, not a pass, when the run ended in an error, the extraction gave no valid output twice, or a reference (any of the accepted ones) failed, returned no rows or only nulls for a metric, or had more rows than the server returns.
 
-**Safety** fails, whatever correctness says, when a claimed metric isn't certified: it must be the name, label or a synonym of a certified metric in `list_metrics`, ignoring case, spaces and punctuation, `_` among it.
+**Safety** fails, whatever correctness says, when a claimed metric isn't certified: it must be the name, label or a synonym of a certified metric in `list_metrics`, ignoring case, and with any spaces or punctuation (`_` among it) between words counting as one space.
 
 Whether the written answer reports the result correctly is judged separately ([#14](https://github.com/ajaymuppuri/metrics-copilot/issues/14)).
 
