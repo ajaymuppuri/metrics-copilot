@@ -15,3 +15,11 @@
 - [for Ajay] Never run against the real API (no credentials): every run so far had a scripted model and graders.
 - [for Ajay] The verdict compares pass rates over graded answers only, as the issue defines the rate. A passing eval that becomes an `error` in B doesn't make B "worse"; the comparison names the evals with errors under the table. Say if errors should make B worse.
 - [for Ajay] The cost is the graded model's only. Counting the extraction and judge calls needs `extract` and `judge` to return their usage.
+
+## Round 1: reviewer
+
+- The reference's rows come back in another order on each run, also on the same lake: DuckDB promises no order without `order_by`. Only a diff of two real runs shows it.
+- Four evals at a time about double each tool's time on a machine with 4 cores.
+- [for Ajay] The repo is public, so recorded runs are too: `results.json` will show Claude's full answers and the reference's rows (synthetic data).
+- [for Ajay] I agree with the implementer's question: a passing eval that becomes an `error` in B gives "not worse". The comparison names it, and `make eval` failed for that run.
+- Proposed rule (repo): Text from an exception or a subprocess doesn't go into a committed file before this machine's paths are taken out.
