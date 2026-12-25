@@ -50,15 +50,25 @@ DRAFTS :=
 NAME :=
 A :=
 B :=
+# Passed on like Q, so a `$` or a quote in one can't break or add to the command.
+override MODEL := $(value MODEL)
+override RUNS := $(value RUNS)
+override LIMIT := $(value LIMIT)
+override ONLY := $(value ONLY)
+override DRAFTS := $(value DRAFTS)
+override NAME := $(value NAME)
+override A := $(value A)
+override B := $(value B)
+export MODEL RUNS LIMIT ONLY DRAFTS NAME A B
 .PHONY: eval eval-compare
 
 eval: ## Run the approved evals and write a report ([MODEL= RUNS= LIMIT= ONLY=id,.. DRAFTS=1 NAME=]; costs money)
-	@PYTHONPATH=packages $(UV) run --frozen python -m evals.run $(DEPLOYMENT_DIR) --runs "$(RUNS)" \
-		$(if $(MODEL),--model "$(MODEL)") $(if $(LIMIT),--limit "$(LIMIT)") $(if $(ONLY),--only "$(ONLY)") \
-		$(if $(filter 1,$(DRAFTS)),--drafts) $(if $(NAME),--name "$(NAME)")
+	@PYTHONPATH=packages $(UV) run --frozen python -m evals.run $(DEPLOYMENT_DIR) --runs "$$RUNS" \
+		$(if $(MODEL),--model "$$MODEL") $(if $(LIMIT),--limit "$$LIMIT") $(if $(ONLY),--only "$$ONLY") \
+		--drafts "$$DRAFTS" $(if $(NAME),--name "$$NAME")
 
 eval-compare: ## Compare two recorded eval runs (A=<run> B=<run>)
-	@PYTHONPATH=packages $(UV) run --frozen python -m evals.report $(DEPLOYMENT_DIR) "$(A)" "$(B)"
+	@PYTHONPATH=packages $(UV) run --frozen python -m evals.report $(DEPLOYMENT_DIR) "$$A" "$$B"
 
 test: lint ## Lint, check the README table and run the tests on the connected lake (never builds one)
 	$(UV) run --frozen python scripts/update_readme_packages.py --check

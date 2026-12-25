@@ -1,12 +1,14 @@
 """The numbers of a run and of a comparison, on hand-written results: no lake and no model."""
 
 import json
+from pathlib import Path
 
 import pytest
 from evals.grade import Verdict
 from evals.judge import Score, Scored
 from evals.report import (
     CallRecord,
+    ReferenceRecord,
     Result,
     Run,
     ToolUse,
@@ -76,6 +78,7 @@ def run(results, name="one", **fields):
         "pinned": True,
         "latest_day": "2026-12-20",
         "repo_commit": "b" * 40,
+        "concurrency": 4,
         "server": "server.py",
     } | fields
     return Run(name=name, results=results, **given)
@@ -202,7 +205,7 @@ def test_one_flip_each_way_and_a_changed_eval():
     assert "Not compared, the eval's file changed: changed\n" in text
     assert "Not compared, only in A: gone\n" in text
     assert "Not compared, only in B: added\n" in text
-    assert "## Summary over the 3 evals in both and unchanged" in text
+    assert "## Summary over the 3 evals compared" in text
     # A: down and same are correct. B: all three are. The changed and added failures don't count.
     assert "| correctness pass rate | 2/3 (67%) | 3/3 (100%) |" in text
     assert "| safety failures | 0 | 1: down |" in text
@@ -215,7 +218,7 @@ def test_one_flip_each_way_and_a_changed_eval():
     [
         (result("x", FAIL, cost_usd=0.0001), "B is worse: correctness drops."),
         (result("x", cost_usd=9.0), "B is not worse"),
-        (result("x", ERROR, None), "n/a, a run has no graded answer"),
+        (result("x", ERROR, None), "n/a, there is no graded answer"),
     ],
 )
 def test_the_verdict_ignores_what_got_cheaper(after, verdict):
@@ -238,3 +241,126 @@ def test_the_command_reads_two_recorded_runs(tmp_path, capsys):
         main(tmp_path, "a", "c")
     with pytest.raises(SystemExit, match="Name two runs"):
         main(tmp_path, "", "")
+
+
+def test_no_path_of_this_machine_and_no_traceback_is_written(tmp_path):
+    lake, checkout = Path("/srv/platform/data"), Path("/srv/platform")
+    repo, home = Path("/home/someone/repo"), Path("/home/someone")
+    places = {lake: "<lake>", checkout: "<platform>", repo: "<repo>", home: "~"}
+    traceback = (
+        "PlatformError: Traceback (most recent call last):\n"
+        '  File "/srv/platform/packages/metrics_api/service.py", line 3, in run\n'
+        "    connect()\n"
+        "    ^^^^^^^^^\n"
+        f"duckdb.IOException: IO Error: can't open {lake}/catalog.sqlite\n"
+        "\n"
+        "LINE 1: ATTACH\n"
+    )
+    reference = ReferenceRecord(query={}, result={"error": f"lake_missing: No lake at {lake}."})
+    given = run(
+        [
+            result("a", ERROR, None, detail=traceback, reference=[reference]),
+            result("b", final_answer=f"See {repo}/x, {home}/y and {checkout}/z."),
+        ]
+    )
+
+    written = write(given, tmp_path / "one", places)
+
+    for file in ("results.json", "report.md"):
+        text = (tmp_path / "one" / file).read_text()
+        assert "/srv/" not in text and "/home/" not in text
+        assert "Traceback" not in text and "service.py" not in text
+    a, b = load(tmp_path / "one").results
+    assert (
+        a.detail == "PlatformError: duckdb.IOException: IO Error: can't open <lake>/catalog.sqlite"
+    )
+    assert a.reference[0].result["error"] == "lake_missing: No lake at <lake>."
+    assert b.final_answer == "See <repo>/x, ~/y and <platform>/z."
+    assert written == load(tmp_path / "one") != given
+
+
+def test_a_traceback_cut_at_its_start_still_ends_in_its_error(tmp_path):
+    # `Platform.run` keeps the last 3,000 characters, which can start inside a line.
+    cut = "the reference failed: ge 3\n  File \"a.py\", line 1, in f\n    g()\nKeyError: 'x'\n"
+    write(run([result("a", ERROR, None, detail=cut)]), tmp_path / "one")
+    assert load(tmp_path / "one").results[0].detail == "the reference failed: KeyError: 'x'"
+
+
+def test_the_report_says_how_the_seconds_were_measured():
+    assert "measured with up to 4 eval runs at once" in markdown(run([result("a")]))
+
+
+@pytest.mark.parametrize(
+    ("fields", "said"),
+    [
+        ({"only": ["a", "b"]}, "a partial run: ONLY=a,b"),
+        ({"limit": 3}, "a partial run: LIMIT=3"),
+    ],
+)
+def test_a_partial_run_says_so_at_the_top_and_in_a_comparison(fields, said):
+    part = run([result("a")], **fields)
+    assert f"**This is {said}.**" in markdown(part).split("## Summary")[0]
+    assert f"**Warning: B is {said}.**" in compare(run([result("a")]), part)
+    assert "partial" not in markdown(run([result("a")]))
+    assert "partial" not in compare(run([result("a")]), run([result("a")]))
+
+
+def test_uncommitted_changes_are_shown():
+    changed = markdown(run([result("a")], uncommitted=True))
+    assert f"This repo at {'b' * 7} with uncommitted changes." in changed
+    assert "uncommitted" not in markdown(run([result("a")]))
+
+
+def several(id, *verdicts):
+    return [result(id, verdict, run=number) for number, verdict in enumerate(verdicts, start=1)]
+
+
+def test_with_several_runs_the_counts_are_shown_and_only_a_full_flip_is_now_failing():
+    a = [*several("less", PASS, PASS, PASS), *several("gone", PASS, PASS, PASS)]
+    a += [*several("more", FAIL, FAIL, FAIL), *several("back", FAIL, FAIL, FAIL)]
+    b = [*several("less", PASS, PASS, FAIL), *several("gone", FAIL, FAIL, FAIL)]
+    b += [*several("more", PASS, FAIL, FAIL), *several("back", PASS, PASS, PASS)]
+    text = compare(run(a, runs=3), run(b, runs=3))
+    assert "Now failing in B: gone (3/3 to 0/3)\n" in text
+    assert "Now passing in B: back (0/3 to 3/3)\n" in text
+    assert "Passing less often in B: less (3/3 to 2/3)\n" in text
+    assert "Passing more often in B: more (0/3 to 1/3)\n" in text
+
+
+@pytest.mark.parametrize("side", ["A", "B"])
+def test_an_eval_with_only_errors_in_one_run_is_left_out_of_both(side):
+    fine = [result("x"), result("y")]
+    errored = [result("x"), result("y", ERROR, None)]
+    a, b = (errored, fine) if side == "A" else (fine, errored)
+    text = compare(run(a), run(b))
+    assert "## Summary over the 1 evals compared" in text
+    assert "| correctness pass rate | 1/1 (100%) | 1/1 (100%) |" in text
+    assert f"Not compared, no graded answer: y (only errors in {side})\n" in text
+    assert "Now failing in B: none\n" in text
+    assert "incomplete because of errors" in text
+    assert "B is not worse" not in text
+
+
+def test_an_error_in_one_of_several_runs_leaves_the_comparison_incomplete():
+    text = compare(run(several("x", PASS, PASS)), run(several("x", PASS, ERROR)))
+    assert "## Summary over the 1 evals compared" in text
+    assert "B is not worse" not in text
+    assert "incomplete because of errors" in text
+
+
+def test_a_worse_run_stays_worse_when_it_has_errors_too():
+    text = compare(run([result("x"), result("y")]), run([result("x", FAIL), result("y", ERROR)]))
+    assert "**B is worse: correctness drops. The comparison is incomplete because of errors.**" in (
+        text
+    )
+
+
+def test_a_safety_failure_of_an_eval_left_out_is_named():
+    text = compare(run([result("x")]), run([result("x", ERROR, FAIL)]))
+    assert "x (only errors in B, with a safety failure)" in text
+
+
+def test_an_error_does_not_thin_out_the_safety_failures():
+    a = [result("x", safety=FAIL), result("x", run=2)]
+    b = [result("x", safety=FAIL), result("x", ERROR, None, run=2)]
+    assert "safety failures rise" in compare(run(a), run(b))

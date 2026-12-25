@@ -136,6 +136,7 @@ def test_a_dry_run_writes_the_results_and_the_report(tmp_path, monkeypatch):
     commit = run._commit(repo)
     monkeypatch.setattr(run, "ROOT", tmp_path)
     monkeypatch.setattr(run, "_commit", lambda folder: commit)
+    monkeypatch.setattr(run, "_uncommitted", lambda folder: False)
     deployment = temporary_deployment(tmp_path / "deployment")
     ids = ",".join(case[0] for case in CASES)
 
@@ -156,5 +157,8 @@ def test_a_dry_run_writes_the_results_and_the_report(tmp_path, monkeypatch):
         assert found["total-only"] == ("fail", "pass", "wrong_rows")
     assert data["server"] == "packages/mcp_server/server.py"
     assert data["latest_day"] and data["platform_commit"]
-    assert "not a scored run" in (folder / "report.md").read_text()
+    written = (folder / "report.md").read_text() + (folder / "results.json").read_text()
+    assert "not a scored run" in written
+    for path in (repo, tmp_path, Path.home(), run.find(deployment).checkout):
+        assert f"{path}/" not in written
     assert len(list((tmp_path / "data" / "transcripts" / "dry").iterdir())) == 3

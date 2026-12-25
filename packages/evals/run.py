@@ -11,6 +11,7 @@ import argparse
 import asyncio
 import datetime as dt
 import hashlib
+import json
 import subprocess
 import sys
 from collections.abc import Sequence
@@ -36,7 +37,15 @@ from evals.extract import Extraction, ExtractionError, extract
 from evals.grade import TOOLS, Reason, Verdict, grade, queries
 from evals.judge import Judgement, describe_sources, judge
 from evals.platform import LATEST_DAY, ROOT, Platform, PlatformError, find
-from evals.spec import BEHAVIOUR_DIR, Eval, EvalError, Status, load_evals
+from evals.spec import (
+    BEHAVIOUR_DIR,
+    Eval,
+    EvalError,
+    ExperimentQuery,
+    MetricsQuery,
+    Status,
+    load_evals,
+)
 from evals.transcript import ModelRequest, Outcome, ToolCall, Transcript
 
 CONCURRENCY = 4  # eval runs at a time
@@ -170,6 +179,16 @@ class Harness:
     transcripts: Path
 
 
+def _saved(query: MetricsQuery | ExperimentQuery, result: dict[str, Any]) -> dict[str, Any]:
+    """A reference result as it is recorded."""
+    # The SQL holds paths of this machine, and would differ between runs.
+    saved = {key: value for key, value in result.items() if key != "sql"}
+    # Without an order_by the rows come back in any order, and two runs wouldn't diff cleanly.
+    if "rows" in saved and not query.order_by:
+        saved["rows"] = sorted(saved["rows"], key=json.dumps)
+    return saved
+
+
 def _grade(harness: Harness, eval: Eval, transcript: Transcript) -> dict[str, Any]:
     """The fields of the record that grading and the judge give. It blocks."""
     wanted = queries(eval)
@@ -190,8 +209,7 @@ def _grade(harness: Harness, eval: Eval, transcript: Transcript) -> dict[str, An
         "reference": [
             report.ReferenceRecord(
                 query=query.model_dump(mode="json", exclude_defaults=True),
-                # The SQL holds paths of this machine, and would differ between runs.
-                result={key: value for key, value in result.items() if key != "sql"},
+                result=_saved(query, result),
             )
             for query, result in zip(wanted, results, strict=True)
         ],
@@ -275,9 +293,19 @@ async def run_all(
         async with slots:
             return await _run_one(harness, eval, number, hashes[eval.id])
 
-    return await asyncio.gather(
-        *(limited(eval, number) for eval in evals for number in range(1, runs + 1))
-    )
+    try:
+        return await asyncio.gather(
+            *(limited(eval, number) for eval in evals for number in range(1, runs + 1))
+        )
+    except asyncio.CancelledError:  # Ctrl-C
+        # A grading runs in a thread, which can't be stopped: asyncio waits for it before it
+        # gives up, and an API call can take minutes.
+        print(
+            "Interrupted: no results will be written. Waiting for the gradings already under way.",
+            file=sys.stderr,
+            flush=True,
+        )
+        raise
 
 
 def file_hashes(deployment: Path, behaviour_dir: Path = BEHAVIOUR_DIR) -> dict[str, str]:
@@ -293,6 +321,13 @@ def _commit(folder: Path) -> str:
     return subprocess.run(
         ["git", "-C", str(folder), "rev-parse", "HEAD"], check=True, capture_output=True, text=True
     ).stdout.strip()
+
+
+def _uncommitted(folder: Path) -> bool:
+    """Whether the repo differs from its commit, recorded eval runs aside."""
+    runs = ":(exclude,glob)**/evals/runs/**"
+    command = ["git", "-C", str(folder), "status", "--porcelain", "--", ".", runs]
+    return bool(subprocess.run(command, check=True, capture_output=True, text=True).stdout)
 
 
 def _server_name(platform: Platform, server: StdioServerParameters) -> str:
@@ -313,6 +348,12 @@ def _folder_name(text: str) -> str:
     return text
 
 
+def _switch(text: str) -> bool:
+    if text not in ("", "0", "1"):
+        raise argparse.ArgumentTypeError(f"DRAFTS is 1, 0 or empty, not {text!r}")
+    return text == "1"
+
+
 def _options(argv: Sequence[str]) -> argparse.Namespace:
     parser = argparse.ArgumentParser(prog="make eval")
     parser.add_argument("deployment", type=Path)
@@ -320,7 +361,7 @@ def _options(argv: Sequence[str]) -> argparse.Namespace:
     parser.add_argument("--runs", type=_positive, default=1)
     parser.add_argument("--limit", type=_positive)
     parser.add_argument("--only", default="", help="eval ids, separated by commas")
-    parser.add_argument("--drafts", action="store_true")
+    parser.add_argument("--drafts", nargs="?", type=_switch, const=True, default=False)
     parser.add_argument("--name", type=_folder_name)
     return parser.parse_args(argv)
 
@@ -357,7 +398,7 @@ def main(
         sys.exit(str(error))
     pinned = yaml.safe_load((deployment / "source.yaml").read_text())["commit"]
     server = platform_server(platform)
-    repo_commit = _commit(ROOT)
+    repo_commit, uncommitted = _commit(ROOT), _uncommitted(ROOT)
     hashes = file_hashes(deployment)
     transcripts.mkdir(parents=True)
     harness = Harness(platform, server, args.model, agent, grader or Anthropic(), transcripts)
@@ -376,13 +417,27 @@ def main(
         pinned=platform.commit == pinned,
         latest_day=latest_day,
         repo_commit=repo_commit,
+        uncommitted=uncommitted,
+        only=only,
+        limit=args.limit,
+        concurrency=CONCURRENCY,
         server=_server_name(platform, server),
         results=results,
     )
-    report.write(run, folder)
+    places = {
+        platform.data_dir: "<lake>",
+        platform.checkout: "<platform>",
+        ROOT: "<repo>",
+        Path.home(): "~",
+    }
+    if report.write(run, folder, places) != run:  # something was removed: keep it here
+        full = transcripts / "results.full.json"
+        full.write_text(run.model_dump_json(indent=1) + "\n", encoding="utf-8")
     summary = report.summarize(results)
     if args.drafts:
         print(report.NOT_SCORED)
+    if partial := report.partial(run):
+        print(partial)
     print(f"correct {summary.correct}/{summary.graded}, ", end="")
     print(f"safety failures {len(summary.safety_failures)}, errors {len(summary.errors)}")
     print(f"report      {folder / report.REPORT}")

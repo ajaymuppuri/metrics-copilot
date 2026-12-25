@@ -2,9 +2,13 @@
 
 import asyncio
 import datetime as dt
+import hashlib
 import json
 import os
+import signal
 import subprocess
+import sys
+import threading
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -343,6 +347,7 @@ def platform(tmp_path, fakes, monkeypatch):
     found = SimpleNamespace(
         commit="abc",
         checkout=Path("/checkout"),
+        data_dir=Path("/elsewhere/lake"),
         run=lambda code: "2026-12-20",
     )
     monkeypatch.setattr(run_module, "ROOT", tmp_path)
@@ -353,6 +358,7 @@ def platform(tmp_path, fakes, monkeypatch):
         lambda platform: SimpleNamespace(args=["/checkout/mcp/server.py"]),
     )
     monkeypatch.setattr(run_module, "_commit", lambda folder: "def")
+    monkeypatch.setattr(run_module, "_uncommitted", lambda folder: False)
     return found
 
 
@@ -378,6 +384,10 @@ def test_a_run_writes_both_files_and_the_transcripts(tmp_path, deployment, platf
         "pinned": True,
         "latest_day": "2026-12-20",
         "repo_commit": "def",
+        "uncommitted": False,
+        "only": [],
+        "limit": None,
+        "concurrency": 4,
         "server": "mcp/server.py",
     }
     assert "| correctness pass rate | 1/1 (100%) |" in (folder / "report.md").read_text()
@@ -447,20 +457,32 @@ def test_a_name_is_a_plain_folder_name(deployment, name):
         eval_main(deployment, "--name", name)
 
 
+ROOT = Path(__file__).resolve().parent.parent
+
+
+def recipe(*args, target="eval", env=None):
+    """What `make` would run, with `echo` standing in for uv."""
+    command = ["make", "--no-print-directory", target, "UV=echo", *args]
+    done = subprocess.run(
+        command, cwd=ROOT, env=os.environ | (env or {}), check=True, capture_output=True, text=True
+    )
+    return done.stdout
+
+
 def test_make_eval_passes_its_options_and_ignores_the_environments_names():
-    root = Path(__file__).resolve().parent.parent
-    # `echo` stands in for uv, so the recipe prints what it would run.
-    command = ["make", "--no-print-directory", "eval", "UV=echo"]
-
     def printed(*args):
-        env = os.environ | {"NAME": "host", "MODEL": "other", "DRAFTS": "1"}
-        done = subprocess.run(
-            [*command, *args], cwd=root, env=env, check=True, capture_output=True, text=True
-        )
-        return done.stdout.split("evals.run ")[1].split()
+        env = {"NAME": "host", "MODEL": "other", "DRAFTS": "1"}
+        return recipe(*args, env=env).rstrip("\n").split("evals.run ")[1].split(" ")
 
-    assert printed() == ["deployments/metrics-platform", "--runs", "1"]
-    assert printed("MODEL=m", "RUNS=2", "LIMIT=3", "ONLY=a,b", "DRAFTS=1", "NAME=n")[1:] == [
+    assert [w for w in printed() if w] == [
+        "deployments/metrics-platform",
+        "--runs",
+        "1",
+        "--drafts",
+    ]
+    assert printed()[-1] == ""  # --drafts with an empty value: off
+    given = printed("MODEL=m", "RUNS=2", "LIMIT=3", "ONLY=a,b", "DRAFTS=1", "NAME=n")
+    assert [w for w in given[1:] if w] == [
         "--runs",
         "2",
         "--model",
@@ -470,6 +492,174 @@ def test_make_eval_passes_its_options_and_ignores_the_environments_names():
         "--only",
         "a,b",
         "--drafts",
+        "1",
         "--name",
         "n",
     ]
+
+
+@pytest.mark.parametrize("value", ['x"; echo INJECTED; "', "a$b", "a$$HOME", "$(shell id)", "`id`"])
+def test_make_passes_quotes_and_dollars_on_as_they_are(value):
+    for option in ("MODEL", "RUNS", "LIMIT", "ONLY", "DRAFTS", "NAME"):
+        out = recipe(f"{option}={value}")
+        assert value in out, option
+        assert out.count("\n") == 1, option  # one command ran
+    for option in ("A", "B"):
+        out = recipe(f"{option}={value}", target="eval-compare")
+        assert value in out and out.count("\n") == 1, option
+
+
+@pytest.mark.parametrize(("value", "drafts"), [("1", True), ("0", False), ("", False)])
+def test_drafts_is_a_switch(value, drafts):
+    assert run_module._options(["d", "--drafts", value]).drafts is drafts
+
+
+@pytest.mark.parametrize("value", ["true", "yes", "2"])
+def test_another_value_of_drafts_is_refused(deployment, capsys, value):
+    with pytest.raises(SystemExit):
+        eval_main(deployment, "--drafts", value)
+    assert f"DRAFTS is 1, 0 or empty, not '{value}'" in capsys.readouterr().err
+
+
+def test_rows_without_an_order_by_are_saved_in_one_order(tmp_path, fakes, monkeypatch):
+    rows = [["2026-11-01", 5.0], ["2026-12-01", 7.0]]
+
+    def saved(given, **reference):
+        result = REFERENCE | {"rows": given}
+        monkeypatch.setattr(run_module.reference, "run", lambda p, q: (METRICS, [result]))
+        fields = {"reference": QUERY | reference}
+        [recorded] = run_evals(tmp_path, [make_eval(**fields)])
+        assert result["rows"] == given  # grading's rows are left alone
+        return recorded.reference[0].result["rows"]
+
+    assert saved(rows) == saved(rows[::-1]) == rows
+    assert saved(rows[::-1], order_by=["-metric_time__month"]) == rows[::-1]
+
+
+def test_no_path_of_this_machine_is_committed_and_the_full_text_stays_local(
+    tmp_path, deployment, platform, fakes
+):
+    add_eval(deployment, "a")
+    error = f"No lake at {platform.data_dir}, {platform.checkout}, {tmp_path}/x, {Path.home()}/y"
+    fakes.transcripts["a"] = RuntimeError(error)
+    with pytest.raises(SystemExit):
+        eval_main(deployment, "--name", "first")
+    for file in ("results.json", "report.md"):
+        text = (deployment / "evals" / "runs" / "first" / file).read_text()
+        for path in (platform.data_dir, platform.checkout, tmp_path, Path.home()):
+            assert f"{path}" not in text
+        assert "No lake at <lake>, <platform>, <repo>/x, ~/y" in text
+    full = (tmp_path / "data" / "transcripts" / "first" / "results.full.json").read_text()
+    assert error in full
+
+
+def test_ctrl_c_says_at_once_that_it_waits(deployment, platform, fakes, monkeypatch):
+    add_eval(deployment, "a")
+    said = threading.Event()
+    heard = []
+
+    class Stderr:
+        def write(self, text):
+            if "Waiting for the gradings" in text:
+                said.set()
+
+        def flush(self):
+            pass
+
+    def judge(*args):  # a call that is still open when Ctrl-C arrives
+        signal.pthread_kill(threading.main_thread().ident, signal.SIGINT)
+        heard.append(said.wait(10))
+        return judged()
+
+    monkeypatch.setattr(sys, "stderr", Stderr())
+    monkeypatch.setattr(run_module, "judge", judge)
+    with pytest.raises(SystemExit, match="Interrupted: no results written"):
+        eval_main(deployment, "--name", "first")
+    assert heard == [True]
+
+
+def test_the_hashes_are_of_the_golden_and_the_behaviour_evals_files(tmp_path):
+    golden, behaviour = tmp_path / "evals" / "golden", tmp_path / "behaviour"
+    for folder, name in ((golden, "a"), (behaviour, "b")):
+        folder.mkdir(parents=True)
+        (folder / f"{name}.yaml").write_text(f"id: {name}")
+
+    def hashes():
+        return run_module.file_hashes(tmp_path, behaviour)
+
+    assert hashes() == {
+        "a": hashlib.sha256(b"id: a").hexdigest(),
+        "b": hashlib.sha256(b"id: b").hexdigest(),
+    }
+    before = hashes()
+    (golden / "a.yaml").write_text("id: a ")
+    assert hashes()["a"] != before["a"]
+
+
+def test_the_cost_and_the_calls_of_a_record_are_of_the_whole_run(tmp_path, fakes):
+    given = transcript("an-eval", calls=[call(**QUERY).model_copy(update={"seconds": 1.5})])
+    failed = ToolCall(name="describe_metric", input={}, result="no", is_error=True)
+    fakes.transcripts["an-eval"] = given.model_copy(
+        update={
+            "requests": given.requests * 2,
+            "tool_calls": [*given.tool_calls, failed],
+        }
+    )
+    [result] = run_evals(tmp_path, [make_eval()])
+    assert result.cost_usd == pytest.approx(0.006)  # 2 * (1000 * $2 + 100 * $10), per million
+    assert [(c.seconds, c.is_error) for c in result.tool_calls] == [(1.5, False), (0.0, True)]
+
+
+def test_a_reply_cut_off_at_the_token_limit_is_not_judged(tmp_path, fakes):
+    fakes.transcripts["an-eval"] = transcript("an-eval").model_copy(
+        update={"stop_reason": "max_tokens"}
+    )
+    [result] = run_evals(tmp_path, [make_eval()])
+    assert (result.correctness, result.reason) == (Verdict.FAIL, "wrong_behaviour")
+    assert result.citation is None
+    assert fakes.judged == []
+
+
+def test_cache_writes_count_towards_a_long_prompt():
+    # 50,001 written and 50,000 read is over 100,000: 50,001 * $0.625 + 50,000 * $0.50
+    usage = Usage(input=50_000, cache_write=50_001)
+    assert cost("claude-haiku-5-5", [ModelRequest(usage=usage)]) == pytest.approx(0.056250625)
+
+
+def test_the_judge_gets_the_answer_the_results_and_the_sources(tmp_path, fakes, monkeypatch):
+    given = []
+    monkeypatch.setattr(
+        run_module, "judge", lambda client, eval, *rest: given.append(rest) or judged()
+    )
+    run_evals(tmp_path, [make_eval()])
+    assert given == [("5 EUR.", [REFERENCE], [{}])]
+
+
+def test_a_run_records_what_shaped_it(deployment, platform, monkeypatch, capsys):
+    add_eval(deployment, "a")
+    add_eval(deployment, "b")
+    platform.commit = "other"
+    monkeypatch.setattr(run_module, "_uncommitted", lambda folder: True)
+    eval_main(deployment, "--only", "a,b", "--limit", "1", "--name", "first")
+    data = json.loads((deployment / "evals" / "runs" / "first" / "results.json").read_text())
+    assert (data["only"], data["limit"], data["uncommitted"]) == (["a", "b"], 1, True)
+    assert data["pinned"] is False
+    assert "a partial run: ONLY=a,b LIMIT=1" in capsys.readouterr().out
+
+
+def test_uncommitted_changes_are_found_and_recorded_runs_are_not_changes(tmp_path):
+    def git(*args):
+        command = ["git", "-C", str(tmp_path), "-c", "user.name=t", "-c", "user.email=t@t"]
+        subprocess.run([*command, *args], check=True, capture_output=True)
+
+    git("init", "-q")
+    (tmp_path / "prompt").write_text("one")
+    git("add", ".")
+    git("commit", "-qm", "one", "--no-gpg-sign")
+    assert not run_module._uncommitted(tmp_path)
+    runs = tmp_path / "deployments" / "d" / "evals" / "runs" / "first"
+    runs.mkdir(parents=True)
+    (runs / "results.json").write_text("{}")
+    assert not run_module._uncommitted(tmp_path)
+    (tmp_path / "prompt").write_text("two")
+    assert run_module._uncommitted(tmp_path)

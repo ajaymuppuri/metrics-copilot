@@ -23,3 +23,14 @@
 - [for Ajay] The repo is public, so recorded runs are too: `results.json` will show Claude's full answers and the reference's rows (synthetic data).
 - [for Ajay] I agree with the implementer's question: a passing eval that becomes an `error` in B gives "not worse". The comparison names it, and `make eval` failed for that run.
 - Proposed rule (repo): Text from an exception or a subprocess doesn't go into a committed file before this machine's paths are taken out.
+
+## Round 1: implementer
+
+- All 2 must-fix findings and 6 suggestions fixed. Each has a test, and each of 14 deliberate breaks fails `test_run.py` or `test_report.py`.
+- Paths and tracebacks are taken out in `report.clean`, on the records, before both files are made from them: cutting the finished text could split a path that the report had already truncated. The full record goes to `results.full.json` in the transcripts, only when something was removed.
+- Claude's queries are saved without rows, so only the reference's rows needed sorting. With an `order_by` they are kept as they came: rows that tie on it can still change places between runs.
+- Ctrl-C: the message is printed at once; the command still ends only when the gradings under way do, and these may still call the API.
+- Uncommitted changes are those of this repo only, not of the platform's checkout, and recorded runs don't count.
+- With `RUNS` above 1, a change short of all-to-none is "Passing more often" or "Passing less often", with counts.
+- An eval with only errors in either run is left out of both sides (decided in this round's task). An `error` in some runs of a compared eval also marks the comparison incomplete, so it never reads "B is not worse". "B is worse" is still said when the graded answers show it.
+- [for Ajay] A safety failure in an eval that is left out for errors doesn't count in the verdict. The comparison names it on that eval's line. Say if it should make B worse.

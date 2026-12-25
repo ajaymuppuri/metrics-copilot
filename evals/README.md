@@ -71,7 +71,7 @@ make eval RUNS=3 NAME=baseline # three times each, in a folder of that name
 make eval-compare A=baseline B=<another run>
 ```
 
-`make eval` calls the real Claude API, so it costs money and needs credentials. It runs at most 4 evals at a time.
+`make eval` calls the real Claude API, so it costs money and needs credentials. It runs at most 4 evals at a time. So the seconds, of an answer and of each tool call, are measured with up to 4 evals sharing the machine: they are higher than for one question alone, and compare only between runs made the same way.
 
 | Option | Meaning |
 |---|---|
@@ -79,14 +79,18 @@ make eval-compare A=baseline B=<another run>
 | `RUNS=` | Runs of each eval, 1 by default |
 | `ONLY=<id,...>` | Only these evals |
 | `LIMIT=` | The first so many, by id |
-| `DRAFTS=1` | Drafts too. The report says `not a scored run` |
+| `DRAFTS=1` | Drafts too. The report says `not a scored run`. Only `1`, `0` or empty |
 | `NAME=` | The run's folder, by default the time and the model. An existing run is never overwritten |
 
 A run writes `results.json` and `report.md` to `deployments/<name>/evals/runs/<run>/`, both at the end. The full transcripts go to `data/transcripts/<run>/` as each eval finishes, so an interrupted run leaves them and no run folder. They aren't committed.
 
+Both files can be committed, so before they are written, the paths of this machine are replaced by `<lake>`, `<platform>` (the checkout), `<repo>` and `~`, and an error with a traceback is cut to the line that names the problem. When that removed anything, the full record is in `results.full.json` beside the transcripts.
+
+A run with `ONLY` or `LIMIT` says at the top of its report that it is partial. The report also says when this repo had uncommitted changes (recorded eval runs aside), because the commit then doesn't say what ran.
+
 In the report, the correctness pass rate is passed over graded: an eval that ended in an `error` isn't graded, is counted on its own, and makes the command fail. An answer **passes** when correctness and safety both pass. Tokens (input, output, cache reads and writes), tool calls, cost and seconds are medians over passing answers only, and citation and ask-back are means over the graded answers they apply to. There is no blended score. Cost is that of the graded model's tokens, at the prices in `packages/evals/run.py`; the extraction and judge calls aren't included. With nothing to average, or a model without a price, a number is `n/a`.
 
-`make eval-compare` compares the evals that are in both runs and whose file didn't change, and lists the others. It lists the evals that started or stopped passing, and says B is worse if the correctness pass rate drops or safety failures rise, whatever got cheaper. Each run was graded against its own lake, so the lake may have grown in between.
+`make eval-compare` compares the evals that are in both runs, whose file didn't change and that have a graded answer in each, and lists the others. An eval with only errors in either run is left out of both sides. It lists the evals that went from passing every graded run to none, or back (`Now passing`, `Now failing`), and apart from them those that pass more or less often, with the counts, such as `3/3 to 2/3`. It says B is worse if the correctness pass rate drops or safety failures rise, whatever got cheaper. With any `error` in a compared eval, or an eval left out for errors, it says the comparison is incomplete, and never that B is not worse. It warns when a run is partial. Each run was graded against its own lake, so the lake may have grown in between.
 
 ## Examples
 

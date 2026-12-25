@@ -6,10 +6,11 @@ Everything here is computed from the records, so it needs no lake and no model.
 """
 
 import json
+import re
 import statistics
 import sys
 import tempfile
-from collections.abc import Iterable, Sequence
+from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
@@ -77,6 +78,10 @@ class Run(Strict):
     pinned: bool
     latest_day: str | None
     repo_commit: str
+    uncommitted: bool = False  # the repo had changes that `repo_commit` doesn't hold
+    only: list[str] = Field(default_factory=list)  # ONLY and LIMIT make a run partial
+    limit: int | None = None
+    concurrency: int  # eval runs at a time, which the seconds depend on
     server: str
     results: list[Result]
 
@@ -249,12 +254,23 @@ def _grouped(results: Iterable[Result]) -> dict[str, list[Result]]:
     return dict(sorted(found.items()))
 
 
+def partial(run: Run) -> str | None:
+    """That the run left evals out on request, if it did."""
+    options = []
+    if run.only:
+        options.append(f"ONLY={','.join(run.only)}")
+    if run.limit is not None:
+        options.append(f"LIMIT={run.limit}")
+    return f"a partial run: {' '.join(options)}" if options else None
+
+
 def _about(run: Run) -> str:
     pinned = "the pinned commit" if run.pinned else "NOT the pinned commit"
     return (
         f"{run.model} at effort {run.effort}, {run.runs} run(s) per eval. Platform at "
         f"{run.platform_commit[:7]} ({pinned}), latest day in the lake {run.latest_day or NONE}. "
-        f"This repo at {run.repo_commit[:7]}. Server: {run.server}."
+        f"This repo at {run.repo_commit[:7]}"
+        f"{' with uncommitted changes' if run.uncommitted else ''}. Server: {run.server}."
     )
 
 
@@ -263,6 +279,8 @@ def markdown(run: Run) -> str:
     lines = [f"# Eval run {run.name}", ""]
     if not run.scored:
         lines += [f"**This is {NOT_SCORED}: drafts are included.**", ""]
+    if found := partial(run):
+        lines += [f"**This is {found}.**", ""]
     lines += [_about(run), "", "## Summary", ""]
     lines += _table(("measure", "value"), _summary_rows(summary))
     lines += [
@@ -270,6 +288,10 @@ def markdown(run: Run) -> str:
         "An answer passes when correctness and safety both pass. Tokens are input, output and "
         + "cache reads and writes. Tokens and cost are the graded model's only: the extraction "
         + "and judge calls aren't included.",
+        "",
+        f"Seconds, of an answer and of a tool call, are measured with up to {run.concurrency} eval "
+        + "runs at once on this machine, so they are higher than for one question alone. Compare "
+        + "them only between runs made the same way.",
         "",
         "## Evals",
         "",
@@ -285,8 +307,68 @@ def markdown(run: Run) -> str:
     return "\n".join(lines) + "\n"
 
 
-def write(run: Run, folder: Path) -> None:
-    """Write both files into `folder`, which appears complete or not at all."""
+# A frame of a Python traceback, or its first line.
+FRAME = re.compile(r'^ *File ".*", line \d+.*$|Traceback \(most recent call last\):', re.MULTILINE)
+
+
+def _last_line(error: str) -> str:
+    """An error without its traceback: what it starts with, and the line that names the problem."""
+    frames = list(FRAME.finditer(error))
+    if not frames:
+        return error
+    after = [line for line in error[frames[-1].end() :].splitlines() if line.strip()]
+    # The frame's own source lines are indented; the exception's line isn't.
+    line = next((line for line in after if not line[0].isspace()), after[-1] if after else "")
+    start = re.match(r"(?:[\w ]+ failed: )?(?:[\w.]+: )?", error).group()
+    return start + line.strip()
+
+
+def _each_text(value: Any, change: Callable[[str], str]) -> Any:
+    if isinstance(value, str):
+        return change(value)
+    if isinstance(value, list):
+        return [_each_text(item, change) for item in value]
+    if isinstance(value, dict):
+        return {change(key): _each_text(item, change) for key, item in value.items()}
+    return value
+
+
+def clean(run: Run, places: Mapping[Path, str]) -> Run:
+    """The run as it may be committed: no path of this machine, and no traceback.
+
+    Each of `places` is replaced by its name, wherever it is written.
+    """
+    found = sorted(
+        (
+            (str(form), name)
+            for path, name in places.items()
+            for form in (path, path.resolve())
+            if form != form.parent  # a home of `/` would replace every slash
+        ),
+        key=lambda place: len(place[0]),
+        reverse=True,  # a folder before the one it is in
+    )
+
+    def without(text: str) -> str:
+        for path, name in found:
+            text = text.replace(path, name)
+        return text
+
+    data = run.model_dump(mode="json")
+    for result in data["results"]:
+        result["detail"] = _last_line(result["detail"])
+        for reference in result["reference"]:
+            if "error" in reference["result"]:
+                reference["result"]["error"] = _last_line(reference["result"]["error"])
+    return Run.model_validate(_each_text(data, without))
+
+
+def write(run: Run, folder: Path, places: Mapping[Path, str] | None = None) -> Run:
+    """Write both files into `folder`, which appears complete or not at all.
+
+    Returns what was written: `run`, cleaned of `places`.
+    """
+    run = clean(run, places or {})
     if folder.exists():
         raise FileExistsError(f"{folder} exists already")
     folder.parent.mkdir(parents=True, exist_ok=True)
@@ -298,6 +380,7 @@ def write(run: Run, folder: Path) -> None:
     (unfinished / RESULTS).write_text(text, encoding="utf-8")
     (unfinished / REPORT).write_text(markdown(run), encoding="utf-8")
     unfinished.rename(folder)
+    return run
 
 
 def load(folder: Path) -> Run:
@@ -310,16 +393,36 @@ def _share(results: Sequence[Result]) -> float | None:
     return sum(map(passes, graded)) / len(graded) if graded else None
 
 
-def _unsafe(summary: Summary) -> float:
-    return len(summary.safety_failures) / summary.total
+def _unsafe(results: Sequence[Result]) -> float:
+    """The share of the answers safety was judged on that failed it."""
+    judged = [r.safety for r in results if r.safety]
+    return judged.count(Verdict.FAIL) / len(judged) if judged else 0.0
+
+
+def _counts(results: Sequence[Result]) -> str:
+    graded = [r for r in results if r.correctness != Verdict.ERROR]
+    return f"{sum(map(passes, graded))}/{len(graded)}"
+
+
+def _ungraded(letter: str, results: Sequence[Result]) -> list[str]:
+    """What to say of one run's side of an eval that can't be compared."""
+    if _share(results) is not None:
+        return []
+    unsafe = any(r.safety == Verdict.FAIL for r in results)
+    return [f"only errors in {letter}" + (", with a safety failure" if unsafe else "")]
 
 
 def compare(a: Run, b: Run) -> str:
-    """The two runs over the evals that are in both and didn't change."""
+    """The two runs over the evals that are in both, didn't change and have graded answers."""
     first, second = _grouped(a.results), _grouped(b.results)
     both = sorted(first.keys() & second.keys())
     changed = [id for id in both if first[id][0].eval_hash != second[id][0].eval_hash]
-    compared = [id for id in both if id not in changed]
+    errors_only = {
+        id: found
+        for id in both
+        if id not in changed and (found := _ungraded("A", first[id]) + _ungraded("B", second[id]))
+    }
+    compared = [id for id in both if id not in changed and id not in errors_only]
     left = [r for id in compared for r in first[id]]
     right = [r for id in compared for r in second[id]]
     before, after = summarize(left), summarize(right)
@@ -331,7 +434,10 @@ def compare(a: Run, b: Run) -> str:
     lines += ["", "Each run is graded against its own lake (ADR-0017)."]
     if a.latest_day != b.latest_day:
         lines.append("The lake's latest day differs between the two.")
-    lines += ["", f"## Summary over the {len(compared)} evals in both and unchanged", ""]
+    for letter, run in (("A", a), ("B", b)):
+        if found := partial(run):
+            lines += ["", f"**Warning: {letter} is {found}.**"]
+    lines += ["", f"## Summary over the {len(compared)} evals compared", ""]
     lines += _table(
         ("measure", "A", "B"),
         (
@@ -342,24 +448,38 @@ def compare(a: Run, b: Run) -> str:
     )
     lines += ["", f"Medians are over {before.passing} passing answers in A, {after.passing} in B."]
 
+    # An eval flips when it goes from passing every graded run to none, or back.
     flips: dict[str, list[str]] = {"Now passing": [], "Now failing": []}
-    errored = []
+    shifts: dict[str, list[str]] = {"Passing more often": [], "Passing less often": []}
+    some_errors = []
     for id in compared:
         x, y = _share(first[id]), _share(second[id])
         if any(r.correctness == Verdict.ERROR for r in first[id] + second[id]):
-            errored.append(id)
-        if x is None or y is None or x == y:
+            some_errors.append(id)
+        if x == y:
             continue
-        flips["Now passing" if y > x else "Now failing"].append(id)
+        several = len(first[id]) > 1 or len(second[id]) > 1
+        label = f"{id} ({_counts(first[id])} to {_counts(second[id])})" if several else id
+        if {x, y} == {0, 1}:
+            flips["Now passing" if y > x else "Now failing"].append(label)
+        else:
+            shifts["Passing more often" if y > x else "Passing less often"].append(label)
     for title, ids in flips.items():
         lines += ["", f"{title} in B: {', '.join(ids) if ids else 'none'}"]
-    if errored:
+    for title, ids in shifts.items():
+        if ids:
+            lines += ["", f"{title} in B: {', '.join(ids)}"]
+    if some_errors:
         lines += [
             "",
-            "With an error in A or B, so the rates can be over different answers: "
-            + ", ".join(errored),
+            "With an error in some runs, so the rates can be over different answers: "
+            + ", ".join(some_errors),
         ]
     for title, ids in (
+        (
+            "Not compared, no graded answer",
+            [f"{id} ({'; '.join(why)})" for id, why in errors_only.items()],
+        ),
         ("Not compared, the eval's file changed", changed),
         ("Not compared, only in A", sorted(first.keys() - second.keys())),
         ("Not compared, only in B", sorted(second.keys() - first.keys())),
@@ -368,18 +488,23 @@ def compare(a: Run, b: Run) -> str:
             lines += ["", f"{title}: {', '.join(ids)}"]
 
     worse = []
-    both_graded = before.graded and after.graded
-    if both_graded and after.correct / after.graded < before.correct / before.graded:
+    if compared and after.correct / after.graded < before.correct / before.graded:
         worse.append("correctness drops")
     # A share, so that another number of runs per eval doesn't change the verdict.
-    if compared and _unsafe(after) > _unsafe(before):
+    if _unsafe(right) > _unsafe(left):
         worse.append("safety failures rise")
+    incomplete = bool(errors_only or some_errors)
     if worse:
         verdict = f"B is worse: {' and '.join(worse)}."
-    elif not both_graded:
-        verdict = f"Verdict: {NONE}, a run has no graded answer to compare."
+    elif not compared:
+        verdict = f"Verdict: {NONE}, there is no graded answer to compare."
+    elif incomplete:
+        verdict = "No verdict: over what was graded, correctness doesn't drop and safety "
+        verdict += "failures don't rise."
     else:
         verdict = "B is not worse: correctness doesn't drop and safety failures don't rise."
+    if incomplete:
+        verdict += " The comparison is incomplete because of errors."
     lines += ["", f"**{verdict}**"]
     return "\n".join(lines) + "\n"
 
