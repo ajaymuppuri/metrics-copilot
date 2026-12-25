@@ -47,3 +47,9 @@
 - Every list of evals that aren't compared now names a safety failure in A or B. For one left out for errors, the verdict line names it too, so "safety failures don't rise" never stands alone. It stays out of the verdict.
 - The verdict line doesn't repeat the safety failures of evals left out because their file changed or they are in one run only: their own lines name them.
 - A path is replaced only where no letter, digit or `_` comes before it, and no letter, digit, `_` or `-` after it. So a path written right after a letter, as in `-I/root/x`, is kept.
+
+## Round 3: reviewer
+
+- Passed. Each of 10 deliberate breaks of the fixes fails `tests/test_report.py`.
+- A path right after a letter, as in `-I/root/x`, stays in the results. I found no message in either repo that writes one that way.
+- [for Ajay] An eval left out for errors never makes B worse, but its safety failure is named in the list and after the verdict.
