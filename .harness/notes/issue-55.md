@@ -11,3 +11,11 @@
 - A derived metric is listed as changed when a measure under it changes, not when only an input metric's definition does (that input is listed).
 - [for Ajay] On 2026-12-25 metrics-platform's `main` was at `9eae85b`, one decision record past the pin, so the first run after the merge should open a pull request. It needs the Actions setting in the issue first.
 - Proposed rule (repo): when a report or check lists a table's columns, read them from the lake, not from dbt's manifest.
+
+## Round 1: reviewer
+
+- The default run, both lakes built from nothing, took 2 min 46 s and gave a right report (`047ce09` to `70671bd`: two decision records).
+- Not checked: the workflow on GitHub itself.
+- [for Ajay] The sync pull request needs a green `harness/review` too, like any other, so it can't be merged on a green `test` alone.
+- [for Ajay] Before the first run, turn on Settings > Actions > General > "Allow GitHub Actions to create and approve pull requests".
+- Proposed rule (repo): a workflow step that runs metrics-platform's code gets no write token.
