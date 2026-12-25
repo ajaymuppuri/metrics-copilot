@@ -58,7 +58,7 @@ flowchart TD
 
 `make test`: `226 passed, 1 warning in 39.06s`. Nothing was skipped. CI on `f678a94`: `test` succeeded.
 
-I also broke the code in 26 places, one at a time, and ran `test_run.py` and `test_report.py`: 16 were caught, 10 weren't (finding 6).
+I also broke the code in 25 places, one at a time, and ran `test_run.py` and `test_report.py`: 15 were caught, 10 weren't (finding 6).
 
 ## What I ran
 
