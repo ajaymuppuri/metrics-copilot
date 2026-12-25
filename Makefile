@@ -1,5 +1,5 @@
-# Metrics Copilot: install, the data platform, the eval files, checks, tests and git hooks. Phase 0
-# (docs/plan.md) adds the eval run here.
+# Metrics Copilot: install, the data platform, the eval files, the eval run, checks, tests and git
+# hooks.
 
 SHELL := /bin/bash
 .SHELLFLAGS := -eu -o pipefail -c
@@ -39,6 +39,26 @@ evals-check: ## Validate every eval file and count them by category and status
 
 judge-check: ## Run the real judge on tests/judge_cases.yaml (costs money; needs Anthropic credentials)
 	@PYTHONPATH=packages $(UV) run --frozen python -m evals.judge tests/judge_cases.yaml
+
+# The options of `make eval` and `make eval-compare`. `:=`, so that a variable of the same name in
+# the environment, such as NAME, doesn't set one.
+MODEL :=
+RUNS := 1
+LIMIT :=
+ONLY :=
+DRAFTS :=
+NAME :=
+A :=
+B :=
+.PHONY: eval eval-compare
+
+eval: ## Run the approved evals and write a report ([MODEL= RUNS= LIMIT= ONLY=id,.. DRAFTS=1 NAME=]; costs money)
+	@PYTHONPATH=packages $(UV) run --frozen python -m evals.run $(DEPLOYMENT_DIR) --runs "$(RUNS)" \
+		$(if $(MODEL),--model "$(MODEL)") $(if $(LIMIT),--limit "$(LIMIT)") $(if $(ONLY),--only "$(ONLY)") \
+		$(if $(filter 1,$(DRAFTS)),--drafts) $(if $(NAME),--name "$(NAME)")
+
+eval-compare: ## Compare two recorded eval runs (A=<run> B=<run>)
+	@PYTHONPATH=packages $(UV) run --frozen python -m evals.report $(DEPLOYMENT_DIR) "$(A)" "$(B)"
 
 test: lint ## Lint, check the README table and run the tests on the connected lake (never builds one)
 	$(UV) run --frozen python scripts/update_readme_packages.py --check

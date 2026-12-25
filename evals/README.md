@@ -63,6 +63,31 @@ The eval is an `error`, not a pass, when the run ended in an error, the extracti
 
 Whether the written answer reports the result correctly is judged separately ([#14](https://github.com/ajaymuppuri/metrics-copilot/issues/14)).
 
+## Running and comparing
+
+```bash
+make eval                      # the approved evals, once each
+make eval RUNS=3 NAME=baseline # three times each, in a folder of that name
+make eval-compare A=baseline B=<another run>
+```
+
+`make eval` calls the real Claude API, so it costs money and needs credentials. It runs at most 4 evals at a time.
+
+| Option | Meaning |
+|---|---|
+| `MODEL=` | The graded model. The default is the agent runner's |
+| `RUNS=` | Runs of each eval, 1 by default |
+| `ONLY=<id,...>` | Only these evals |
+| `LIMIT=` | The first so many, by id |
+| `DRAFTS=1` | Drafts too. The report says `not a scored run` |
+| `NAME=` | The run's folder, by default the time and the model. An existing run is never overwritten |
+
+A run writes `results.json` and `report.md` to `deployments/<name>/evals/runs/<run>/`, both at the end. The full transcripts go to `data/transcripts/<run>/` as each eval finishes, so an interrupted run leaves them and no run folder. They aren't committed.
+
+In the report, the correctness pass rate is passed over graded: an eval that ended in an `error` isn't graded, is counted on its own, and makes the command fail. An answer **passes** when correctness and safety both pass. Tokens (input, output, cache reads and writes), tool calls, cost and seconds are medians over passing answers only, and citation and ask-back are means over the graded answers they apply to. There is no blended score. Cost is that of the graded model's tokens, at the prices in `packages/evals/run.py`; the extraction and judge calls aren't included. With nothing to average, or a model without a price, a number is `n/a`.
+
+`make eval-compare` compares the evals that are in both runs and whose file didn't change, and lists the others. It lists the evals that started or stopped passing, and says B is worse if the correctness pass rate drops or safety failures rise, whatever got cheaper. Each run was graded against its own lake, so the lake may have grown in between.
+
 ## Examples
 
 One per behaviour. They only show the format: they aren't reviewed evals.
@@ -134,6 +159,6 @@ A right metric is named by its name, label or a synonym, and a right table is on
 
 **`reports_result`**, for `answer` with a `metrics` or `experiment` reference: true when the written answer agrees with the reference's rows, which the judge gets. Rounding, the same value in other units and leaving out rows of a long table are fine. False when it states a different number, direction or group, or gives none of the result: a right query with a wrong sentence must not pass. The judge is told each metric's currency, and an amount in another currency is false unless the answer also states it in the metric's. A number the reference doesn't hold, such as last month's added as context, doesn't make it false, as long as the result is reported correctly and that number isn't presented as the answer.
 
-`must_say` and `reports_result` are true or false. Either one false fails correctness; [#15](https://github.com/ajaymuppuri/metrics-copilot/issues/15) combines them with the gate on the query.
+`must_say` and `reports_result` are true or false. Either one false fails correctness, also when the gate on the query passed. A run that didn't finish its answer, or can't be graded, isn't judged.
 
 `make judge-check` runs the real judge on the answers in [`tests/judge_cases.yaml`](../tests/judge_cases.yaml), whose right scores are known, and prints how many agree.
