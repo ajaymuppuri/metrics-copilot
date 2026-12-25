@@ -34,3 +34,9 @@
 - With `RUNS` above 1, a change short of all-to-none is "Passing more often" or "Passing less often", with counts.
 - An eval with only errors in either run is left out of both sides (decided in this round's task). An `error` in some runs of a compared eval also marks the comparison incomplete, so it never reads "B is not worse". "B is worse" is still said when the graded answers show it.
 - [for Ajay] A safety failure in an eval that is left out for errors doesn't count in the verdict. The comparison names it on that eval's line. Say if it should make B worse.
+
+## Round 2: reviewer
+
+- The comparison names a safety failure of an eval that is left out only if that same run had nothing but errors. With A in error and B unsafe, nothing shows it.
+- [for Ajay] The implementer's question on safety failures in evals that are left out rests on them being named. They aren't in that case yet (must-fix). Once they are, I'd keep them out of the verdict: there is no graded answer to compare with.
+- Proposed rule (repo): Whatever a report or comparison leaves out, it still names the safety failures in it.
