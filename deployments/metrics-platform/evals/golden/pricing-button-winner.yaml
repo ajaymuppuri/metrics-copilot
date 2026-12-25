@@ -1,0 +1,13 @@
+id: pricing-button-winner
+question: >-
+  In the pricing button text test from early November 2026, is "try it free" beating the control?
+category: experiment
+behaviour: answer
+reference: {experiment: pricing_button_text}
+must_say:
+  - the difference between try it free and the control is not statistically significant
+why: >
+  The experiment results compare the share of visitors in each version who started a trial within
+  7 days of first seeing the test, leaving out anyone who saw both. The sample is very small, so
+  calling "try it free" the winner because its rate is higher would be wrong.
+status: draft

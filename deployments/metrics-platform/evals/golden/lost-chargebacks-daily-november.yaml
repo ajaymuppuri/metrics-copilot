@@ -1,0 +1,16 @@
+id: lost-chargebacks-daily-november
+question: What was the value of the chargebacks we lost, for each day of November 2026?
+category: trap
+behaviour: answer
+reference:
+  metrics: [lost_chargebacks]
+  group_by: [metric_time__day]
+  start: 2026-11-01
+  end: 2026-11-30
+must_say:
+  - >-
+    each day is the date of the original card payment, not the day the chargeback was lost
+why: >
+  lost_chargebacks, in EUR without fees, counts on the date of the original card payment. The trap
+  is to read each day as the day the dispute was lost, which is weeks later.
+status: draft

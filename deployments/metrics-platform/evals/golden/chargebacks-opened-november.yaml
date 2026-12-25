@@ -1,0 +1,13 @@
+id: chargebacks-opened-november
+question: How many chargebacks were opened in November 2026?
+category: trap
+behaviour: answer
+reference: {metrics: [chargebacks_opened], start: 2026-11-01, end: 2026-11-30}
+must_say:
+  - >-
+    the count goes by the date of the original card payment, not the date the chargeback was opened
+why: >
+  chargebacks_opened counts each dispute on the date of its card payment, so for November it is
+  the disputes on November's payments. Disputes arrive weeks after the payment, so presenting this
+  as the number filed during November would be wrong.
+status: draft

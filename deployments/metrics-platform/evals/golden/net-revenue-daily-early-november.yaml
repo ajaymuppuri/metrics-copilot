@@ -1,0 +1,14 @@
+id: net-revenue-daily-early-november
+question: Show me net revenue for each day from 1 to 7 November 2026.
+category: metric
+behaviour: answer
+reference:
+  metrics: [net_revenue]
+  group_by: [metric_time__day]
+  start: 2026-11-01
+  end: 2026-11-07
+why: >
+  net_revenue by day, where each amount counts on the day the money moved (a lost chargeback on
+  the card payment's date). Both the 1st and the 7th are included. One total for the week, or
+  gross billed per day, would be wrong.
+status: draft

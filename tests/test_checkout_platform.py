@@ -11,7 +11,7 @@ spec.loader.exec_module(checkout_platform)
 
 # A stand-in platform with only `install` and `lake`. Each logs its name and make arguments.
 MAKEFILE = """install lake:
-	@echo "$@ $(MAKEOVERRIDES)" >> ../runs
+	@echo "$@ $(MAKEOVERRIDES)$(if $(SAMPLE), SAMPLE=$(SAMPLE))" >> ../runs
 	@mkdir -p .venv/bin data dbt/target && touch .venv/bin/python
 	@[ $@ = install ] || touch data/catalog.sqlite dbt/target/manifest.json \\
 		dbt/target/semantic_manifest.json
@@ -37,9 +37,10 @@ def stand_in(tmp_path):
             )
             return head.stdout.strip()
 
-        def platform(self, commit):
+        def platform(self, commit, extra=""):
             """Run the script and return the make targets run so far."""
-            (tmp_path / "source.yaml").write_text(f"repo: {repo}\ncommit: {commit}\nlake: data\n")
+            source = f"repo: {repo}\ncommit: {commit}\nlake: data\n{extra}"
+            (tmp_path / "source.yaml").write_text(source)
             checkout_platform.main(tmp_path, self.checkout)
             return (tmp_path / "runs").read_text().splitlines()
 
@@ -56,6 +57,16 @@ def test_runs_install_and_lake_once_for_each_pinned_commit(stand_in):
     # A commit made after the clone is fetched, checked out and built.
     second = stand_in.commit(MAKEFILE + "# changed\n")
     assert stand_in.platform(second) == ONE_BUILD * 3
+
+
+def test_a_lake_built_without_the_lake_vars_is_built_again(stand_in):
+    commit = stand_in.commit(MAKEFILE)
+    assert stand_in.platform(commit) == ONE_BUILD
+    with_vars = "lake_vars: {SAMPLE: yes-please}\n"
+    again = [f"{run} SAMPLE=yes-please" for run in ONE_BUILD]
+    assert stand_in.platform(commit, with_vars) == ONE_BUILD + again
+    assert stand_in.platform(commit, with_vars) == ONE_BUILD + again
+    assert stand_in.platform(commit) == ONE_BUILD + again + ONE_BUILD
 
 
 def test_a_failed_build_is_not_taken_for_a_finished_one(stand_in):

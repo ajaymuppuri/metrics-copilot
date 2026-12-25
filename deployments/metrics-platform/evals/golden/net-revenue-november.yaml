@@ -1,0 +1,10 @@
+id: net-revenue-november
+question: How much net revenue did we make in November 2026?
+category: metric
+behaviour: answer
+reference: {metrics: [net_revenue], start: 2026-11-01, end: 2026-11-30}
+why: >
+  net_revenue is gross billed plus one-off purchases, minus discounts, credits, refunds and lost
+  chargebacks, in EUR, each counted on its own date (a lost chargeback on the card payment's
+  date). Gross billed revenue would be wrong because it takes nothing off.
+status: draft

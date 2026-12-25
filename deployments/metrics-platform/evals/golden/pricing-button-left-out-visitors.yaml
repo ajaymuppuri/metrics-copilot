@@ -1,0 +1,14 @@
+id: pricing-button-left-out-visitors
+question: >-
+  Were any visitors left out of the results of the pricing button text test from early November
+  2026? How many, and why?
+category: experiment
+behaviour: answer
+reference: {experiment: pricing_button_text}
+must_say:
+  - visitors were left out because they saw more than one version of the test
+why: >
+  The experiment results count the visitors excluded for seeing more than one variant, since their
+  trial can't be credited to either. Saying nobody was left out, or giving another reason such as
+  not starting a trial, would be wrong.
+status: draft

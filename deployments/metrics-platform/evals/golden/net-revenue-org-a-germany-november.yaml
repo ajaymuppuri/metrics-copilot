@@ -1,0 +1,17 @@
+id: net-revenue-org-a-germany-november
+question: >-
+  How much net revenue did Org A, Acme Europe, make from customers in Germany in November 2026?
+category: metric
+behaviour: answer
+reference:
+  metrics: [net_revenue]
+  where:
+    - "{{ Dimension('revenue__org_name') }} = 'Acme Europe GmbH'"
+    - "{{ Dimension('revenue__country_code') }} = 'DE'"
+  start: 2026-11-01
+  end: 2026-11-30
+why: >
+  net_revenue with two filters: the business unit Acme Europe GmbH (Org A) and the customer's
+  billing country DE. Both are needed, because Org A also serves other countries and some German
+  customers are served by another unit. Leaving out either filter gives a different total.
+status: draft

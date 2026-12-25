@@ -1,0 +1,15 @@
+id: pricing-button-final-conversion-rate
+question: >-
+  What was the final conversion rate of each version in the pricing button text test from early
+  November 2026?
+category: trap
+behaviour: answer
+reference: {experiment: pricing_button_text}
+must_say:
+  - >-
+    a visitor counts as converted only if the trial starts within 7 days of first seeing the test
+why: >
+  The experiment results give each version's share of visitors who started a trial within 168
+  hours of their first exposure (ADR-0009). The trap is to read "final" as every trial they ever
+  started: a later one never counts.
+status: draft

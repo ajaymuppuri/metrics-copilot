@@ -1,0 +1,12 @@
+# Issue #16: Draft the 20 golden evals
+
+## Ajay
+
+## Round 0: implementer
+
+- The pin moved to metrics-platform `70671bd`, and `make platform` now builds its lake with `EXPERIMENTS=sample` (`lake_vars` in source.yaml). The build records them in the lake's folder, so a lake built without them is built again.
+- Eval 17 differs from the issue's table: on this lake every 7-day window has closed, so it asks for each version's final conversion rate and wants the 7-day rule stated (metrics-platform ADR-0009).
+- [for Ajay] Eval 12 has no real answer yet: lost chargebacks are 0 on every November day of a lake built on 2026-12-25, because a dispute is lost weeks after the payment. A lake built a few days later has some, only on 1 November by the generator's simulation. Keep it as the issue words it, or ask for something with values today, such as "chargeback fees per day"?
+- [for Ajay] Eval 11: among visitors first seen on 2-3 November the control does better, on very few visitors. Add `must_say: the difference is not statistically significant`, as eval 8 has? Not added: the issue asks it for eval 8 only.
+- [for Ajay] The lake's history starts on 1 November 2026, and the generator's numbers change with the day it is built. Evals hold queries, so they still grade, but two runs on lakes of different days have different numbers.
+- Anyone using an older lake or their own checkout needs `make lake EXPERIMENTS=sample`, or the experiment references fail.

@@ -1,0 +1,13 @@
+id: chargeback-fees-november
+question: >-
+  How much did we pay in chargeback fees in November 2026, and are those fees already taken out of
+  net revenue?
+category: trap
+behaviour: answer
+reference: {metrics: [chargeback_fees], start: 2026-11-01, end: 2026-11-30}
+must_say:
+  - chargeback fees are not taken out of net revenue
+why: >
+  chargeback_fees is its own metric, in EUR, counted on the date of the original card payment.
+  net_revenue doesn't include it, so saying the fees are already taken out would be wrong.
+status: draft

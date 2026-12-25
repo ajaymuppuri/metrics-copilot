@@ -10,6 +10,9 @@ The script changes only a clone it made itself, which it knows by the marker in 
 (evals.platform.MARKER). Anything else at the checkout's path, a symlink too, stops it with nothing
 changed. In its own clone it deletes the lake before a build, because `make lake` would keep a
 half-generated history from an interrupted run.
+
+The optional `lake_vars` of source.yaml are variables for the platform's `make lake`. A lake built
+with other ones doesn't count as already there.
 """
 
 import os
@@ -49,6 +52,9 @@ def main(deployment: Path, checkout: Path) -> None:
             f"METRICS_PLATFORM_DIR={checkout}."
         )
     data = checkout / source["lake"]
+    variables = [f"{name}={value}" for name, value in source.get("lake_vars", {}).items()]
+    # In the lake's folder, so that deleting the lake deletes it too.
+    built_with = data / "made-with-lake-vars"
     needed = (
         checkout / ".venv" / "bin" / "python",  # False for a restored .venv without its Python
         data / "catalog.sqlite",
@@ -58,6 +64,8 @@ def main(deployment: Path, checkout: Path) -> None:
     if (
         git(checkout, "rev-parse", "HEAD") == commit
         and marker.read_text() == commit
+        and built_with.is_file()
+        and built_with.read_text() == " ".join(variables)
         and all(path.exists() for path in needed)
     ):
         print(f"{checkout} already has the lake of {commit[:7]}")
@@ -65,6 +73,8 @@ def main(deployment: Path, checkout: Path) -> None:
     marker.write_text("")
     if data.exists():
         shutil.rmtree(data)
+    data.mkdir()
+    built_with.write_text(" ".join(variables))
     try:
         git(checkout, "cat-file", "-e", f"{commit}^{{commit}}")
     except subprocess.CalledProcessError:
@@ -73,6 +83,8 @@ def main(deployment: Path, checkout: Path) -> None:
     # Our own make and virtualenv settings must not leak into the platform's.
     ours = ("MAKEFLAGS", "MFLAGS", "MAKEOVERRIDES", "VIRTUAL_ENV")
     env = {k: v for k, v in os.environ.items() if k not in ours}
+    # From the environment, which the platform's `?=` variables take.
+    env.update(source.get("lake_vars", {}))
     for target in ("install", "lake"):
         # CLICKHOUSE=0: an optional copy of the data that nothing here reads.
         subprocess.run(["make", "-C", str(checkout), target, "CLICKHOUSE=0"], env=env, check=True)
