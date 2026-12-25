@@ -2,7 +2,7 @@
 
 Metrics Context Engine: lets business teams ask questions in Claude about the metrics in [metrics-platform](https://github.com/ajaymuppuri/metrics-platform), with evals that prove the answers are right.
 
-Phase 0, the eval harness, is being built. With [uv](https://docs.astral.sh/uv/) installed, `make install` sets up `.venv` and the git hook, and `make test` lints and runs the tests against the lake in your metrics-platform checkout (`../metrics-platform`, after its `make install` and `make lake`; without one, `make platform`: see [`AGENTS.md`](AGENTS.md#commands-and-tests)). Start with [`AGENTS.md`](AGENTS.md), then [`docs/plan.md`](docs/plan.md) and the [decision records](docs/decisions/).
+Phase 0, the eval harness, is being built: `make eval` runs the approved evals and writes a report, and `make eval-compare` compares two runs ([running and comparing](evals/README.md#running-and-comparing)). With [uv](https://docs.astral.sh/uv/) installed, `make install` sets up `.venv` and the git hook, and `make test` lints and runs the tests against the lake in your metrics-platform checkout (`../metrics-platform`, after its `make install` and `make lake`; without one, `make platform`: see [`AGENTS.md`](AGENTS.md#commands-and-tests)). Start with [`AGENTS.md`](AGENTS.md), then [`docs/plan.md`](docs/plan.md) and the [decision records](docs/decisions/).
 
 ## Build with Claude Code
 
