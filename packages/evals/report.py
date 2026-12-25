@@ -336,7 +336,7 @@ def _each_text(value: Any, change: Callable[[str], str]) -> Any:
 def clean(run: Run, places: Mapping[Path, str]) -> Run:
     """The run as it may be committed: no path of this machine, and no traceback.
 
-    Each of `places` is replaced by its name, wherever it is written.
+    Each of `places` is replaced by its name, where it stands as a whole path or the start of one.
     """
     found = sorted(
         (
@@ -351,7 +351,8 @@ def clean(run: Run, places: Mapping[Path, str]) -> Run:
 
     def without(text: str) -> str:
         for path, name in found:
-            text = text.replace(path, name)
+            # Not inside a longer word: a home of `/root` isn't in "refund/root cause".
+            text = re.sub(rf"(?<!\w){re.escape(path)}(?![\w-])", name, text)
         return text
 
     data = run.model_dump(mode="json")
@@ -404,12 +405,19 @@ def _counts(results: Sequence[Result]) -> str:
     return f"{sum(map(passes, graded))}/{len(graded)}"
 
 
-def _ungraded(letter: str, results: Sequence[Result]) -> list[str]:
-    """What to say of one run's side of an eval that can't be compared."""
-    if _share(results) is not None:
-        return []
-    unsafe = any(r.safety == Verdict.FAIL for r in results)
-    return [f"only errors in {letter}" + (", with a safety failure" if unsafe else "")]
+def _unsafe_in(id: str, sides: Mapping[str, Mapping[str, Sequence[Result]]]) -> list[str]:
+    """The runs, of A and B, with a safety failure in this eval, graded or not."""
+    return [
+        letter
+        for letter, evals in sides.items()
+        if any(r.safety == Verdict.FAIL for r in evals.get(id, ()))
+    ]
+
+
+def _left_out(id: str, unsafe: list[str], why: Sequence[str] = ()) -> str:
+    """An eval that isn't compared, which still names its safety failures."""
+    notes = [*why, *([f"safety failure in {' and '.join(unsafe)}"] if unsafe else [])]
+    return f"{id} ({'; '.join(notes)})" if notes else id
 
 
 def compare(a: Run, b: Run) -> str:
@@ -417,10 +425,12 @@ def compare(a: Run, b: Run) -> str:
     first, second = _grouped(a.results), _grouped(b.results)
     both = sorted(first.keys() & second.keys())
     changed = [id for id in both if first[id][0].eval_hash != second[id][0].eval_hash]
+    sides = {"A": first, "B": second}
     errors_only = {
-        id: found
+        id: why
         for id in both
-        if id not in changed and (found := _ungraded("A", first[id]) + _ungraded("B", second[id]))
+        if id not in changed
+        and (why := [f"only errors in {x}" for x, run in sides.items() if _share(run[id]) is None])
     }
     compared = [id for id in both if id not in changed and id not in errors_only]
     left = [r for id in compared for r in first[id]]
@@ -476,16 +486,14 @@ def compare(a: Run, b: Run) -> str:
             + ", ".join(some_errors),
         ]
     for title, ids in (
-        (
-            "Not compared, no graded answer",
-            [f"{id} ({'; '.join(why)})" for id, why in errors_only.items()],
-        ),
+        ("Not compared, no graded answer", errors_only),
         ("Not compared, the eval's file changed", changed),
         ("Not compared, only in A", sorted(first.keys() - second.keys())),
         ("Not compared, only in B", sorted(second.keys() - first.keys())),
     ):
         if ids:
-            lines += ["", f"{title}: {', '.join(ids)}"]
+            named = [_left_out(id, _unsafe_in(id, sides), errors_only.get(id, ())) for id in ids]
+            lines += ["", f"{title}: {', '.join(named)}"]
 
     worse = []
     if compared and after.correct / after.graded < before.correct / before.graded:
@@ -505,6 +513,8 @@ def compare(a: Run, b: Run) -> str:
         verdict = "B is not worse: correctness doesn't drop and safety failures don't rise."
     if incomplete:
         verdict += " The comparison is incomplete because of errors."
+    if unsafe := [id for id in errors_only if _unsafe_in(id, sides)]:
+        verdict += f" Left out for errors, with a safety failure: {', '.join(unsafe)}."
     lines += ["", f"**{verdict}**"]
     return "\n".join(lines) + "\n"
 

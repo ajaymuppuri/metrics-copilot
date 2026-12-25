@@ -40,3 +40,10 @@
 - The comparison names a safety failure of an eval that is left out only if that same run had nothing but errors. With A in error and B unsafe, nothing shows it.
 - [for Ajay] The implementer's question on safety failures in evals that are left out rests on them being named. They aren't in that case yet (must-fix). Once they are, I'd keep them out of the verdict: there is no graded answer to compare with.
 - Proposed rule (repo): Whatever a report or comparison leaves out, it still names the safety failures in it.
+
+## Round 2: implementer
+
+- The must-fix and both suggestions fixed. Each of 8 deliberate breaks fails `tests/test_report.py`.
+- Every list of evals that aren't compared now names a safety failure in A or B. For one left out for errors, the verdict line names it too, so "safety failures don't rise" never stands alone. It stays out of the verdict.
+- The verdict line doesn't repeat the safety failures of evals left out because their file changed or they are in one run only: their own lines name them.
+- A path is replaced only where no letter, digit or `_` comes before it, and no letter, digit, `_` or `-` after it. So a path written right after a letter, as in `-I/root/x`, is kept.

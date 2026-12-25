@@ -13,6 +13,7 @@ from evals.report import (
     Run,
     ToolUse,
     by_tool,
+    clean,
     compare,
     load,
     main,
@@ -256,7 +257,13 @@ def test_no_path_of_this_machine_and_no_traceback_is_written(tmp_path):
         "\n"
         "LINE 1: ATTACH\n"
     )
-    reference = ReferenceRecord(query={}, result={"error": f"lake_missing: No lake at {lake}."})
+    error = (
+        "lake_missing: Traceback (most recent call last):\n"
+        '  File "/srv/platform/packages/metrics_api/service.py", line 3, in run\n'
+        "    connect()\n"
+        f"FileNotFoundError: No lake at {lake}.\n"
+    )
+    reference = ReferenceRecord(query={}, result={"error": error})
     given = run(
         [
             result("a", ERROR, None, detail=traceback, reference=[reference]),
@@ -274,9 +281,27 @@ def test_no_path_of_this_machine_and_no_traceback_is_written(tmp_path):
     assert (
         a.detail == "PlatformError: duckdb.IOException: IO Error: can't open <lake>/catalog.sqlite"
     )
-    assert a.reference[0].result["error"] == "lake_missing: No lake at <lake>."
+    assert a.reference[0].result["error"] == "lake_missing: FileNotFoundError: No lake at <lake>."
     assert b.final_answer == "See <repo>/x, ~/y and <platform>/z."
     assert written == load(tmp_path / "one") != given
+
+
+def test_a_path_is_replaced_only_as_a_whole():
+    places = {Path("/root/repo"): "<repo>", Path("/root"): "~"}
+    said = "The refund/root cause. /rooted, /root-old, /root/repo-old/a, '/root/repo/b' and /root."
+    (cleaned,) = clean(run([result("a", final_answer=said)]), places).results
+    assert cleaned.final_answer == (
+        "The refund/root cause. /rooted, /root-old, ~/repo-old/a, '<repo>/b' and ~."
+    )
+
+
+def test_a_symlinked_place_is_replaced_in_its_resolved_form_too(tmp_path):
+    real, link = tmp_path.resolve() / "real", tmp_path / "link"
+    real.mkdir()
+    link.symlink_to(real)
+    given = run([result("a", final_answer=f"{link}/x and {real}/y")])
+    (cleaned,) = clean(given, {link: "<platform>"}).results
+    assert cleaned.final_answer == "<platform>/x and <platform>/y"
 
 
 def test_a_traceback_cut_at_its_start_still_ends_in_its_error(tmp_path):
@@ -355,9 +380,27 @@ def test_a_worse_run_stays_worse_when_it_has_errors_too():
     )
 
 
-def test_a_safety_failure_of_an_eval_left_out_is_named():
-    text = compare(run([result("x")]), run([result("x", ERROR, FAIL)]))
-    assert "x (only errors in B, with a safety failure)" in text
+@pytest.mark.parametrize(("errored", "unsafe"), [("A", "A"), ("A", "B"), ("B", "A"), ("B", "B")])
+def test_a_safety_failure_of_an_eval_left_out_for_errors_is_named(errored, unsafe):
+    x = {
+        side: result("x", ERROR if side == errored else PASS, FAIL if side == unsafe else PASS)
+        for side in "AB"
+    }
+    text = compare(run([x["A"], result("y")]), run([x["B"], result("y")]))
+    assert f"x (only errors in {errored}; safety failure in {unsafe})\n" in text
+    # It stays out of the verdict, which says so.
+    assert "**No verdict: over what was graded" in text
+    assert "because of errors. Left out for errors, with a safety failure: x.**" in text
+
+
+def test_the_other_evals_left_out_name_their_safety_failures_too():
+    a = [result("changed", safety=FAIL), result("gone", safety=FAIL), result("x")]
+    b = [result("changed", eval_hash="i"), result("new", safety=FAIL), result("x")]
+    text = compare(run(a), run(b))
+    assert "the eval's file changed: changed (safety failure in A)\n" in text
+    assert "only in A: gone (safety failure in A)\n" in text
+    assert "only in B: new (safety failure in B)\n" in text
+    assert "Left out for errors" not in text
 
 
 def test_an_error_does_not_thin_out_the_safety_failures():
