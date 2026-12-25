@@ -1,0 +1,89 @@
+name: Platform sync
+
+# Looks for new commits of metrics-platform and opens one pull request that moves the pin, with
+# `make platform-diff`'s report as its body (ADR-0016). It uses this repo's own GITHUB_TOKEN only.
+on:
+  schedule:
+    - cron: "0 6 * * 1"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  pull-requests: write
+
+concurrency:
+  group: platform-sync
+
+env:
+  BRANCH: sync/metrics-platform
+  SOURCE: deployments/metrics-platform/source.yaml
+
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: main
+          # The build runs metrics-platform's code, so it gets no token: only the `gh` steps do.
+          persist-credentials: false
+
+      - name: Look for an open pull request
+        id: open
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          url=$(gh api "repos/$GITHUB_REPOSITORY/pulls?state=open&head=$GITHUB_REPOSITORY_OWNER:$BRANCH" --jq '.[0].html_url // ""')
+          echo "url=$url" >> "$GITHUB_OUTPUT"
+          if [ -n "$url" ]; then
+            echo "Nothing done: $url is still open. The next run after it is closed picks up the rest." >> "$GITHUB_STEP_SUMMARY"
+          fi
+
+      - uses: astral-sh/setup-uv@v7
+        if: steps.open.outputs.url == ''
+
+      - name: Compare
+        if: steps.open.outputs.url == ''
+        run: make platform-diff
+
+      - name: Open the pull request
+        if: steps.open.outputs.url == ''
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if [ ! -f data/platform-diff.md ]; then
+            echo "Up to date." >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          commit=$(git -C data/platform-next rev-parse HEAD)
+          gh auth setup-git  # git's credentials, for this step only
+
+          # A branch without an open pull request is left from a merged or closed one. It is
+          # deleted only when that pull request holds its last commit, so nothing is lost.
+          tip=$(git ls-remote origin "refs/heads/$BRANCH" | cut -f1)
+          if [ -n "$tip" ]; then
+            old=$(gh api "repos/$GITHUB_REPOSITORY/pulls?state=closed&head=$GITHUB_REPOSITORY_OWNER:$BRANCH&per_page=100" \
+              --jq "[.[] | select(.head.sha == \"$tip\")][0].number // \"\"")
+            if [ -z "$old" ]; then
+              echo "::error::The branch $BRANCH has commits that no pull request holds. Keep what you need from it, delete it and run this workflow again."
+              exit 1
+            fi
+            git push --force-with-lease="$BRANCH:$tip" origin ":$BRANCH"
+            echo "Deleted $BRANCH, left from pull request #$old." >> "$GITHUB_STEP_SUMMARY"
+          fi
+
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git switch -c "$BRANCH"
+          sed -i "s/^commit: .*/commit: $commit/" "$SOURCE"
+          title="Move metrics-platform to ${commit:0:7}"
+          git commit -m "$title" "$SOURCE"
+          git push origin "$BRANCH"
+          if ! url=$(gh pr create --base main --head "$BRANCH" --title "$title" --body-file data/platform-diff.md); then
+            git push origin --delete "$BRANCH"
+            echo "::error::Couldn't open the pull request (gh's message is above). If it says GitHub Actions isn't permitted to, turn on Settings > Actions > General > Workflow permissions > 'Allow GitHub Actions to create and approve pull requests', then run this workflow again."
+            exit 1
+          fi
+          echo "Opened $url" >> "$GITHUB_STEP_SUMMARY"

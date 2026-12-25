@@ -69,10 +69,13 @@ class Platform:
         return json.loads(done.stdout)
 
 
-def find(deployment: Path) -> Platform:
-    """The platform of `deployment`/source.yaml. METRICS_PLATFORM_DIR overrides its `path`."""
+def find(deployment: Path, checkout: Path | None = None) -> Platform:
+    """The platform of `deployment`/source.yaml, in `checkout` or else at its `path`, which
+    METRICS_PLATFORM_DIR overrides.
+    """
     source = yaml.safe_load((deployment / "source.yaml").read_text())
-    checkout = Path(os.environ.get("METRICS_PLATFORM_DIR") or ROOT / source["path"]).resolve()
+    named = checkout or os.environ.get("METRICS_PLATFORM_DIR") or ROOT / source["path"]
+    checkout = Path(named).resolve()
     data_dir = checkout / source["lake"]
     python = checkout / ".venv" / "bin" / "python"
     target = checkout / "dbt" / "target"

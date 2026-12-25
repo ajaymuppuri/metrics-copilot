@@ -29,12 +29,9 @@ class Report:
     warnings: dict[str, str] = field(default_factory=dict)
 
 
-def _queries(wanted: Reference) -> list[MetricsQuery | ExperimentQuery]:
-    """What has to run for one reference: nothing for `not_certified` and `rule`."""
-    if wanted.kind == Kind.METRICS:
-        # The second one shows whether the filters change anything.
-        return [wanted, wanted.model_copy(update={"where": []})] if wanted.where else [wanted]
-    if wanted.kind == Kind.EXPERIMENT:
+def resting_on(wanted: Reference) -> list[MetricsQuery | ExperimentQuery]:
+    """The queries whose results one reference rests on: none for `not_certified` and `rule`."""
+    if wanted.kind in (Kind.METRICS, Kind.EXPERIMENT):
         return [wanted]
     if wanted.kind == Kind.DIFFER:
         # A query each: a metric written twice can't be asked for twice in one.
@@ -43,6 +40,14 @@ def _queries(wanted: Reference) -> list[MetricsQuery | ExperimentQuery]:
             for metric in wanted.differ
         ]
     return []
+
+
+def _queries(wanted: Reference) -> list[MetricsQuery | ExperimentQuery]:
+    """What the check has to run for one reference."""
+    if wanted.kind == Kind.METRICS and wanted.where:
+        # The second one shows whether the filters change anything.
+        return [wanted, wanted.model_copy(update={"where": []})]
+    return resting_on(wanted)
 
 
 def _problem(
