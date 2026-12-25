@@ -16,7 +16,7 @@ DEPLOYMENT_DIR := deployments/$(DEPLOYMENT)
 Q ?=
 override Q := $(value Q)
 export Q
-.PHONY: help install platform connect ask evals-check test lint format hooks readme
+.PHONY: help install platform connect ask evals-check judge-check test lint format hooks readme
 
 help: ## Show this help
 	@awk 'BEGIN {FS = ":.*## "} /^[a-zA-Z_-]+:.*## / {printf "  \033[36m%-20s\033[0m %s\n", $$1, $$2}' $(MAKEFILE_LIST)
@@ -36,6 +36,9 @@ ask: ## Ask Claude one question with the platform's MCP tools (Q="..."; needs An
 
 evals-check: ## Validate every eval file and count them by category and status
 	PYTHONPATH=packages $(UV) run --frozen python -m evals.spec $(DEPLOYMENT_DIR)
+
+judge-check: ## Run the real judge on tests/judge_cases.yaml (costs money; needs Anthropic credentials)
+	@PYTHONPATH=packages $(UV) run --frozen python -m evals.judge tests/judge_cases.yaml
 
 test: lint ## Lint, check the README table and run the tests on the connected lake (never builds one)
 	$(UV) run --frozen python scripts/update_readme_packages.py --check
