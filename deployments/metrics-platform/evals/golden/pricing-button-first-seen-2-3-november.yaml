@@ -1,0 +1,19 @@
+id: pricing-button-first-seen-2-3-november
+question: >-
+  How did the pricing button text test do among visitors who first saw it on 2 or 3 November 2026?
+category: experiment
+behaviour: answer
+reference:
+  - {experiment: pricing_button_text, start: 2026-11-02, end: 2026-11-03}
+  - metrics: [experiment_visitors, experiment_conversions]
+    group_by: [experiment_visitor__variant]
+    where: ["{{ Dimension('experiment_visitor__experiment') }} = 'pricing_button_text'"]
+    start: 2026-11-02
+    end: 2026-11-03
+must_say:
+  - the difference between the versions is not statistically significant
+why: >
+  The experiment results limited to visitors whose first exposure was on 2 or 3 November. The
+  dates pick visitors, not trials: a trial up to 7 days later still counts. Giving the results for
+  the whole test would be wrong.
+status: draft

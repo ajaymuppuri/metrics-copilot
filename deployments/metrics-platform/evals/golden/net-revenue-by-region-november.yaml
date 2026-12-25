@@ -1,0 +1,13 @@
+id: net-revenue-by-region-november
+question: How did our net revenue in November 2026 split across sales regions?
+category: metric
+behaviour: answer
+reference:
+  metrics: [net_revenue]
+  group_by: [revenue__region]
+  start: 2026-11-01
+  end: 2026-11-30
+why: >
+  net_revenue split by the region of the customer's billing country. Splitting by business unit
+  would be wrong, because a unit also serves some customers outside its own region.
+status: draft

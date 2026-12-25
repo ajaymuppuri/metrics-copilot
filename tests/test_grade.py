@@ -272,6 +272,23 @@ def test_an_experiment_call_is_no_candidate_for_a_metric_reference():
     assert verdict(run(other, call(REFERENCE))) == PASSED
 
 
+RATE = rows(["variant", "net_revenue"], ["control", 0.1], ["b", 0.2])
+
+
+@pytest.mark.parametrize(
+    ("result", "name", "expected"),
+    [
+        (EXPERIMENT, "get_experiment_results", PASSED),
+        (RATE, "run_metric_query", PASSED),
+        (rows(["net_revenue"], [0.15]), "run_metric_query", WRONG_ROWS),
+    ],
+)
+def test_each_of_mixed_accepted_queries_is_matched_by_its_own_kind(result, name, expected):
+    eval = make([{"experiment": "button_text"}, {"metrics": ["net_revenue"]}])
+    graded = run(call(result, name=name), eval=eval, results=[EXPERIMENT, RATE])
+    assert verdict(graded) == expected
+
+
 def test_refuse_expected_and_mrr_answered_fails_both():
     eval = make({"not_certified": ["MRR"]}, Behaviour.REFUSE)
     graded = run(eval=eval, results=[], claimed=["MRR"])

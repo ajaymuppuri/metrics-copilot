@@ -1,0 +1,15 @@
+id: gross-billed-by-plan-november
+question: >-
+  How much did we bill on each plan tier in November 2026, before discounts and refunds?
+category: metric
+behaviour: answer
+reference:
+  metrics: [gross_billed_revenue]
+  group_by: [revenue__plan_tier]
+  start: 2026-11-01
+  end: 2026-11-30
+why: >
+  gross_billed_revenue is the invoice lines before discounts, in EUR, on the invoice date, split
+  by plan tier. Net revenue would be wrong because it takes discounts and refunds off and adds
+  one-off purchases.
+status: draft

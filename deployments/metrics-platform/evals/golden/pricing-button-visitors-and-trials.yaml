@@ -1,0 +1,16 @@
+id: pricing-button-visitors-and-trials
+question: >-
+  For the pricing button text test from early November 2026, how many visitors did each version
+  get, and how many of them started a trial?
+category: experiment
+behaviour: answer
+reference:
+  - {experiment: pricing_button_text}
+  - metrics: [experiment_visitors, experiment_conversions]
+    group_by: [experiment_visitor__variant]
+    where: ["{{ Dimension('experiment_visitor__experiment') }} = 'pricing_button_text'"]
+why: >
+  The experiment results give visitors and trials per version: a visitor counts once, and a trial
+  only if it starts within 7 days of first seeing the test. Counting the visitor who saw both
+  versions, or counting page views or repeat trials, would be wrong.
+status: draft

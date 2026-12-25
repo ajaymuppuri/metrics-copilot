@@ -41,7 +41,7 @@ A `limit` needs an `order_by`: without one, which rows it keeps changes from run
 
 `where` holds MetricFlow filters, in double quotes because of the braces: `where: ["{{ Dimension('revenue__country_code') }} = 'DE'"]`.
 
-When more than one query is right, `metrics` or `experiment` may be a list of them, such as grouping by `revenue__org_id` or by `revenue__org_name`. Claude's query has to match one.
+When more than one query is right, `metrics` or `experiment` may be a list of them, and one list may hold both kinds: grouping by `revenue__org_id` or by `revenue__org_name`, or an experiment's results or the certified experiment metrics. Claude's query has to match one.
 
 `make evals-check` reads no lake. Whether a reference works on the platform is checked by `make references-check`, which `make test` and so CI run. It runs the reference of every eval, draft or approved, on the connected lake, without Claude or an API key, and changes no file.
 

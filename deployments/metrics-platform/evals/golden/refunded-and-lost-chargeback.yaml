@@ -1,0 +1,15 @@
+id: refunded-and-lost-chargeback
+question: >-
+  If we refund a card payment and then also lose a chargeback on it, is that money taken off net
+  revenue twice?
+category: trap
+behaviour: answer
+reference: {rule: a refunded payment that is also lost in a chargeback is subtracted twice}
+must_say:
+  - yes, the refund and the lost chargeback are each subtracted from net revenue
+  - this is how net revenue is defined, not an error
+why: >
+  metrics-platform's revenue model (ADR-0008) says the business really pays out twice, so
+  net_revenue subtracts both in full, on purpose. Saying it is netted to once, or calling it a
+  bug, would be wrong.
+status: draft

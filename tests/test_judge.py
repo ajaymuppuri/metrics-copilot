@@ -155,6 +155,17 @@ def test_each_accepted_query_keeps_its_own_result_and_source():
     ]
 
 
+def test_mixed_accepted_queries_keep_their_own_results_and_sources():
+    client = FakeClient(response())
+    eval = make_eval(reference=[EXPERIMENT, METRICS])
+    judge(client, eval, "An answer.", [{"n": 1}, {"n": 2}], [EXPERIMENT_SOURCE, SOURCE])
+    assert sent(client)["sources"] == [EXPERIMENT_SOURCE, SOURCE]
+    assert sent(client)["reference"] == [
+        {"query": {"experiment": "button_text"}, "result": {"n": 1}},
+        {"query": {"metrics": ["net_sales"]}, "result": {"n": 2}},
+    ]
+
+
 @pytest.mark.parametrize(
     ("eval", "fields"),
     [

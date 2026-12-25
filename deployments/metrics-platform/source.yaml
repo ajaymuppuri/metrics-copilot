@@ -2,11 +2,15 @@
 # else.
 repo: https://github.com/ajaymuppuri/metrics-platform
 branch: main
-commit: 047ce097b349a04d8f596ec065a07c8abc4f7950
+commit: 70671bd4fe37f7a1377d1a6e4da9d2fb5c5a2da1
 # The checkout whose lake we connect to, relative to this repo's root (METRICS_PLATFORM_DIR=<path>
 # overrides it), and the folder in it where metrics-platform keeps its lake.
 path: ../metrics-platform
 lake: data
+# Make variables `make platform` passes to metrics-platform's `make lake`. EXPERIMENTS=sample adds
+# its hand-worked experiment, which the experiment evals ask about.
+lake_vars:
+  EXPERIMENTS: sample
 # The only tables Claude may read (ADR-0005).
 tables:
   - core_metrics.revenue_events

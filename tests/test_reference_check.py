@@ -32,3 +32,25 @@ def test_an_experiment_needs_visitors_in_two_variants(monkeypatch, variants, fai
 
     assert report.failed == ({"one": failure} if failure else {})
     assert report.passed == ([] if failure else ["one"])
+
+
+def test_each_of_mixed_accepted_queries_is_checked_by_its_own_kind(monkeypatch):
+    experiment = {"variants": [{"variant": "control"}]}
+    metrics = {"columns": ["rate"], "rows": [], "truncated": False, "row_limit": 1000}
+    monkeypatch.setattr(reference, "run", lambda platform, queries: ([], [experiment, metrics]))
+    eval = Eval(
+        id="one",
+        question="Who is winning?",
+        category="experiment",
+        behaviour="answer",
+        reference=[{"experiment": "button"}, {"metrics": ["rate"]}],
+        why="Because.",
+        status="draft",
+    )
+
+    report = check(None, [eval])
+
+    assert report.failed == {
+        "one": "query 1: the reference has visitors in one variant only: control; "
+        "query 2: the reference returns no rows or only nulls for rate"
+    }

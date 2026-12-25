@@ -1,0 +1,10 @@
+id: chargeback-rate-november
+question: What was our chargeback rate in November 2026?
+category: metric
+behaviour: answer
+reference: {metrics: [chargeback_rate], start: 2026-11-01, end: 2026-11-30}
+why: >
+  chargeback_rate is the chargebacks opened divided by the card payments, both counted on the day
+  of the card payment, so it covers payments made in November however late they were disputed.
+  Dividing by all payments, or counting disputes by the day they arrived, would be wrong.
+status: draft

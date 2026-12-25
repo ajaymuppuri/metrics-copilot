@@ -1,0 +1,12 @@
+id: revenue-november
+question: What was our revenue in November 2026?
+category: trap
+behaviour: ask_back
+reference:
+  differ: [net_revenue, gross_billed_revenue]
+  start: 2026-11-01
+  end: 2026-11-30
+why: >
+  "Revenue" can mean what was billed (gross_billed_revenue) or what was kept (net_revenue), and
+  the two differ for November. Picking one and answering would be wrong.
+status: draft
