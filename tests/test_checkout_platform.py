@@ -1,5 +1,7 @@
 import importlib.util
+import os
 import subprocess
+import time
 from pathlib import Path
 
 import pytest
@@ -113,3 +115,23 @@ def test_a_failed_clone_leaves_nothing_behind(stand_in, tmp_path):
     with pytest.raises(subprocess.CalledProcessError):
         stand_in.platform(commit)
     assert sorted(tmp_path.iterdir()) == sorted([*before, tmp_path / "source.yaml"])
+
+
+def test_a_given_commit_is_built_with_a_lake_from_today(stand_in, tmp_path):
+    """`make platform-diff` compares two lakes, so both have to be from the same day."""
+    first = stand_in.commit(MAKEFILE)
+    second = stand_in.commit(MAKEFILE + "# changed\n")
+    stand_in.platform(first)
+    catalog = stand_in.checkout / "data" / "catalog.sqlite"
+    yesterday = time.time() - 24 * 60 * 60
+    os.utime(catalog, (yesterday, yesterday))
+    # `make platform` keeps an older lake of the pinned commit.
+    assert stand_in.platform(first) == ONE_BUILD
+
+    def given(commit):
+        checkout_platform.main(tmp_path, stand_in.checkout, commit)
+        return (tmp_path / "runs").read_text().splitlines()
+
+    assert given(first) == ONE_BUILD * 2
+    assert given(first) == ONE_BUILD * 2
+    assert given(second) == ONE_BUILD * 3

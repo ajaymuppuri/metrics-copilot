@@ -31,6 +31,13 @@ platform: ## Check out the data platform at its pinned commit into data/platform
 connect: ## Show the data platform's checkout and lake (METRICS_PLATFORM_DIR=<path> picks another)
 	PYTHONPATH=packages $(UV) run --frozen python -m evals.platform $(DEPLOYMENT_DIR)
 
+TO :=
+override TO := $(value TO)
+export TO
+.PHONY: platform-diff
+platform-diff: ## Report what changed in the data platform since the pinned commit (TO=<commit>; builds two lakes)
+	@PYTHONPATH=packages $(UV) run --frozen python -m evals.platform_diff $(DEPLOYMENT_DIR) --to "$$TO"
+
 .PHONY: references-check
 references-check: ## Check every eval's reference on the connected lake (no Claude, no API key)
 	@PYTHONPATH=packages $(UV) run --frozen python -m evals.reference_check $(DEPLOYMENT_DIR)

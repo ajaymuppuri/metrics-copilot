@@ -1,10 +1,13 @@
 """Check out a deployment's data platform at its pinned commit and build its lake there.
 
-    python scripts/checkout_platform.py <deployment folder> <checkout folder>
+    python scripts/checkout_platform.py <deployment folder> <checkout folder> [<commit>]
 
 `repo` and `commit` come from the deployment's source.yaml. Run through `make platform`. It runs
 the platform's own `make install` and `make lake`, and does nothing if that commit's lake is
 already there.
+With a commit (`make platform-diff`), that one is built instead of the pinned one, and a lake
+from an earlier day is built again: the platform generates its history up to today, so two lakes
+compare only when built on the same day.
 
 The script changes only a clone it made itself, which it knows by the marker in its `.git`
 (evals.platform.MARKER). Anything else at the checkout's path, a symlink too, stops it with nothing
@@ -12,6 +15,7 @@ changed. In its own clone it deletes the lake before a build, because `make lake
 half-generated history from an interrupted run.
 """
 
+import datetime as dt
 import os
 import shutil
 import subprocess
@@ -29,9 +33,14 @@ def git(checkout: Path, *args: str) -> str:
     ).stdout.strip()
 
 
-def main(deployment: Path, checkout: Path) -> None:
+def _built_today(catalog: Path) -> bool:
+    return dt.date.fromtimestamp(catalog.stat().st_mtime) == dt.date.today()
+
+
+def main(deployment: Path, checkout: Path, commit: str | None = None) -> None:
     source = yaml.safe_load((deployment / "source.yaml").read_text())
-    commit = source["commit"]
+    same_day = commit is not None
+    commit = commit or source["commit"]
     # The commit whose lake is complete: emptied before anything it vouches for, written last.
     marker = checkout / ".git" / MARKER
     if not checkout.exists() and not checkout.is_symlink():
@@ -59,6 +68,7 @@ def main(deployment: Path, checkout: Path) -> None:
         git(checkout, "rev-parse", "HEAD") == commit
         and marker.read_text() == commit
         and all(path.exists() for path in needed)
+        and (not same_day or _built_today(data / "catalog.sqlite"))
     ):
         print(f"{checkout} already has the lake of {commit[:7]}")
         return
@@ -81,4 +91,4 @@ def main(deployment: Path, checkout: Path) -> None:
 
 
 if __name__ == "__main__":
-    main(Path(sys.argv[1]), Path(sys.argv[2]))
+    main(Path(sys.argv[1]), Path(sys.argv[2]), *sys.argv[3:4])
