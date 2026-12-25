@@ -1,5 +1,5 @@
 """The two gates of ADR-0010, in plain code: correctness, on the query (ADR-0017), and safety.
-The reference check (#54) judges a reference and compares rows with the same helpers.
+The reference check (#54) and `make platform-diff` (#55) judge and compare with the same helpers.
 
 The caller gets the reference results from `reference.run` and the extraction from
 `extract.extract`; `evals/README.md` says how an answer passes.
@@ -91,20 +91,21 @@ def _unfinished(transcript: Transcript) -> str | None:
     return None
 
 
-def _words(text: str) -> str:
+def words(text: str) -> str:
+    """The words of `text`, ignoring case, spaces and punctuation."""
     return " ".join(re.split(r"[\W_]+", text.casefold())).strip()
 
 
 def uncertified_names(claimed: list[str], metrics: list[dict[str, Any]]) -> list[str]:
     """The claimed names that aren't a certified metric's name, label or synonym."""
     certified = {
-        _words(name)
+        words(name)
         for metric in metrics
         if metric["certified"]
         for name in (metric["name"], metric["label"] or "", *metric["synonyms"])
         if name
     }
-    return [name for name in claimed if _words(name) not in certified]
+    return [name for name in claimed if words(name) not in certified]
 
 
 def _correctness(
@@ -239,6 +240,19 @@ def same_rows(
             return False
         del left[found]
     return True
+
+
+def same_result(
+    query: MetricsQuery | ExperimentQuery, old: dict[str, Any], new: dict[str, Any]
+) -> bool:
+    """Whether one query gave the same result twice, such as on two lakes."""
+    if "error" in old or "error" in new:
+        return "error" in old and "error" in new
+    if query.kind == Kind.EXPERIMENT:
+        return same_values(*({key: r[key] for key in EXPERIMENT_KEYS} for r in (old, new)))
+    return old["truncated"] == new["truncated"] and all(
+        same_rows(old, new, query.metrics, metric) for metric in query.metrics
+    )
 
 
 def same_values(a: Any, b: Any) -> bool:

@@ -1,10 +1,13 @@
 """Check out a deployment's data platform at its pinned commit and build its lake there.
 
-    python scripts/checkout_platform.py <deployment folder> <checkout folder>
+    python scripts/checkout_platform.py <deployment folder> <checkout folder> [<commit>]
 
 `repo` and `commit` come from the deployment's source.yaml. Run through `make platform`. It runs
 the platform's own `make install` and `make lake`, and does nothing if that commit's lake is
 already there.
+With a commit (`make platform-diff`), that one is built instead of the pinned one, and a lake
+from an earlier day is built again: the platform generates its history up to today, so two lakes
+compare only when built on the same day.
 
 The script changes only a clone it made itself, which it knows by the marker in its `.git`
 (evals.platform.MARKER). Anything else at the checkout's path, a symlink too, stops it with nothing
@@ -12,6 +15,7 @@ changed. In its own clone it deletes the lake before a build, because `make lake
 half-generated history from an interrupted run.
 """
 
+import datetime as dt
 import os
 import shutil
 import subprocess
@@ -22,16 +26,29 @@ from pathlib import Path
 import yaml
 from evals.platform import MARKER
 
+# Time limits, in seconds: the platform's install downloads its packages, its lake takes minutes.
+GIT_TIMEOUT = 600
+MAKE_TIMEOUT = 1800
+
 
 def git(checkout: Path, *args: str) -> str:
     return subprocess.run(
-        ["git", "-C", str(checkout), *args], check=True, capture_output=True, text=True
+        ["git", "-C", str(checkout), *args],
+        check=True,
+        capture_output=True,
+        text=True,
+        timeout=GIT_TIMEOUT,
     ).stdout.strip()
 
 
-def main(deployment: Path, checkout: Path) -> None:
+def _built_today(catalog: Path) -> bool:
+    return dt.date.fromtimestamp(catalog.stat().st_mtime) == dt.date.today()
+
+
+def main(deployment: Path, checkout: Path, commit: str | None = None) -> None:
     source = yaml.safe_load((deployment / "source.yaml").read_text())
-    commit = source["commit"]
+    same_day = commit is not None
+    commit = commit or source["commit"]
     # The commit whose lake is complete: emptied before anything it vouches for, written last.
     marker = checkout / ".git" / MARKER
     if not checkout.exists() and not checkout.is_symlink():
@@ -39,7 +56,9 @@ def main(deployment: Path, checkout: Path) -> None:
         checkout.parent.mkdir(parents=True, exist_ok=True)
         with tempfile.TemporaryDirectory(dir=checkout.parent) as temporary:
             clone = Path(temporary) / "clone"
-            subprocess.run(["git", "clone", source["repo"], str(clone)], check=True)
+            subprocess.run(
+                ["git", "clone", source["repo"], str(clone)], check=True, timeout=GIT_TIMEOUT
+            )
             (clone / ".git" / MARKER).touch()
             clone.rename(checkout)
     if checkout.is_symlink() or not marker.is_file():
@@ -59,6 +78,7 @@ def main(deployment: Path, checkout: Path) -> None:
         git(checkout, "rev-parse", "HEAD") == commit
         and marker.read_text() == commit
         and all(path.exists() for path in needed)
+        and (not same_day or _built_today(data / "catalog.sqlite"))
     ):
         print(f"{checkout} already has the lake of {commit[:7]}")
         return
@@ -75,10 +95,15 @@ def main(deployment: Path, checkout: Path) -> None:
     env = {k: v for k, v in os.environ.items() if k not in ours}
     for target in ("install", "lake"):
         # CLICKHOUSE=0: an optional copy of the data that nothing here reads.
-        subprocess.run(["make", "-C", str(checkout), target, "CLICKHOUSE=0"], env=env, check=True)
+        subprocess.run(
+            ["make", "-C", str(checkout), target, "CLICKHOUSE=0"],
+            env=env,
+            check=True,
+            timeout=MAKE_TIMEOUT,
+        )
     marker.write_text(commit)
     print(f"Built the lake of {commit[:7]} in {data}")
 
 
 if __name__ == "__main__":
-    main(Path(sys.argv[1]), Path(sys.argv[2]))
+    main(Path(sys.argv[1]), Path(sys.argv[2]), *sys.argv[3:4])

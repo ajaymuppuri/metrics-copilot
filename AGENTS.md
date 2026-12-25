@@ -54,6 +54,7 @@ These are product rules. The MCP server must enforce them in code, not only in p
 | `.github/workflows/readme-packages.yml` | Regenerates the README package table when dependencies change and commits it (copied from metrics-platform) |
 | `.github/workflows/harness-review.yml` | Sets the `harness/review` status from the harness reviewer's verdict (copied from agents-harness, and also accepts the bot's reviews) |
 | `.github/workflows/bot-review.yml` | Posts an agent's review, or its reply to a review comment, as `ajay-reviewer-bot` ([ADR-0019](docs/decisions/0019-reviews-as-reviewer-bot.md)) |
+| `.github/workflows/platform-sync.yml` | Opens the pull request that moves the pinned commit ([below](#when-metrics-platform-changes-the-sync-pull-request)) |
 | `.harness/` | Review rounds and notes the agents-harness reviewer writes per PR |
 
 ## Decisions and docs move with the work
@@ -98,6 +99,18 @@ These are product rules. The MCP server must enforce them in code, not only in p
 - `make judge-check` runs the real judge on the hand-written answers in `tests/judge_cases.yaml` and prints which scores agree; it fails when fewer than 9 in 10 cases agree. It calls the API, so it needs Anthropic credentials and costs money, and isn't part of `make test`. Run it after changing the judge's prompt or model ([rubric](evals/README.md#the-judge)).
 - Run `make test` before every commit: lint, the README package table check, then pytest. CI runs it too, as the `test` check. Don't skip the hook with `--no-verify`: fix the file.
 - **Never `pip install`.** Add dependencies to `pyproject.toml` with a line in `[tool.readme-packages.purpose]`, run `uv lock`, then `make readme`.
+
+## When metrics-platform changes: the sync pull request
+
+`make platform-diff` reports what changed since the pinned commit, up to the latest one on the `branch` in `source.yaml` (`TO=<commit>` picks another). It builds both commits' lakes, in `data/platform` and `data/platform-next`, with metrics-platform's own `make install` and `make lake`, again if a lake is from an earlier day, so it takes minutes. It writes `data/platform-diff.md`, or prints `Up to date`, and changes no tracked file.
+
+The `platform-sync` workflow runs it every Monday at 06:00 UTC, or with "Run workflow", and opens a pull request from `sync/metrics-platform` with that report as its body. While one is open it does nothing. To handle one:
+
+1. Approve its CI run: GitHub holds the runs of a pull request that a workflow opened.
+2. A red `test` check means references fail on the new commit. Fix them on that branch, and read again the evals the report lists, as under [Evals](#evals). Add evals for new metrics.
+3. Ajay approves the changed evals and merges.
+
+The workflow needs Settings > Actions > General > Workflow permissions > "Allow GitHub Actions to create and approve pull requests". It never pushes over a branch: one left from a merged or closed pull request is deleted if that pull request holds its last commit, and otherwise the run fails and leaves it.
 
 ## How to run it for review
 
