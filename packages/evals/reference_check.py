@@ -29,7 +29,7 @@ class Report:
     warnings: dict[str, str] = field(default_factory=dict)
 
 
-def queries(wanted: Reference) -> list[MetricsQuery | ExperimentQuery]:
+def resting_on(wanted: Reference) -> list[MetricsQuery | ExperimentQuery]:
     """The queries whose results one reference rests on: none for `not_certified` and `rule`."""
     if wanted.kind in (Kind.METRICS, Kind.EXPERIMENT):
         return [wanted]
@@ -47,7 +47,7 @@ def _queries(wanted: Reference) -> list[MetricsQuery | ExperimentQuery]:
     if wanted.kind == Kind.METRICS and wanted.where:
         # The second one shows whether the filters change anything.
         return [wanted, wanted.model_copy(update={"where": []})]
-    return queries(wanted)
+    return resting_on(wanted)
 
 
 def _problem(
