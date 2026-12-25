@@ -25,3 +25,9 @@
 - The experiment metrics, grouped by variant, have an extra row with no variant (the excluded visitors). For visitors and conversions it holds 0, not null, so grading counts it: in evals 9 and 11 a query that filters that row out fails as `wrong_rows`. In eval 17 the rate there is null, so it passes either way.
 - [for Ajay] Eval 10 accepts the total (also grouped by experiment), as one number. The same metric grouped by variant (control 0, try it free 0, no variant 1) gives the right count but fails as `wrong_rows`. Add it as a third accepted query?
 - `make references-check` now warns "the same rows without its where" for the new query of evals 9, 10, 11 and 17: the sample has one experiment only. The filter is kept so the query stays right when there is a second one.
+
+## Round 2: reviewer
+
+- [for Ajay] Eval 10, the excluded count grouped by variant: don't add it now. In the first real run (#18), look at any `wrong_rows` on evals 9 to 12 before counting it as a wrong answer; if it was right, add that query to the eval.
+- [for Ajay] Eval 12 is new since round 1: net revenue in November from customers billed in US dollars. The answer has to say the amount is in euros.
+- Not checked: `make platform-diff` on the real platform with `lake_vars`. Its build step passes them to both lakes, checked with a stand-in.
