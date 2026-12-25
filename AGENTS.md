@@ -45,10 +45,10 @@ These are product rules. The MCP server must enforce them in code, not only in p
 | `Makefile` | Every command goes through `make`; run `make` alone to list targets |
 | [`deployments/metrics-platform/`](deployments/metrics-platform/) | What is specific to metrics-platform: `source.yaml` (pinned commit, checkout, readable tables) and its lake tests |
 | `pyproject.toml`, `uv.lock` | The Python 3.12 environment, managed by uv |
-| [`packages/`](packages/) | Generic code; `packages/evals/` is the eval harness, its `platform.py` the connection to the data platform and its `agent.py` the run of one question with the MCP server's tools |
+| [`packages/`](packages/) | Generic code; `packages/evals/` is the eval harness, its `platform.py` the connection to the data platform, its `agent.py` the run of one question with the MCP server's tools, its `run.py` the eval run and its `report.py` the report and the comparison |
 | [`tests/`](tests/) | pytest tests, run by `make test` |
 | [`evals/`](evals/README.md) | The eval format (`README.md`) and `behaviour/`, rule tests that hold for any data platform |
-| `deployments/metrics-platform/` | What is specific to metrics-platform: `source.yaml`, golden evals in `evals/golden/`, lake tests |
+| `deployments/metrics-platform/` | What is specific to metrics-platform: `source.yaml`, golden evals in `evals/golden/`, recorded runs in `evals/runs/`, lake tests |
 | [`scripts/`](scripts/) | Repo checks (the Markdown link check behind `make lint`, the README package table behind `make readme`) and `checkout_platform.py` behind `make platform` |
 | `.github/workflows/ci.yml` | CI: one job, `test`, running `make install`, `make lint`, `make platform` and `make test` ([ADR-0013](docs/decisions/0013-git-workflow-like-metrics-platform.md)) |
 | `.github/workflows/readme-packages.yml` | Regenerates the README package table when dependencies change and commits it (copied from metrics-platform) |
@@ -71,7 +71,7 @@ These are product rules. The MCP server must enforce them in code, not only in p
 - **An eval holds the reference query, not a number:** certified metrics, filters, dates and grain. Grading runs it on the lake Claude just used and compares the rows with those of Claude's own queries, and the written answer must report that result correctly. A reference that returns nothing is an error, not a pass. The reference is written from the metric definitions, never copied from what the graded system did. ([ADR-0017](docs/decisions/0017-connect-never-replicate.md))
 - `make references-check` runs every eval's reference on the connected lake, without Claude or an API key, and `make test` runs it. Run it after writing or changing a `reference` ([what passes](evals/README.md#reference)).
 - Grading has no blended score: correctness is a pass/fail gate, safety is a hard gate, citation and ask-back are scored 0-1 by a judge, efficiency is compared among passing answers only. ([ADR-0010](docs/decisions/0010-grading.md))
-- Any change to context, tools or prompts gets an eval run, compared with the last recorded run.
+- Any change to context, tools or prompts gets an eval run, compared with the last recorded run: `make eval`, then `make eval-compare A=<last> B=<new>`. It calls the real API, so it costs money and needs credentials ([running and comparing](evals/README.md#running-and-comparing)).
 - **When metrics-platform changes,** the evals change in the pull request that moves the pinned commit: fix each reference query that stopped working or meaning the same, say why in `why`, and set the eval back to `draft` until Ajay approves it. Ajay merges that pull request. ([ADR-0016](docs/decisions/0016-deployment-folder-and-eval-sync.md), [ADR-0017](docs/decisions/0017-connect-never-replicate.md))
 
 ## When planning, also decide
