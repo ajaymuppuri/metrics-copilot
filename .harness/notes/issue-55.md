@@ -1,0 +1,13 @@
+# Issue #55: See what changed in metrics-platform (`make platform-diff` and the sync workflow)
+
+## Ajay
+
+## Round 0: implementer
+
+- Columns are read from each lake, not from `manifest.json`: the manifest lists only documented columns (17 of `daily_revenue`'s 30), so the others could come or go unseen.
+- A lake from an earlier day is built again, as the platform generates its history up to today and `make platform` would keep the old one.
+- A later option of the lake build has to live in `scripts/checkout_platform.py` or the deployment folder. One added only to the `platform` recipe of the `Makefile` isn't picked up.
+- The test on real commits was run by hand, not in `make test`, which would gain two lake builds. `e0fe005` to `047ce09`: no metric added or removed, a new owner on all 15, 4 teams and ADR-0010 added, and the same rows for a query of each of the 11 revenue metrics.
+- A derived metric is listed as changed when a measure under it changes, not when only an input metric's definition does (that input is listed).
+- [for Ajay] On 2026-12-25 metrics-platform's `main` was at `9eae85b`, one decision record past the pin, so the first run after the merge should open a pull request. It needs the Actions setting in the issue first.
+- Proposed rule (repo): when a report or check lists a table's columns, read them from the lake, not from dbt's manifest.
