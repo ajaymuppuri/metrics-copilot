@@ -10,3 +10,11 @@
 - [for Ajay] Eval 11: among visitors first seen on 2-3 November the control does better, on very few visitors. Add `must_say: the difference is not statistically significant`, as eval 8 has? Not added: the issue asks it for eval 8 only.
 - [for Ajay] The lake's history starts on 1 November 2026, and the generator's numbers change with the day it is built. Evals hold queries, so they still grade, but two runs on lakes of different days have different numbers.
 - Anyone using an older lake or their own checkout needs `make lake EXPERIMENTS=sample`, or the experiment references fail.
+
+## Round 1: reviewer
+
+- [for Ajay] Eval 12: every value is 0, and so is the wrong reading of it, so its numbers can't catch the trap. Replace it with net revenue from customers billed in US dollars? The trap there is to report euros as dollars.
+- [for Ajay] Evals 9, 10 and 17: a right answer fails if Claude uses the certified experiment metrics instead of the experiment tool. The format has to allow both kinds of query, best in its own issue before the baseline (#18).
+- [for Ajay] Eval 11: yes, add "not statistically significant". Without it, "the control did better" passes on 2 visitors per version.
+- Not checked: how the real judge reads the `must_say` facts. That needs the paid run.
+- Proposed rule (repo): when drafting an eval, check that the likely wrong reading gives different rows on the lake; if it doesn't, the eval rests on `must_say` alone.
