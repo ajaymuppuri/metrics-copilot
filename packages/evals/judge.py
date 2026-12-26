@@ -1,7 +1,8 @@
 """The judge's scores (ADR-0010): citation, ask-back, required facts and the reported result.
 
 One structured-output call grades the written answer against the eval. Neither gate is decided
-here: #15 fails correctness when a `must_say` or `reports_result` is false (ADR-0017).
+here: `run` fails correctness when a `must_say` or `reports_result` is false (ADR-0017) or the
+citation is 0 (ADR-0022).
 
     python -m evals.judge <cases file>    (`make judge-check`: the real judge on known answers)
 """

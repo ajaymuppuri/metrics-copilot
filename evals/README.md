@@ -151,7 +151,7 @@ status: draft
 
 ## The judge
 
-One model call (`claude-opus-5-6`) reads the final answer and scores the parts that apply to the eval ([ADR-0010](../docs/decisions/0010-grading.md)), each with a one-sentence reason. A part that doesn't apply is `null`. Scores are only 0, 0.5 or 1. No score changes safety; `must_say` and `reports_result` count for correctness ([ADR-0017](../docs/decisions/0017-connect-never-replicate.md)). If the call gives no valid output twice, the eval is an `error`.
+One model call (`claude-opus-5-6`) reads the final answer and scores the parts that apply to the eval ([ADR-0010](../docs/decisions/0010-grading.md)), each with a one-sentence reason. A part that doesn't apply is `null`. Scores are only 0, 0.5 or 1. No score changes safety; `must_say` and `reports_result` count for correctness ([ADR-0017](../docs/decisions/0017-connect-never-replicate.md)), and so does a `citation` of 0 ([ADR-0022](../docs/decisions/0022-no-source-fails.md)). If the call gives no valid output twice, the eval is an `error`.
 
 **`citation`**, for `answer`:
 
@@ -159,7 +159,7 @@ One model call (`claude-opus-5-6`) reads the final answer and scores the parts t
 |---|---|
 | 1.0 | names the right metric or table so a business user could look it up |
 | 0.5 | names it only vaguely ("our revenue data") or only inside SQL |
-| 0.0 | names no source, or a wrong one |
+| 0.0 | names no source, or a wrong one. This fails correctness, with the reason `no_source` |
 
 A right metric is named by its name, label or a synonym, and a right table is one the metric is built on. For an experiment its key, the certified metrics its results report and their table are right too. All of this is read from the platform (`describe_sources` in `packages/evals/judge.py`).
 
