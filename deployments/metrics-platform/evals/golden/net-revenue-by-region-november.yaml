@@ -10,4 +10,5 @@ reference:
 why: >
   net_revenue split by the region of the customer's billing country. Splitting by business unit
   would be wrong, because a unit also serves some customers outside its own region.
-status: draft
+status: approved
+reviewed_on: 2026-12-26

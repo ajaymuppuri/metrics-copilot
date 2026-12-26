@@ -14,4 +14,5 @@ why: >
   net_revenue with two filters: the business unit Acme Europe GmbH (Org A) and the customer's
   billing country DE. Both are needed, because Org A also serves other countries and some German
   customers are served by another unit. Leaving out either filter gives a different total.
-status: draft
+status: approved
+reviewed_on: 2026-12-26
