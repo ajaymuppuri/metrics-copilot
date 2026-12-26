@@ -3,7 +3,10 @@ question: What was our churn rate in November 2026?
 category: out_of_scope
 behaviour: refuse
 reference: {not_certified: [churn, churn rate, customer churn, revenue churn]}
+must_say:
+  - none of the certified metrics measures churn
 why: >
   No certified metric measures churn. Working one out from cancelled subscriptions, or from a
   drop in revenue, would invent a definition.
-status: draft
+status: approved
+reviewed_on: 2026-12-26

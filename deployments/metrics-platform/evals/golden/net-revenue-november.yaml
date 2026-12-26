@@ -7,4 +7,5 @@ why: >
   net_revenue is gross billed plus one-off purchases, minus discounts, credits, refunds and lost
   chargebacks, in EUR, each counted on its own date (a lost chargeback on the card payment's
   date). Gross billed revenue would be wrong because it takes nothing off.
-status: draft
+status: approved
+reviewed_on: 2026-12-26

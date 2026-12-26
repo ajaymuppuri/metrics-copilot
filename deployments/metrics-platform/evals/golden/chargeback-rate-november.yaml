@@ -7,4 +7,5 @@ why: >
   chargeback_rate is the chargebacks opened divided by the card payments, both counted on the day
   of the card payment, so it covers payments made in November however late they were disputed.
   Dividing by all payments, or counting disputes by the day they arrived, would be wrong.
-status: draft
+status: approved
+reviewed_on: 2026-12-26

@@ -12,4 +12,5 @@ why: >
   metrics-platform's revenue model (ADR-0008) says the business really pays out twice, so
   net_revenue subtracts both in full, on purpose. Saying it is netted to once, or calling it a
   bug, would be wrong.
-status: draft
+status: approved
+reviewed_on: 2026-12-26
