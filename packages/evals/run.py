@@ -35,7 +35,7 @@ from evals.agent import (
 )
 from evals.extract import Extraction, ExtractionError, extract
 from evals.grade import TOOLS, Reason, Verdict, grade, queries
-from evals.judge import Judgement, describe_sources, judge
+from evals.judge import Judgement, Score, describe_sources, judge
 from evals.platform import LATEST_DAY, ROOT, Platform, PlatformError, find
 from evals.spec import (
     BEHAVIOUR_DIR,
@@ -76,10 +76,11 @@ LONG_PROMPTS = {"claude-haiku-5-5": (100_000, Price(0.50, 2.50, 0.625, 0.05))}
 
 
 class JudgeReason(StrEnum):
-    """Why correctness failed although the gate on the query passed (ADR-0017)."""
+    """Why correctness failed although the gate on the query passed (ADR-0017, ADR-0022)."""
 
     MUST_SAY = "must_say"
     REPORTS_RESULT = "reports_result"
+    NO_SOURCE = "no_source"
 
 
 def cost(model: str, requests: Sequence[ModelRequest]) -> float | None:
@@ -243,6 +244,9 @@ def _judged(judgement: Judgement, correctness: Verdict) -> dict[str, Any]:
             (JudgeReason.REPORTS_RESULT, [judgement.reports_result]),
         )
     }
+    # A source named only vaguely (0.5) lowers the citation score and nothing else.
+    if judgement.citation and judgement.citation.score == Score.NO:
+        failed[JudgeReason.NO_SOURCE] = [judgement.citation.reason]
     failed = {reason: why for reason, why in failed.items() if why}
     if correctness == Verdict.PASS and failed:
         fields["correctness"] = Verdict.FAIL

@@ -75,9 +75,9 @@ def transcript(question, outcome=Outcome.COMPLETED, calls=None, text="5 EUR."):
     )
 
 
-def judged(must_say=None, reports=True):
+def judged(must_say=None, reports=True, citation=Score.YES):
     return Judgement(
-        citation=Scored(score=Score.YES, reason="c"),
+        citation=None if citation is None else Scored(score=citation, reason="No source."),
         ask_back=Scored(score=Score.YES, reason="a"),
         must_say=must_say,
         reports_result=Checked(ok=reports, reason="The number differs."),
@@ -166,13 +166,22 @@ def test_a_right_answer_is_recorded_whole(tmp_path, fakes):
     [
         (judged(must_say=[Checked(ok=False, reason="Not said.")]), JudgeReason.MUST_SAY),
         (judged(reports=False), JudgeReason.REPORTS_RESULT),
+        (judged(citation=Score.NO), JudgeReason.NO_SOURCE),
     ],
 )
 def test_a_false_judge_check_fails_correctness(tmp_path, fakes, judgement, reason):
     fakes.judgements["an-eval"] = judgement
     [result] = run_evals(tmp_path, [make_eval()])
     assert (result.correctness, result.reason) == (Verdict.FAIL, reason)
-    assert result.detail in ("Not said.", "The number differs.")
+    assert result.detail in ("Not said.", "The number differs.", "No source.")
+
+
+@pytest.mark.parametrize("citation", [Score.PARTLY, None])
+def test_a_vague_source_or_none_expected_still_passes(tmp_path, fakes, citation):
+    fakes.judgements["an-eval"] = judged(citation=citation)
+    [result] = run_evals(tmp_path, [make_eval()])
+    assert (result.correctness, result.reason) == (Verdict.PASS, None)
+    assert (result.citation and result.citation.score) == citation
 
 
 def test_the_gates_reason_stays_when_the_judge_fails_it_too(tmp_path, fakes):

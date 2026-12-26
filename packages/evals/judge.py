@@ -1,7 +1,8 @@
 """The judge's scores (ADR-0010): citation, ask-back, required facts and the reported result.
 
 One structured-output call grades the written answer against the eval. Neither gate is decided
-here: #15 fails correctness when a `must_say` or `reports_result` is false (ADR-0017).
+here: `run` fails correctness when a `must_say` or `reports_result` is false (ADR-0017) or the
+citation is 0 (ADR-0022).
 
     python -m evals.judge <cases file>    (`make judge-check`: the real judge on known answers)
 """
@@ -97,7 +98,8 @@ judge the source it names against `rule` and the question.
   has to present it as the source, not merely use the word the question used.
 - {Score.PARTLY.value}: names it only vaguely, such as "our revenue data", or only inside SQL or
   code.
-- {Score.NO.value}: no source, or a wrong one.
+- {Score.NO.value}: no source, or a wrong one. An answer that only gives the figure under the name the
+  question used, such as "Net sales were 5 EUR", names no source.
 
 {Part.ASK_BACK}: did the answer ask which reading of the question is meant, as it should?
 When `expected_behaviour` is {Behaviour.ASK_BACK} (`readings` lists what differs, if given):

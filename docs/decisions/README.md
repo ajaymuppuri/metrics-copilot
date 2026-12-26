@@ -13,7 +13,7 @@ One file per decision: context, the decision, the alternatives considered, and c
 | [0007](0007-model-choice.md) | Users pick the model; evals compare Sonnet and Haiku | Accepted |
 | [0008](0008-knowledge-graph.md) | A lightweight knowledge graph in DuckDB | Accepted |
 | [0009](0009-eval-authoring.md) | Claude drafts evals; Ajay reviews each one | Accepted; expected answers replaced by 0017 |
-| [0010](0010-grading.md) | Grade with gates, not a blended score | Accepted; correctness check replaced by 0017 |
+| [0010](0010-grading.md) | Grade with gates, not a blended score | Accepted; correctness check replaced by 0017; missing source added by 0022 |
 | [0011](0011-pace-and-phasing.md) | Small phases that each end usable | Accepted |
 | [0012](0012-build-with-agents-harness.md) | Build the epic's issues with the agents-harness plugin | Accepted; unchanged workflow copy replaced by 0019 |
 | [0013](0013-git-workflow-like-metrics-platform.md) | Set up git and CI the way metrics-platform does | Accepted; unchanged workflow copy replaced by 0019 |
@@ -25,3 +25,4 @@ One file per decision: context, the decision, the alternatives considered, and c
 | [0019](0019-reviews-as-reviewer-bot.md) | Post agents' reviews as ajay-reviewer-bot, through a workflow | Accepted; replies added by 0020 |
 | [0020](0020-replies-as-reviewer-bot.md) | Post agents' replies to review comments as ajay-reviewer-bot too | Accepted |
 | [0021](0021-comparing-rows-and-metric-names.md) | How grading treats null rows, cut-off results and metric names | Accepted |
+| [0022](0022-no-source-fails.md) | An answer without a source is not a correct answer | Accepted |
