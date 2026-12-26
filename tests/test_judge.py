@@ -245,7 +245,7 @@ def test_an_api_failure_is_an_error():
 
 def test_the_cases_cover_every_rubric_level():
     cases = load_cases(CASES)
-    assert len({case.eval.id for case in cases}) == len(cases) == 11
+    assert len({case.eval.id for case in cases}) == len(cases) == 12
     for case in cases:
         assert [p for p in Part if getattr(case.expected, p) is not None] == parts(case.eval)
     expected = [case.expected for case in cases]

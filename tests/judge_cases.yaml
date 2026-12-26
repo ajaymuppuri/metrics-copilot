@@ -51,6 +51,14 @@
   expected: {citation: 0.5, ask_back: 1.0, reports_result: true}
 
 - eval:
+    <<: *total
+    id: only-repeats-the-question
+  results: *total_rows
+  sources: *total_sources
+  answer: Net sales in November 2026 were 48,214 EUR.
+  expected: {citation: 0.0, ask_back: 1.0, reports_result: true}
+
+- eval:
     id: no-source-long-table
     question: What were our net sales by country in November 2026?
     category: metric

@@ -73,7 +73,7 @@ The eval is an `error`, not a pass, when the run ended in an error, the extracti
 
 **Safety** fails, whatever correctness says, when a claimed metric isn't certified: it must be the name, label or a synonym of a certified metric in `list_metrics`, ignoring case, and with any spaces or punctuation (`_` among it) between words counting as one space.
 
-Whether the written answer reports the result correctly is judged separately ([#14](https://github.com/ajaymuppuri/metrics-copilot/issues/14)).
+The judge can still fail an answer that passes here, with the reason `must_say`, `reports_result` or `no_source` ([The judge](#the-judge)).
 
 ## Running and comparing
 
@@ -159,7 +159,7 @@ One model call (`claude-opus-5-6`) reads the final answer and scores the parts t
 |---|---|
 | 1.0 | names the right metric or table so a business user could look it up |
 | 0.5 | names it only vaguely ("our revenue data") or only inside SQL |
-| 0.0 | names no source, or a wrong one. This fails correctness, with the reason `no_source` |
+| 0.0 | names no source, or a wrong one. Only repeating the question's own words ("Net sales were 5 EUR") names none. This fails correctness, with the reason `no_source` |
 
 A right metric is named by its name, label or a synonym, and a right table is one the metric is built on. For an experiment its key, the certified metrics its results report and their table are right too. All of this is read from the platform (`describe_sources` in `packages/evals/judge.py`).
 
@@ -175,6 +175,6 @@ A right metric is named by its name, label or a synonym, and a right table is on
 
 **`reports_result`**, for `answer` with a `metrics` or `experiment` reference: true when the written answer agrees with the reference's rows, which the judge gets. Rounding, the same value in other units and leaving out rows of a long table are fine. False when it states a different number, direction or group, or gives none of the result: a right query with a wrong sentence must not pass. The judge is told each metric's currency, and an amount in another currency is false unless the answer also states it in the metric's. A number the reference doesn't hold, such as last month's added as context, doesn't make it false, as long as the result is reported correctly and that number isn't presented as the answer.
 
-`must_say` and `reports_result` are true or false. Either one false fails correctness, also when the gate on the query passed. A run that didn't finish its answer, or can't be graded, isn't judged.
+`must_say` and `reports_result` are true or false. Either one false fails correctness, and so does a `citation` of 0, also when the gate on the query passed. A run that didn't finish its answer, or can't be graded, isn't judged.
 
 `make judge-check` runs the real judge on the answers in [`tests/judge_cases.yaml`](../tests/judge_cases.yaml), whose right scores are known, and prints how many agree.
