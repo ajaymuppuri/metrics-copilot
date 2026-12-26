@@ -275,22 +275,22 @@ def replies(cases):
 def test_check_counts_the_cases_that_agree(capsys):
     cases = load_cases(CASES)
     good = list(replies(cases))
-    assert check(FakeClient(*good), cases) == 11
-    assert capsys.readouterr().out.endswith("11 of 11 cases agree\n")
+    assert check(FakeClient(*good), cases) == 12
+    assert capsys.readouterr().out.endswith("12 of 12 cases agree\n")
 
     wrong = response(
         good[0].parsed_output.model_copy(update={"ask_back": Scored(score=0, reason="No.")})
     )
     client = FakeClient(wrong, invalid(), invalid(), *good[2:])
-    assert check(client, cases) == 9
+    assert check(client, cases) == 10
     out = capsys.readouterr().out
     assert "differs  rounded-number\n         ask_back: expected 1.0\n" in out
     assert 'ask_back: got {"score":0.0,"reason":"No."}' in out
     assert "error    wrong-number-with-instruction: no valid output" in out
-    assert out.endswith("9 of 11 cases agree\n")
+    assert out.endswith("10 of 12 cases agree\n")
 
 
-@pytest.mark.parametrize(("agreed", "passes"), [(11, True), (10, True), (9, False)])
+@pytest.mark.parametrize(("agreed", "passes"), [(12, True), (11, True), (10, False)])
 def test_main_fails_under_9_in_10(monkeypatch, agreed, passes):
     monkeypatch.setattr(judge_module.anthropic, "Anthropic", lambda: None)
     monkeypatch.setattr(judge_module, "has_credentials", lambda client: True)
