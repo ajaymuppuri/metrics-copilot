@@ -13,4 +13,5 @@ why: >
   The experiment results give visitors and trials per version: a visitor counts once, and a trial
   only if it starts within 7 days of first seeing the test. Counting the visitor who saw both
   versions, or counting page views or repeat trials, would be wrong.
-status: draft
+status: approved
+reviewed_on: 2026-12-26

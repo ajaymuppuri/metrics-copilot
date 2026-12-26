@@ -10,4 +10,5 @@ why: >
   The experiment results compare the share of visitors in each version who started a trial within
   7 days of first seeing the test, leaving out anyone who saw both. The sample is very small, so
   calling "try it free" the winner because its rate is higher would be wrong.
-status: draft
+status: approved
+reviewed_on: 2026-12-26
