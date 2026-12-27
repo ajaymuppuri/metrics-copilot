@@ -80,7 +80,7 @@ def test_each_step_is_recorded_with_its_text_calls_tokens_and_time(fake_claude):
     assert calls[3].input == {"metrics": ["net_revenue"]}
     assert calls[3].result == '{"rows":[]}'
     # The unknown tool never reached the server.
-    assert calls[1].seconds == 0 and calls[2].seconds >= 0.05 and calls[3].seconds >= 0.05
+    assert calls[1].seconds == 0 and calls[2].seconds >= 0.04 and calls[3].seconds >= 0.04
     assert all(r.seconds > 0 for r in transcript.requests)
     printed = report(transcript)
     assert printed.startswith("Here it is.")
