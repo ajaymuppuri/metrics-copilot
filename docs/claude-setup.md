@@ -46,12 +46,25 @@ make mcp-config   # METRICS_PLATFORM_DIR=<path> make mcp-config for another chec
 
 prints an entry with absolute paths, the checkout's among them. Add `metrics-copilot` under `mcpServers` in `~/Library/Application Support/Claude/claude_desktop_config.json` (Settings > Developer > Edit Config), remove `metrics-platform` if it is there, then quit the app and open it again. Run `make mcp-config` again if you move either repo.
 
+## Choosing a user
+
+The server answers by the asker's team ([ADR-0015](decisions/0015-team-aware-definitions.md)). A stub stands in for sign-in: a deployment's [`users.yaml`](../deployments/metrics-platform/users.yaml) maps made-up users to teams, and `COPILOT_USER` picks one when the server starts.
+
+```bash
+make mcp-config USER_ID=finance-user   # adds COPILOT_USER to the entry
+```
+
+Replace the entry with the new one, then quit the app and open it again. It needs the graph (`make graph`). Without `COPILOT_USER`, or with a user the file doesn't name, there is no team and the server works as without this; an unknown user is named in its log. The server says nothing of the team to Claude yet ([#50](https://github.com/ajaymuppuri/metrics-copilot/issues/50)).
+
+**The stub is not security:** anyone can set any user, so it must never guard data. `make ask` and `make eval` always ask as no user, whatever `COPILOT_USER` your shell holds.
+
 ## Troubleshooting
 
 | Symptom | Fix |
 |---|---|
 | Every tool answers `platform_unavailable` | The platform's server didn't start, or died. The message says why. Run `make connect`, then quit the app and open it again. |
 | A tool answers `graph_unavailable` | Run `make graph` here. No restart is needed. |
+| With `COPILOT_USER` set, the server stops at startup | No graph, or a team in `users.yaml` that the graph doesn't have. The log says which: run `make graph`, then quit the app and open it again. |
 | `unknown_metric` for a metric the platform has | The graph is older than the platform: run `make graph`. |
 | The server fails to start in the desktop app | Run `make mcp` in a terminal: it should wait silently for input (Ctrl-D to quit). Any error printed there is the cause, also when the message above says only "Connection closed". Check that the paths from `make mcp-config` still exist. |
 

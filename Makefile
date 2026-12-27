@@ -49,12 +49,17 @@ references-check: ## Check every eval's reference on the connected lake (no Clau
 ask: graph ## Ask Claude one question with the MCP server's tools (Q="..." [SERVER=platform]; uses your Claude plan)
 	@PYTHONPATH=packages $(UV) run --frozen python -m evals.agent $(DEPLOYMENT_DIR) "$$SERVER" "$$Q"
 
+# The user `make mcp-config` puts in the entry. `:=`, like the options of `make eval`.
+USER_ID :=
+override USER_ID := $(value USER_ID)
+export USER_ID
+
 .PHONY: mcp mcp-config
 mcp: ## Run the copilot's MCP server on stdio (Claude normally starts it; see docs/claude-setup.md)
 	@$(UV) run --frozen python packages/copilot/server.py $(DEPLOYMENT_DIR)
 
-mcp-config: ## Print the copilot's entry for claude_desktop_config.json
-	@$(UV) run --frozen python packages/copilot/server.py $(DEPLOYMENT_DIR) --config
+mcp-config: ## Print the copilot's entry for claude_desktop_config.json ([USER_ID=<user>])
+	@$(UV) run --frozen python packages/copilot/server.py $(DEPLOYMENT_DIR) --config "$$USER_ID"
 
 .PHONY: graph
 graph: ## Build data/context.duckdb, the knowledge graph, and count its nodes and edges

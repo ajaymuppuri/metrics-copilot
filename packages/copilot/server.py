@@ -9,8 +9,10 @@ platform's server. The platform's tools are passed on with the copilot's rules a
 - a result with numbers gets `source`, the metrics and tables it comes from;
 - the queries and results need the graph: without it they answer `graph_unavailable`.
 
+Who is asking is settled at startup (`copilot.profile`), never by a tool's parameter.
+
     python packages/copilot/server.py <deployment folder>    (`make mcp`)
-    python packages/copilot/server.py <deployment folder> --config    (`make mcp-config`)
+    python packages/copilot/server.py <deployment folder> --config [user]    (`make mcp-config`)
 
 stdout carries the MCP protocol: logs go to stderr.
 """
@@ -33,6 +35,7 @@ from mcp.server.lowlevel import Server
 from mcp.server.stdio import stdio_server
 
 from copilot.context import ContextError, certified_metrics, get_context
+from copilot.profile import VARIABLE, Profile, ProfileError, resolve_profile
 
 NAME = "metrics-copilot"
 # The error code of a call that never got an answer from the platform's server.
@@ -199,7 +202,9 @@ def _unavailable(why: str) -> str:
     return json.dumps({"error": {"code": UNAVAILABLE, "message": message}})
 
 
-async def serve(deployment: Path) -> None:
+async def serve(deployment: Path, profile: Profile) -> None:
+    if profile.team:
+        print(f"Asking as {profile.user}, team {profile.team}.", file=sys.stderr, flush=True)
     async with AsyncExitStack() as stack:
         session, why = None, ""
         try:
@@ -244,22 +249,34 @@ async def serve(deployment: Path) -> None:
             await server.run(read, write, server.create_initialization_options())
 
 
-def command(deployment: Path, platform: Platform) -> dict:
-    """How to start this server on `platform`, with absolute paths: an MCP config's entry."""
+def command(deployment: Path, platform: Platform, user: str | None = None) -> dict:
+    """How to start this server on `platform`, with absolute paths: an MCP config's entry.
+
+    With a `user`, the entry says who is asking; with "", that nobody is, whatever the environment
+    of the one who starts it holds.
+    """
+    env = {"METRICS_PLATFORM_DIR": str(platform.checkout)}
+    if user is not None:
+        env[VARIABLE] = user
     return {
         "command": sys.executable,
         "args": [str(Path(__file__).resolve()), str(deployment.resolve())],
-        "env": {"METRICS_PLATFORM_DIR": str(platform.checkout)},
+        "env": env,
     }
 
 
 def main(argv: list[str]) -> None:
     deployment = Path(argv[0])
-    if argv[1:] == ["--config"]:
-        entry = command(deployment, find(deployment))
+    if argv[1:2] == ["--config"]:
+        user = "".join(argv[2:]) or None
+        entry = command(deployment, find(deployment), user)
         print(json.dumps({"mcpServers": {NAME: entry}}, indent=2))
     else:
-        asyncio.run(serve(deployment))
+        try:
+            profile = resolve_profile(deployment)
+        except ProfileError as error:
+            sys.exit(str(error))
+        asyncio.run(serve(deployment, profile))
 
 
 if __name__ == "__main__":

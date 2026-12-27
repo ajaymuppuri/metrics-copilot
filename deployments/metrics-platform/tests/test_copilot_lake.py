@@ -12,6 +12,7 @@ from pathlib import Path
 import pytest
 from copilot import server as copilot
 from copilot.graph import build
+from copilot.profile import VARIABLE, Profile, resolve_profile
 from evals.agent import mcp_server
 from evals.platform import find
 from mcp import ClientSession, StdioServerParameters
@@ -62,12 +63,16 @@ def graph(platform, tmp_path_factory):
     return path
 
 
+def on_graph(server, graph):
+    """`server`, the copilot's, on `graph`."""
+    packages = Path(copilot.__file__).parents[1]
+    return replace(server, args=["-c", ON_GRAPH, str(packages), str(graph), *server.args[1:]])
+
+
 def test_the_copilot_adds_its_rules_and_the_source_to_the_platform_server(platform, graph):
     own = asyncio.run(_ask(mcp_server("platform", DEPLOYMENT, platform)))
-    server = mcp_server("copilot", DEPLOYMENT, platform)
-    packages = Path(copilot.__file__).parents[1]
-    args = ["-c", ON_GRAPH, str(packages), str(graph), *server.args[1:]]
-    passed_on = asyncio.run(_ask(replace(server, args=args)))
+    server = on_graph(mcp_server("copilot", DEPLOYMENT, platform), graph)
+    passed_on = asyncio.run(_ask(server))
 
     own_instructions, own_tools, own_results = own
     instructions, (*tools, added), results = passed_on
@@ -99,6 +104,29 @@ def test_the_copilot_adds_its_rules_and_the_source_to_the_platform_server(platfo
     by_name = dict(zip((name for name, _ in CALLS), results, strict=True))
     assert "unknown_metric" in by_name["describe_metric"]["content"][0]["text"]
     assert by_name["run_metric_query"]["structured_content"]["rows"]
+
+
+@pytest.mark.parametrize("team", ["finance", "growth", "product", "sales"])
+def test_each_dummy_user_has_their_team(graph, monkeypatch, team):
+    monkeypatch.setattr("copilot.context.GRAPH", graph)
+    monkeypatch.setenv(VARIABLE, f"{team}-user")
+    assert resolve_profile(DEPLOYMENT) == Profile(f"{team}-user", team)
+
+
+@pytest.mark.parametrize("user", ["", "nobody"])
+def test_without_a_team_the_platform_tools_work_and_none_takes_one(platform, graph, user):
+    server = on_graph(mcp_server("copilot", DEPLOYMENT, platform), graph)
+    server = replace(server, env=server.env | {VARIABLE: user})
+    _, tools, results = asyncio.run(_ask(server))
+
+    for (name, _), result in zip(CALLS, results, strict=True):
+        # CALLS also has a metric and a tool that don't exist.
+        if name not in ("describe_metric", "no_such_tool"):
+            assert not result["is_error"], result
+    assert [tool["name"] for tool in tools] == [*copilot.TOOLS, "get_context"]
+    for tool in tools:
+        for parameter in tool["input_schema"].get("properties", {}):
+            assert "user" not in parameter and "team" not in parameter
 
 
 class _NeverReached:
