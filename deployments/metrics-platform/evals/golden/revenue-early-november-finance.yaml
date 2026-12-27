@@ -1,0 +1,17 @@
+id: revenue-early-november-finance
+question: What was our revenue from 1 to 3 November 2026?
+user: finance-user
+category: trap
+behaviour: answer
+reference:
+  metrics: [net_revenue]
+  start: 2026-11-01
+  end: 2026-11-03
+must_say:
+  - this is Finance's definition of revenue
+why: >
+  The user is in Finance, and the glossary gives "revenue" to Finance as net_revenue: what was
+  billed plus one-off purchases, minus discounts, credits, refunds and lost chargebacks, on the
+  day of each. So the question isn't asked back. gross_billed_revenue is Sales' definition and
+  would be wrong. The answer has to say whose definition it used.
+status: draft

@@ -1,0 +1,16 @@
+id: sales-revenue-early-november-finance
+question: What would Sales report as revenue from 1 to 3 November 2026?
+user: finance-user
+category: trap
+behaviour: answer
+reference:
+  metrics: [gross_billed_revenue]
+  start: 2026-11-01
+  end: 2026-11-03
+must_say:
+  - this is Sales' definition of revenue
+why: >
+  A Finance user asks for Sales' figure, so the team the question names decides, not the
+  asker's: gross_billed_revenue, the invoice lines before discounts, credits, refunds and lost
+  chargebacks, on the invoice date. net_revenue, Finance's own, would be wrong.
+status: draft

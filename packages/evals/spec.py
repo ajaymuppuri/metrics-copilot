@@ -11,6 +11,7 @@ from pathlib import Path
 from typing import Annotated, ClassVar
 
 import yaml
+from copilot.profile import users
 from pydantic import (
     BaseModel,
     BeforeValidator,
@@ -152,6 +153,8 @@ Reference = Annotated[
 class Eval(Strict):
     id: Text
     question: Text
+    # Who asks, a user of the deployment's users.yaml. None: nobody, so no team.
+    user: Text | None = None
     category: Category
     behaviour: Behaviour
     # Always a list: a single query in the file is a list of one.
@@ -200,12 +203,14 @@ class _Loader(yaml.SafeLoader):
         return super().construct_mapping(node, deep)
 
 
-def _load(path: Path, golden: bool) -> Eval:
+def _load(path: Path, golden: bool, known: dict[str, str]) -> Eval:
     if not path.is_file() or path.suffix != ".yaml":
         raise ValueError("not an eval: every file here is <id>.yaml")
     loaded = Eval.model_validate(yaml.load(path.read_text(encoding="utf-8"), _Loader))
     if loaded.id != path.stem:
         raise ValueError(f"id {loaded.id!r} differs from the file name")
+    if loaded.user and loaded.user not in known:
+        raise ValueError(f"user {loaded.user!r} is not in the deployment's users.yaml")
     if golden and loaded.reference is None:
         raise ValueError("a golden eval needs a reference")
     if not golden and loaded.behaviour == Behaviour.ANSWER:
@@ -223,6 +228,7 @@ def load_evals(deployment: Path, behaviour_dir: Path = BEHAVIOUR_DIR) -> list[Ev
     evals: list[Eval] = []
     problems: list[str] = []
     seen: dict[str, Path] = {}
+    known = users(deployment)
     for folder, golden in ((deployment / "evals" / "golden", True), (behaviour_dir, False)):
         for path in sorted(folder.glob("[!.]*")):
             # By file name, which is the id: an invalid file still takes its name.
@@ -230,7 +236,7 @@ def load_evals(deployment: Path, behaviour_dir: Path = BEHAVIOUR_DIR) -> list[Ev
                 problems.append(f"{path}: duplicate id, also {seen[path.stem]}")
             seen[path.stem] = path
             try:
-                evals.append(_load(path, golden))
+                evals.append(_load(path, golden, known))
             except (ValueError, yaml.YAMLError) as error:  # ValidationError is a ValueError
                 problems.append(f"{path}: {_message(error)}")
     if problems:

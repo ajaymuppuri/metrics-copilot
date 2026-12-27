@@ -86,6 +86,7 @@ class Run(Strict):
     server: str
     results: list[Result]
     stopped: str | None = None  # why the run ended before every eval had run
+    skipped: list[str] = Field(default_factory=list)  # evals with a user, not asked
 
 
 @dataclass(frozen=True)
@@ -285,6 +286,9 @@ def markdown(run: Run) -> str:
         lines += [f"**This is {NOT_SCORED}: drafts are included.**", ""]
     if found := partial(run):
         lines += [f"**This is {found}.**", ""]
+    if run.skipped:
+        why = "they ask as a user, and this server knows no teams"
+        lines += [f"**Skipped, as {why}: {_named(run.skipped)}.**", ""]
     lines += [_about(run), "", "## Summary", ""]
     lines += _table(("measure", "value"), _summary_rows(summary))
     lines += [

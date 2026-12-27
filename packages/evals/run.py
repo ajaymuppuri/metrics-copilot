@@ -23,7 +23,7 @@ from typing import Any
 import yaml
 
 from evals import claude, reference, report
-from evals.agent import EFFORT, MODEL, SERVERS, mcp_server, run_question
+from evals.agent import EFFORT, MODEL, SERVERS, as_user, mcp_server, run_question
 from evals.extract import Extraction, ExtractionError, extract
 from evals.grade import TOOLS, Reason, Verdict, grade, queries
 from evals.judge import Judgement, Score, describe_sources, judge
@@ -215,7 +215,8 @@ async def _run_one(harness: Harness, eval: Eval, number: int, eval_hash: str) ->
         "eval_hash": eval_hash,
     }
     try:
-        transcript = await run_question(eval.question, harness.server, model=harness.model)
+        server = as_user(harness.server, eval.user) if eval.user else harness.server
+        transcript = await run_question(eval.question, server, model=harness.model)
         if transcript.usage_limit:
             harness.limit_reached.append(transcript.error)
         fields |= {
@@ -338,6 +339,13 @@ def main(argv: Sequence[str]) -> None:
         evals = select(load_evals(deployment), only, args.drafts, args.limit)
     except (EvalError, NothingToRun) as error:
         sys.exit(str(error))
+    # The platform's own server knows no teams, so it can't be asked as a user.
+    skipped = [e.id for e in evals if e.user] if args.server == "platform" else []
+    evals = [e for e in evals if e.id not in skipped]
+    if skipped:
+        print(f"skipped {len(skipped)} with a user, with SERVER=platform: {', '.join(skipped)}")
+    if not evals:
+        sys.exit("No evals to run.")
     try:
         email = claude.check_ready()
     except claude.ClaudeError as error:
@@ -390,6 +398,7 @@ def main(argv: Sequence[str]) -> None:
         server=_server_name(platform, server),
         results=results,
         stopped=stopped,
+        skipped=skipped,
     )
     places = {
         platform.data_dir: "<lake>",

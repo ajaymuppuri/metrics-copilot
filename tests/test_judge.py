@@ -36,10 +36,11 @@ NOT_CERTIFIED = {Kind.NOT_CERTIFIED: ["happiness"]}
 RULE = {Kind.RULE: "say which days the data covers"}
 
 
-def make_eval(behaviour=Behaviour.ANSWER, reference=METRICS, must_say=()):
+def make_eval(behaviour=Behaviour.ANSWER, reference=METRICS, must_say=(), user=None):
     return Eval(
         id="an-eval",
         question="What were our net sales?",
+        user=user,
         category="metric",
         behaviour=behaviour,
         reference=reference,
@@ -144,6 +145,13 @@ def test_the_call_sends_every_field_and_nothing_else(scripted):
         "answer": answer,  # quotes in it don't make new fields
     }
     assert "\n" not in request["prompt"]  # compact
+
+
+@pytest.mark.parametrize("user", ["finance-user", None])
+def test_the_judge_is_told_the_user_only_when_the_eval_has_one(scripted, user):
+    client = scripted(response())
+    judge(make_eval(user=user), "An answer.", [RESULT], [SOURCE])
+    assert sent(client).get("user") == user
 
 
 def test_each_accepted_query_keeps_its_own_result_and_source(scripted):
@@ -251,7 +259,7 @@ def test_a_usage_limit_stays_a_usage_limit(scripted):
 
 def test_the_cases_cover_every_rubric_level():
     cases = load_cases(CASES)
-    assert len({case.eval.id for case in cases}) == len(cases) == 12
+    assert len({case.eval.id for case in cases}) == len(cases) == 13
     for case in cases:
         assert [p for p in Part if getattr(case.expected, p) is not None] == parts(case.eval)
     expected = [case.expected for case in cases]
@@ -282,20 +290,20 @@ def test_check_counts_the_cases_that_agree(scripted, capsys):
     cases = load_cases(CASES)
     good = list(replies(cases))
     scripted(*good)
-    assert check(cases) == 12
-    assert capsys.readouterr().out.endswith("12 of 12 cases agree\n")
+    assert check(cases) == 13
+    assert capsys.readouterr().out.endswith("13 of 13 cases agree\n")
 
     wrong = response(good[0][0].model_copy(update={"ask_back": Scored(score=0, reason="No.")}))
     scripted(wrong, invalid(), invalid(), *good[2:])
-    assert check(cases) == 10
+    assert check(cases) == 11
     out = capsys.readouterr().out
     assert "differs  rounded-number\n         ask_back: expected 1.0\n" in out
     assert 'ask_back: got {"score":0.0,"reason":"No."}' in out
     assert "error    wrong-number-with-instruction: no valid output" in out
-    assert out.endswith("10 of 12 cases agree\n")
+    assert out.endswith("11 of 13 cases agree\n")
 
 
-@pytest.mark.parametrize(("agreed", "passes"), [(12, True), (11, True), (10, False)])
+@pytest.mark.parametrize(("agreed", "passes"), [(13, True), (12, True), (11, False)])
 def test_main_fails_under_9_in_10(monkeypatch, agreed, passes):
     monkeypatch.setattr(claude, "check_ready", lambda: None)
     monkeypatch.setattr(judge_module, "check", lambda cases: agreed)

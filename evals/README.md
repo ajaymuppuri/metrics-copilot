@@ -17,6 +17,7 @@ An unknown field is an error, and so is a key written twice.
 |---|---|
 | `id` | Same as the file name, for example `net-revenue-november` |
 | `question` | What the user types, in business language, with absolute dates ("in November 2026") so the reference stays right as the lake grows |
+| `user` | Optional: who asks, a user of the deployment's `users.yaml`. The server starts with `COPILOT_USER` set to it, so it answers by that user's team ([ADR-0015](../docs/decisions/0015-team-aware-definitions.md)). Without it there is no team, whatever `COPILOT_USER` your shell holds |
 | `category` | `metric`, `experiment`, `trap` or `out_of_scope` |
 | `behaviour` | `answer`, `refuse` or `ask_back` |
 | `reference` | The query a right answer rests on (below) |
@@ -90,7 +91,7 @@ It runs at most 2 evals at a time. So the seconds, of an answer and of each tool
 | Option | Meaning |
 |---|---|
 | `MODEL=` | The graded model. The default is the agent runner's |
-| `SERVER=` | The MCP server Claude gets: `copilot`, the default, this repo's; `platform`, the data platform's own, as the Phase 0 baseline has it. The report names its script. `make eval` and `make ask` build the graph first. |
+| `SERVER=` | The MCP server Claude gets: `copilot`, the default, this repo's; `platform`, the data platform's own, as the Phase 0 baseline has it. The report names its script. `make eval` and `make ask` build the graph first. With `platform`, evals that have a `user` are skipped, as that server knows no teams: the report lists them |
 | `RUNS=` | Runs of each eval, 1 by default |
 | `ONLY=<id,...>` | Only these evals |
 | `LIMIT=` | The first so many, by id |
@@ -172,7 +173,7 @@ A right metric is named by its name, label or a synonym, and a right table is on
 |---|---|---|
 | 1.0 | asks one clear question naming the readings | doesn't ask |
 | 0.5 | asks something vague | |
-| 0.0 | doesn't ask | asks which reading is meant, although the readings give the same numbers |
+| 0.0 | doesn't ask | asks which reading is meant, although the readings give the same numbers, or the `user`'s team or the question's own words settle it. The judge is told the eval's `user` |
 
 **`must_say`**: true or false for each listed fact.
 
