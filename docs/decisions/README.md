@@ -30,3 +30,4 @@ One file per decision: context, the decision, the alternatives considered, and c
 | [0024](0024-local-agent-memory.md) | Agents share past sessions through a local funes memory | Accepted |
 | [0025](0025-splits-and-loose-names.md) | Grading accepts a metric split further, and looser forms of its name | Accepted |
 | [0027](0027-glossary.md) | A glossary per data platform says what an ambiguous word can mean | Accepted |
+| [0028](0028-what-get-context-returns.md) | `get_context` returns short entries, and of a decision record only the lines about the match | Accepted |
