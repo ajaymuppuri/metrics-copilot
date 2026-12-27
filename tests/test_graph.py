@@ -7,8 +7,10 @@ from evals.platform import Platform
 from pydantic import ValidationError
 
 
-def shop(tmp_path, dimension, description=""):
-    """A checkout with one table of one column, and a dimension that reads `dimension`."""
+def shop(tmp_path, dimension, description="", owner=None, teams=("shopkeepers",)):
+    """A checkout with one table of one column, a dimension that reads `dimension`, `teams` as
+    dbt groups and, with an `owner`, a metric that names it.
+    """
     target = tmp_path / "checkout" / "dbt" / "target"
     target.mkdir(parents=True, exist_ok=True)
     model = {
@@ -29,9 +31,20 @@ def shop(tmp_path, dimension, description=""):
         ],
         "measures": [],
     }
-    (target / "manifest.json").write_text(json.dumps({"nodes": {"m": model}}))
+    groups = {team: {"name": team} for team in teams}
+    params = dict.fromkeys(["expr", "numerator", "denominator", "metrics", "measure"])
+    metric = {
+        "name": "takings",
+        "description": None,
+        "type": "simple",
+        "label": None,
+        "filter": None,
+        "config": {"meta": {"owner": owner}},
+        "type_params": params | {"input_measures": []},
+    }
+    (target / "manifest.json").write_text(json.dumps({"nodes": {"m": model}, "groups": groups}))
     (target / "semantic_manifest.json").write_text(
-        json.dumps({"semantic_models": [semantic_model], "metrics": []})
+        json.dumps({"semantic_models": [semantic_model], "metrics": [metric] if owner else []})
     )
     return Platform(tmp_path / "checkout", "abc", tmp_path, tmp_path, ("core.sales",))
 
@@ -47,7 +60,19 @@ def test_a_broken_edge_fails_the_build_and_leaves_the_last_graph(tmp_path):
             ("column:core.sales.country", None),
             ("dimension:sale__country", None),
             ("table:core.sales", None),
+            ("team:shopkeepers", None),
         ]
+
+
+def test_an_owner_that_is_not_a_team_fails_the_build(tmp_path):
+    broken = "metric:takings owned_by team:nobody: no node team:nobody"
+    with pytest.raises(GraphError, match=broken):
+        build(shop(tmp_path, "country", owner="nobody"), tmp_path / "context.duckdb")
+
+
+def test_a_manifest_without_groups_fails_the_build(tmp_path):
+    with pytest.raises(ValueError, match="no groups"):
+        build(shop(tmp_path, "country", teams=()), tmp_path / "context.duckdb")
 
 
 def glossary(tmp_path, first, second):
