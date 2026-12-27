@@ -96,22 +96,25 @@ def words(text: str) -> str:
     return " ".join(re.split(r"[\W_]+", text.casefold())).strip()
 
 
-def _metric_name(text: str) -> str:
-    """The words of a metric's name without its plurals and "amount" (ADR-0024)."""
-    singular = [word.removesuffix("s") for word in words(text).split()]
-    return " ".join(word for word in singular if word != "amount")
+def _singular(text: str) -> str:
+    """The words of a metric's name without their plurals (ADR-0024)."""
+    return " ".join(word.removesuffix("s") for word in words(text).split())
 
 
 def uncertified_names(claimed: list[str], metrics: list[dict[str, Any]]) -> list[str]:
-    """The claimed names that aren't a certified metric's name, label or synonym."""
+    """The claimed names that aren't a certified metric's name, label or synonym.
+
+    A metric in money may also be called an amount. A count may not: that would be another metric.
+    """
     certified = {
-        _metric_name(name)
+        _singular(name + ending)
         for metric in metrics
         if metric["certified"]
         for name in (metric["name"], metric["label"] or "", *metric["synonyms"])
         if name
+        for ending in (("", " amount") if metric["currency"] else ("",))
     }
-    return [name for name in claimed if _metric_name(name) not in certified]
+    return [name for name in claimed if _singular(name) not in certified]
 
 
 def _correctness(
@@ -257,7 +260,8 @@ def _summed(rows: list[list[Any]], at: int) -> list[list[Any]]:
     for row in rows:
         key = json.dumps(row[:at] + row[at + 1 :])
         if key in groups:
-            groups[key][at] += row[at]
+            # Rounded, or parts that cancel out would leave 1e-14 instead of 0.
+            groups[key][at] = round(groups[key][at] + row[at], 6)
         else:
             groups[key] = list(row)
     return list(groups.values())

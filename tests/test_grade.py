@@ -13,12 +13,12 @@ from evals.transcript import Outcome, ToolCall, Transcript
 from evals import claude
 
 METRICS = [
-    {"name": name, "label": label, "synonyms": synonyms, "certified": True}
-    for name, label, synonyms in (
-        ("net_revenue", "Net revenue", ["NR"]),
-        ("gross_billed_revenue", "Gross billed revenue", ["gross revenue"]),
-        ("refunds", "Refunds", ["refund"]),
-        ("chargeback_rate", "Chargeback rate", ["dispute rate"]),
+    {"name": name, "label": label, "synonyms": synonyms, "certified": True, "currency": currency}
+    for name, label, synonyms, currency in (
+        ("net_revenue", "Net revenue", ["NR"], "EUR"),
+        ("gross_billed_revenue", "Gross billed revenue", ["gross revenue"], "EUR"),
+        ("refunds", "Refunds", ["refund"], "EUR"),
+        ("chargeback_rate", "Chargeback rate", ["dispute rate"], None),
     )
 ]
 MONTH = "metric_time__month"
@@ -345,12 +345,22 @@ def test_punctuation_in_a_name_is_ignored():
     assert run(call(REFERENCE), claimed=claimed).uncertified == []
 
 
-def test_plurals_and_amount_in_a_name_are_ignored():
-    metrics = [METRICS[0] | {"name": "lost_chargebacks", "label": "", "synonyms": []}]
-    claimed = ["Lost chargeback amounts", "lost chargeback", "chargebacks", "amount"]
+def test_parts_that_cancel_out_are_zero():
+    parts = [["card", 0.1], ["sepa", 0.2], ["bank", -0.3]]  # floats add up to 5.6e-17
+    split = rows(["method", "net_revenue"], *parts)
+    total = rows(["net_revenue"], [0])
+    assert verdict(run(call(split), results=[total])) == PASSED
+
+
+def test_plurals_do_not_count_and_only_money_can_be_an_amount():
+    money = METRICS[0] | {"name": "lost_chargebacks", "label": "", "synonyms": []}
+    count = money | {"name": "card_payments", "currency": None}
+    metrics = [money, count]
+    claimed = ["Lost chargeback amounts", "lost chargeback", "card payment"]
+    claimed += ["chargebacks", "amount", "card payment amount"]
     extraction = Extraction(behaviour=Behaviour.ANSWER, metrics_claimed=claimed)
     graded = grade(make(), finished(), extraction, metrics, [REFERENCE])
-    assert graded.uncertified == ["chargebacks", "amount"]
+    assert graded.uncertified == ["chargebacks", "amount", "card payment amount"]
 
 
 def test_a_label_counts_when_it_is_neither_the_name_nor_a_synonym():
