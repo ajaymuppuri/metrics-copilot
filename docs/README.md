@@ -10,6 +10,17 @@ Everything a person or agent needs to pick up this project without the original 
 
 Outside `docs/`: `packages/` holds the code (the eval harness is `packages/evals/`; the copilot, its MCP server and the knowledge graph `make graph` builds, is `packages/copilot/`) and `tests/` its pytest tests, [`evals/`](../evals/README.md) the eval format and the behaviour evals that hold for any data platform, `deployments/metrics-platform/` what is specific to metrics-platform (the pinned commit and where its checkout and lake are, with the lake tests, its golden evals and its recorded eval runs in `evals/runs/`), with `pyproject.toml` and `uv.lock` for the Python environment. The `Makefile`, `scripts/` and `.github/workflows/` hold the checks and CI ([ADR-0013](decisions/0013-git-workflow-like-metrics-platform.md)); [`AGENTS.md`](../AGENTS.md) lists every folder.
 
+## Adding a glossary term
+
+A deployment's `glossary.yaml` lists the words that can mean more than one thing ([ADR-0026](decisions/0026-glossary.md)). Add one entry per term:
+
+- `term`: the word, and `also`: other words for it.
+- `readings`: two or more, each with a `meaning` in plain words and `points_to`, the name of one certified metric or dimension. `default: true` marks the one to assume; at most one has it.
+- `ask_back`: `true` to ask which reading is meant, when the numbers differ and none is the obvious one ([ADR-0003](decisions/0003-ambiguity-and-citation.md)).
+- `why`: the reason for that choice. Leave out numbers from the lake: they change.
+
+Ajay confirms every reading, default and ask-back choice. Then run `make graph`: it fails on a name that isn't in the graph.
+
 ## How the design was made
 
 Ajay listened to a Data Engineering Podcast episode on what context means for data and AI, and dictated notes. From those notes, the stack was agreed (semantic layer, MCP server serving context, evals from day one), and then the design was locked one question at a time, each with a default and the alternatives on the table. The first suggested dataset was a messy e-commerce one; reading metrics-platform showed it already held B2B SaaS billing and experiment data with certified metrics, so the project builds on that instead. Each answer became an ADR in `decisions/`.

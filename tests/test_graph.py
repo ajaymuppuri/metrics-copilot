@@ -4,6 +4,7 @@ import duckdb
 import pytest
 from copilot.graph import GraphError, build
 from evals.platform import Platform
+from pydantic import ValidationError
 
 
 def shop(tmp_path, dimension, description=""):
@@ -47,6 +48,29 @@ def test_a_broken_edge_fails_the_build_and_leaves_the_last_graph(tmp_path):
             ("dimension:sale__country", None),
             ("table:core.sales", None),
         ]
+
+
+def glossary(tmp_path, first, second):
+    """A glossary with one term, whose two readings are `first` and `second`."""
+    path = tmp_path / "glossary.yaml"
+    path.write_text(
+        "- term: place\n  ask_back: false\n  why: Say which.\n  readings:\n"
+        f"    - {{meaning: one, {first}}}\n    - {{meaning: other, {second}}}\n"
+    )
+    return path
+
+
+def test_a_term_that_points_to_an_unknown_name_fails_the_build(tmp_path):
+    terms = glossary(tmp_path, "points_to: sale__country", "points_to: sale__colour")
+    with pytest.raises(GraphError, match="term:place can_mean sale__colour: no node sale__colour"):
+        build(shop(tmp_path, "country"), tmp_path / "context.duckdb", terms)
+
+
+def test_two_defaults_on_one_term_fail_the_build(tmp_path):
+    reading = "points_to: sale__country, default: true"
+    terms = glossary(tmp_path, reading, reading)
+    with pytest.raises(ValidationError, match="more than one reading is the default"):
+        build(shop(tmp_path, "country"), tmp_path / "context.duckdb", terms)
 
 
 def record(tmp_path, name, text):
