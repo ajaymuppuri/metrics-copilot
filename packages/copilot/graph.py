@@ -11,7 +11,7 @@ from pathlib import Path
 import duckdb
 from evals.platform import Platform, PlatformError, find
 
-from copilot.ingest import dbt
+from copilot.ingest import adr, dbt
 
 GRAPH = Path(__file__).resolve().parents[2] / "data" / "context.duckdb"
 
@@ -44,6 +44,9 @@ def build(platform: Platform, path: Path = GRAPH) -> tuple[Counter, Counter]:
     It is written to a temporary file first, so a failed build leaves `path` as it was.
     """
     nodes, edges = dbt.ingest(platform.checkout, platform.tables)
+    adr_nodes, adr_edges = adr.ingest(platform.checkout, nodes)
+    nodes += adr_nodes
+    edges |= adr_edges
     ids = {node[0] for node in nodes}
     broken = [
         f"{src} {kind} {dst}: no node {end}"
