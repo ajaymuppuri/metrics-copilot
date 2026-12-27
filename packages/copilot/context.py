@@ -14,6 +14,7 @@ MATCHES = 5
 NODES = 20  # matches and related together
 NO_MATCH = (
     "The question names no metric or glossary term as this server knows them. "
+    "If a word in it means the same as one of `terms`, call get_context again with that term. "
     "`certified_metrics` lists every metric there is: use one if it fits. If none does, no "
     "certified metric covers the question: say so, and don't calculate one."
 )
@@ -147,7 +148,8 @@ def get_context(question: str, path: Path | None = None) -> dict:
     uncovered = {}
     if not any(nodes[node_id][0] in ("metric", "term") for node_id in named):
         metrics = [name for kind, name, _, _ in nodes.values() if kind == "metric"]
-        uncovered = {"certified_metrics": metrics, "message": NO_MATCH}
+        terms = [name for kind, name, _, _ in nodes.values() if kind == "term"]
+        uncovered = {"terms": terms, "certified_metrics": metrics, "message": NO_MATCH}
     if not named:
         return {"matches": [], **uncovered}
 

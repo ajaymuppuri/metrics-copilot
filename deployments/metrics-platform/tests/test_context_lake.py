@@ -61,6 +61,15 @@ def test_a_longer_match_takes_its_words(graph):
     assert "glossary" not in result
 
 
+def test_an_unknown_word_leads_to_the_terms(graph):
+    """Nobody listed "income", but Claude can see that it may mean the ambiguous "revenue"."""
+    result = get_context("What was our income in November 2026?", graph)
+
+    assert result["matches"] == []
+    assert result["terms"] == ["conversion", "org", "revenue"]
+    assert "call get_context again with that term" in result["message"]
+
+
 def test_a_term_is_left_out_when_its_reading_is_named(graph):
     """ "Sales" is another word for revenue, but the question says which revenue it means."""
     result = get_context("How did net revenue split across sales regions?", graph)
