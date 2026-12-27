@@ -28,3 +28,7 @@
 
 - The rules table in `docs/claude-setup.md` now also says that a change, difference or share of a certified metric is fine.
 - Memory: searched "does Claude ask back when the question says net revenue"; nothing helped.
+
+## Round 3: reviewer
+
+- Passed, 0 must-fix, no findings. The docs row matches the server's text.
