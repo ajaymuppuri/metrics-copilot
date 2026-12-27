@@ -13,3 +13,7 @@
 
 - No findings. A metric without an owner does fail the build; I tried it, there is no test of its own.
 - It merges with #82 without conflicts (tried without writing a merge).
+
+## Round 2: reviewer
+
+- No findings. The merge of #79 has no edits of its own, and `get_context` answers 46 questions the same with and without the teams in the graph.

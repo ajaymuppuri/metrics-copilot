@@ -19,7 +19,9 @@ A deployment's `glossary.yaml` lists the words that can mean more than one thing
 - `ask_back`: `true` to ask which reading is meant, when the numbers differ and none is the obvious one ([ADR-0003](decisions/0003-ambiguity-and-citation.md)).
 - `why`: the reason for that choice. Leave out numbers from the lake: they change.
 
-Ajay confirms every reading, default and ask-back choice. Then run `make graph`: it fails on a name that isn't in the graph.
+A metric the platform doesn't certify, whose written-out name would match a term or a certified metric by accident, gets an entry too: `uncertified`, its name, and `also`, its other wordings. `get_context` then says it isn't certified, and doesn't match the words inside it.
+
+Ajay confirms every reading, default, ask-back choice and uncertified name. Then run `make graph`: it fails on a reading's name that isn't in the graph, and on an uncertified name that a certified metric has as its name, label or synonym.
 
 ## How the design was made
 

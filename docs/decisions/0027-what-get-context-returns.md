@@ -12,6 +12,7 @@ The graph holds the whole "Decision" section of each of metrics-platform's recor
 - Of a record, `get_context` returns the paragraphs and list items that mention a matched metric it explains, by its name, label or synonyms. If none does, only the title.
 - Every other node is its id, name and description. The graph's other properties are left out.
 - Time dimensions are not matched: a query takes `metric_time` for them, and the graph holds them under other names.
+- The glossary also names well-known metrics the platform doesn't certify. Such a name takes its words, so "monthly recurring revenue" doesn't match the term revenue, and the result holds it in `not_certified` with a message to say so and not to calculate it.
 
 ## Alternatives considered
 
@@ -19,8 +20,10 @@ The graph holds the whole "Decision" section of each of metrics-platform's recor
 - **The first N characters.** Cuts off the formula and the chargeback rule.
 - **The subsection with a heading such as "Metrics".** Relies on how one repo writes its records.
 - **A short summary kept in the graph or the glossary.** Someone would have to write it and keep it true.
+- **Uncertified names: a sentence in the term "revenue" or in the tool's instructions.** Claude would still be told to ask net or gross, and would have to spot the metric itself. A list in the code would name one platform's gaps in `packages/`.
 
 ## Consequences
 
 - A rule that doesn't name the metric is not returned, such as how chargeback fees are dated on a question about net revenue. `describe_metric` still gives the metric's definition.
+- Only listed names are caught: another written-out name that holds a term or a metric's name still matches it. The build fails if the platform later certifies a listed wording, and the entry is then removed.
 - A metric with a common word as its name, such as `refunds`, would pick up many lines of a record that explains it. None does today.
