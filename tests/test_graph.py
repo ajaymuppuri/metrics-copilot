@@ -77,11 +77,9 @@ def test_a_record_without_a_decision_is_a_node_without_a_description(tmp_path):
     assert edges == [("table:core.sales", "adr:0001")]
 
 
-def test_a_long_decision_is_cut_at_a_paragraph_end(tmp_path):
-    # 800 + 2 + 698 = 1,500 characters fit; the third paragraph doesn't.
-    first, second = "a" * 800, "b" * 698
-    record(tmp_path, "0001-a.md", f"## Decision\n\n{first}\n\n{second}\n\nc\n## Consequences\n")
-    assert records(tmp_path)[0][0][2] == f"{first}\n\n{second}"
+def test_only_the_decision_section_is_kept(tmp_path):
+    record(tmp_path, "0001-a.md", "## Context\nx\n## Decision\n\na\n\nb\n## Consequences\ny\n")
+    assert records(tmp_path)[0][0][2] == "a\n\nb"
 
 
 def test_naming_a_record_that_does_not_exist_fails_the_build(tmp_path):

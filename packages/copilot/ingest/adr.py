@@ -6,8 +6,6 @@ import json
 import re
 from pathlib import Path
 
-LIMIT = 1500  # the most characters of a decision a node holds
-
 
 def ingest(checkout: Path, described: list[tuple]) -> tuple[list[tuple], set[tuple]]:
     """Nodes (id, source_type, kind, name, description, properties) of the records, and edges
@@ -43,10 +41,6 @@ def ingest(checkout: Path, described: list[tuple]) -> tuple[list[tuple], set[tup
 
 
 def decision(text: str) -> str | None:
-    """The "Decision" section of a record, cut at the last paragraph end within LIMIT characters."""
+    """The whole "Decision" section of a record. What Claude gets of it is up to the reader."""
     section = re.search(r"^## Decision$(.*?)(?=^## |\Z)", text, re.MULTILINE | re.DOTALL)
-    body = section[1].strip() if section else ""
-    if len(body) > LIMIT:
-        end = body.rfind("\n\n", 0, LIMIT + 2)
-        body = body[: end if end > 0 else LIMIT].rstrip()
-    return body or None
+    return (section[1].strip() if section else "") or None
