@@ -4,8 +4,8 @@
   also: [sales, turnover]
   readings:
     - meaning: >-
-        Net revenue, the money we keep: what we billed plus one-off purchases, minus discounts,
-        credits, refunds and lost chargebacks.
+        Net revenue, what we keep of what we sold: what we billed plus one-off purchases, minus
+        discounts, credits, refunds and lost chargebacks. Chargeback fees are not subtracted.
       points_to: net_revenue
     - meaning: >-
         Gross billed revenue, what we put on invoices, before discounts, credits, refunds and lost
@@ -29,7 +29,8 @@
       points_to: experiment_conversions
   ask_back: false
   why: >
-    Both come from the same query, so give the rate and the count together instead of asking.
+    Both come from the same query, so give the rate and the count together instead of asking. Both
+    leave out visitors who saw more than one variant.
 
 - term: org
   also: [orgs, organisation, organization]

@@ -1,4 +1,4 @@
-# ADR-0027: A glossary per data platform says what an ambiguous word can mean
+# ADR-0026: A glossary per data platform says what an ambiguous word can mean
 
 - **Status:** Accepted
 - **Date:** 2026-12-27
