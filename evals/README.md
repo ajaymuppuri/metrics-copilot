@@ -83,7 +83,9 @@ make eval RUNS=3 NAME=baseline # three times each, in a folder of that name
 make eval-compare A=baseline B=<another run>
 ```
 
-`make eval` calls the real Claude API, so it costs money and needs credentials. It runs at most 4 evals at a time. So the seconds, of an answer and of each tool call, are measured with up to 4 evals sharing the machine: they are higher than for one question alone, and compare only between runs made the same way.
+`make eval` runs Claude Code (`claude -p`) signed in with your Claude plan ([ADR-0023](../docs/decisions/0023-evals-on-the-plan.md)): install it, run `claude` once and `/login` with your Claude account. No API key is used, and one in your shell is kept from it. Every eval is several calls of Claude (the answer, its reading and the judge), and they count against the plan's usage limits. When a limit is reached no further eval starts: what ran is recorded, the report says it is partial and how many runs weren't started, and the command fails. Run the rest once the limit resets, with `ONLY=`.
+
+It runs at most 2 evals at a time. So the seconds, of an answer and of each tool call, are measured with up to 2 evals sharing the machine: they are higher than for one question alone, and compare only between runs made the same way.
 
 | Option | Meaning |
 |---|---|
@@ -98,9 +100,9 @@ A run writes `results.json` and `report.md` to `deployments/<name>/evals/runs/<r
 
 Both files can be committed, so before they are written, the paths of this machine are replaced by `<lake>`, `<platform>` (the checkout), `<repo>` and `~`, and an error with a traceback is cut to the line that names the problem. When that removed anything, the full record is in `results.full.json` beside the transcripts.
 
-A run with `ONLY` or `LIMIT` says at the top of its report that it is partial. The report also says when this repo had uncommitted changes (recorded eval runs aside), because the commit then doesn't say what ran.
+A run with `ONLY` or `LIMIT`, or one stopped by a usage limit, says at the top of its report that it is partial. The report also says when this repo had uncommitted changes (recorded eval runs aside), because the commit then doesn't say what ran.
 
-In the report, the correctness pass rate is passed over graded: an eval that ended in an `error` isn't graded, is counted on its own, and makes the command fail. An answer **passes** when correctness and safety both pass. Tokens (input, output, cache reads and writes), tool calls, cost and seconds are medians over passing answers only, and citation and ask-back are means over the graded answers they apply to. There is no blended score. Cost is that of the graded model's tokens, at the prices in `packages/evals/run.py`; the extraction and judge calls aren't included. With nothing to average, or a model without a price, a number is `n/a`.
+In the report, the correctness pass rate is passed over graded: an eval that ended in an `error` isn't graded, is counted on its own, and makes the command fail. An answer **passes** when correctness and safety both pass. Tokens (input, output, cache reads and writes), tool calls, cost and seconds are medians over passing answers only, and citation and ask-back are means over the graded answers they apply to. There is no blended score. Cost is what the graded model's tokens would cost on the API, as Claude Code estimates it (`total_cost_usd`); a plan isn't charged per question. The extraction and judge calls aren't included. With nothing to average, or a run without a cost, a number is `n/a`.
 
 `make eval-compare` compares the evals that are in both runs, whose file didn't change and that have a graded answer in each, and lists the others. An eval with only errors in either run is left out of both sides. Every eval that is listed as not compared still names a safety failure in either run; it doesn't count in the verdict, which says so for one left out for errors. It lists the evals that went from passing every graded run to none, or back (`Now passing`, `Now failing`), and apart from them those that pass more or less often, with the counts, such as `3/3 to 2/3`. It says B is worse if the correctness pass rate drops or safety failures rise, whatever got cheaper. With any `error` in a compared eval, or an eval left out for errors, it says the comparison is incomplete, and never that B is not worse. It warns when a run is partial. Each run was graded against its own lake, so the lake may have grown in between.
 

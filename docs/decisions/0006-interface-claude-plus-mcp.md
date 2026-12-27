@@ -1,6 +1,6 @@
 # ADR-0006: Claude is the chat UI; this repo ships an MCP server
 
-- **Status:** Accepted
+- **Status:** Accepted; the harness's use of the Claude API replaced by [ADR-0023](0023-evals-on-the-plan.md)
 - **Date:** 2026-12-21
 
 ## Context
