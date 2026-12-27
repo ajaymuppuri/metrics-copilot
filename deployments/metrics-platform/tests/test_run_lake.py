@@ -8,6 +8,7 @@ import shutil
 from pathlib import Path
 
 import pytest
+from copilot.graph import GRAPH, build
 
 from evals import run
 
@@ -124,6 +125,9 @@ def test_a_dry_run_writes_the_results_and_the_report(
     tmp_path, monkeypatch, fake_claude, options, script
 ):
     fake_claude.behaviour(BEHAVIOUR.format(cases=CASES))
+    # The copilot's server reads the checkout's graph, which CI hasn't built.
+    if not GRAPH.exists():
+        build(run.find(DEPLOYMENT), GRAPH, DEPLOYMENT / "glossary.yaml")
     repo = run.ROOT
     commit = run._commit(repo)
     monkeypatch.setattr(run, "ROOT", tmp_path)

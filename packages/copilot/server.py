@@ -1,9 +1,13 @@
-"""The copilot's MCP server (stdio): the data platform's tools, passed through, and `get_context`
-(ADR-0006).
+"""The copilot's MCP server (stdio): the data platform's tools and `get_context` (ADR-0006).
 
-It starts the platform's own MCP server with that checkout's Python and forwards its instructions,
-tools, results and errors as they are. Nothing of the platform is imported here. `get_context` is
-answered here, from the knowledge graph, with or without the platform's server.
+It starts the platform's own MCP server with that checkout's Python. Nothing of the platform is
+imported here. `get_context` is answered here, from the knowledge graph, with or without the
+platform's server. The platform's tools are passed on with the copilot's rules added:
+
+- the instructions are the copilot's own, and each tool's description gets a line;
+- a query for a name that isn't a certified metric is refused here;
+- a result with numbers gets `source`, the metrics and tables it comes from;
+- the queries and results need the graph: without it they answer `graph_unavailable`.
 
     python packages/copilot/server.py <deployment folder>    (`make mcp`)
     python packages/copilot/server.py <deployment folder> --config    (`make mcp-config`)
@@ -12,6 +16,7 @@ stdout carries the MCP protocol: logs go to stderr.
 """
 
 import asyncio
+import difflib
 import json
 import sys
 from contextlib import AsyncExitStack
@@ -27,11 +32,13 @@ from mcp.client.stdio import stdio_client
 from mcp.server.lowlevel import Server
 from mcp.server.stdio import stdio_server
 
-from copilot.context import ContextError, get_context
+from copilot.context import ContextError, certified_metrics, get_context
 
 NAME = "metrics-copilot"
 # The error code of a call that never got an answer from the platform's server.
 UNAVAILABLE = "platform_unavailable"
+# The error code of a call that needs the knowledge graph when it can't be read.
+NO_GRAPH = "graph_unavailable"
 # Listed when the platform's server never started, so that a call can say why.
 TOOLS = (
     "list_metrics",
@@ -40,6 +47,42 @@ TOOLS = (
     "run_metric_query",
     "get_experiment_results",
 )
+# The tools that take metric names, and those whose results hold numbers.
+QUERIES = ("run_metric_query", "compile_metric_query")
+NUMBERS = ("run_metric_query", "get_experiment_results")
+
+# The rules Claude is told (ADR-0003, ADR-0004). We don't control its prompt in the app.
+NOT_COVERED = (
+    "If no certified metric fits the question, don't calculate one yourself; tell the user none "
+    "covers it."
+)
+FIRST = "Call get_context first, with the user's question."
+NEVER = (
+    "Never calculate a metric that isn't certified, also not from other metrics: tell the user no "
+    "certified metric covers it. A change, difference or share of a certified metric is fine."
+)
+ASK = (
+    "Ask the user which meaning they want only when get_context says `ask_back: true`. Otherwise "
+    "answer and state your assumption."
+)
+CITE = "In the answer, name the metric or table from `source` and the time period of the numbers."
+INSTRUCTIONS = f"""\
+Answers questions about business metrics from certified metric definitions. Queries are read-only
+and there is no free-form SQL.
+
+{FIRST}
+{NEVER}
+{ASK}
+{CITE}
+
+Then use list_metrics to search the certified metrics, describe_metric for a definition and the
+exact dimension names, and run_metric_query for numbers (group_by such as metric_time__month;
+start and end are inclusive days). For an A/B test, use get_experiment_results. Amounts are in the
+metric's `currency`.
+"""
+# Added to the platform's descriptions, after FIRST.
+NOTES = {"run_metric_query": f"{NEVER} {CITE}", "get_experiment_results": CITE}
+
 CONTEXT_TOOL = types.Tool(
     name="get_context",
     description=(
@@ -47,7 +90,7 @@ CONTEXT_TOOL = types.Tool(
         "dimensions and business terms the question names, the tables and decision records behind "
         "them, and for a term with several meanings whether to ask which one is meant. It knows them "
         "by name and synonym only, so look in list_metrics for a metric it doesn't give. It runs no "
-        "query."
+        f"query. {NEVER} {ASK}"
     ),
     input_schema={
         "type": "object",
@@ -60,14 +103,91 @@ CONTEXT_TOOL = types.Tool(
 )
 
 
+def _result(payload: dict, *, is_error: bool = False) -> types.CallToolResult:
+    text = types.TextContent(text=json.dumps(payload, ensure_ascii=False))
+    return types.CallToolResult(content=[text], is_error=is_error)
+
+
+def _error(code: str, message: str, **details) -> types.CallToolResult:
+    return _result({"error": {"code": code, "message": message, **details}}, is_error=True)
+
+
+def _no_graph(error: Exception) -> types.CallToolResult:
+    return _error(NO_GRAPH, f"{error}\nRun `make graph` in {ROOT}.")
+
+
 def context_result(arguments: dict | None) -> types.CallToolResult:
     try:
-        result, failed = get_context(str((arguments or {}).get("question", ""))), False
+        return _result(get_context(str((arguments or {}).get("question", ""))))
     except (ContextError, duckdb.Error) as error:
-        message = f"{error}\nRun `make graph` in {ROOT}."
-        result, failed = {"error": {"code": "graph_unavailable", "message": message}}, True
-    text = types.TextContent(text=json.dumps(result, ensure_ascii=False))
-    return types.CallToolResult(content=[text], is_error=failed)
+        return _no_graph(error)
+
+
+def _unknown(asked: object, certified: dict) -> types.CallToolResult | None:
+    """The refusal of a query for anything but certified metrics, or None."""
+    if not isinstance(asked, list) or not all(isinstance(name, str) for name in asked):
+        return _error("invalid_query", "`metrics` is a list of metric names.")
+    unknown = [name for name in asked if name not in certified]
+    if not unknown:
+        return None
+    names = {text.lower(): name for name, metric in certified.items() for text in metric["names"]}
+    closest = [
+        names[match] for name in unknown for match in difflib.get_close_matches(name.lower(), names)
+    ]
+    return _error(
+        "unknown_metric",
+        f"Not certified: {', '.join(unknown)}. {NOT_COVERED}",
+        closest=list(dict.fromkeys(closest)),
+    )
+
+
+def _source(metrics: list[str], certified: dict) -> dict:
+    tables = sorted({table for name in metrics for table in certified[name]["tables"]})
+    return {"certified": True, "metrics": metrics, "tables": tables}
+
+
+def _with(result: types.CallToolResult, payload: dict) -> types.CallToolResult:
+    """`result` with `payload` in place of what it holds."""
+    changed = _result(payload)
+    if result.structured_content is not None:
+        changed.structured_content = payload
+    return changed
+
+
+async def forward(
+    session: ClientSession, name: str, arguments: dict | None
+) -> types.CallToolResult:
+    """One call of a platform tool, checked before and added to after."""
+    certified = {}
+    if name in (*QUERIES, *NUMBERS):
+        try:
+            certified = certified_metrics()
+        except (ContextError, duckdb.Error) as error:
+            return _no_graph(error)
+    if name in QUERIES:
+        asked = (arguments or {}).get("metrics")
+        if refusal := _unknown(asked, certified):
+            return refusal
+
+    result = await session.call_tool(name, arguments)
+    if result.is_error or name not in (*NUMBERS, "list_metrics"):
+        return result
+    payload = json.loads(result.content[0].text)
+    if name == "list_metrics":
+        if payload["metrics"]:
+            return result
+        return _with(result, payload | {"message": f"No metric matches this search. {NOT_COVERED}"})
+    if name == "get_experiment_results":
+        # The metrics of experiments: those that can be split by experiment and variant.
+        asked = [n for n, m in certified.items() if {"experiment", "variant"} <= m["dimensions"]]
+    # First, so that a result that is cut off still names it.
+    return _with(result, {"source": _source(asked, certified)} | payload)
+
+
+def _described(tool: types.Tool) -> types.Tool:
+    note = f"{FIRST} {NOTES.get(tool.name, '')}".strip()
+    description = f"{tool.description}\n\n{note}" if tool.description else note
+    return tool.model_copy(update={"description": description})
 
 
 def _unavailable(why: str) -> str:
@@ -91,8 +211,9 @@ async def serve(deployment: Path) -> None:
             # The results are passed on, not checked here.
             client = ClientSession(*streams, validate_tool_results=False)
             session = await stack.enter_async_context(client)
-            instructions = (await session.initialize()).instructions
-            tools = (await session.list_tools()).tools
+            await session.initialize()
+            instructions = INSTRUCTIONS
+            tools = [_described(tool) for tool in (await session.list_tools()).tools]
         except Exception as error:  # noqa: BLE001 - whatever it is, the tools say it
             session, why = None, str(error)
             instructions = _unavailable(why)
@@ -108,7 +229,7 @@ async def serve(deployment: Path) -> None:
             reason = why
             if session:
                 try:
-                    return await session.call_tool(params.name, params.arguments)
+                    return await forward(session, params.name, params.arguments)
                 except MCPError as error:
                     if error.code != types.CONNECTION_CLOSED:
                         raise

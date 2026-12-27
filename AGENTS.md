@@ -123,6 +123,7 @@ In the worktree (a new one has no `.venv`, and `../metrics-platform` doesn't lea
 uv sync --frozen   # not `make install`: that repoints the shared git hook at this worktree's .venv
 make platform      # only if you have no checkout with a lake to point at; takes a few minutes
 METRICS_PLATFORM_DIR=data/platform make connect   # or your checkout's path
+METRICS_PLATFORM_DIR=data/platform make graph     # the copilot's queries need it
 # Optional, needs Claude Code signed in with a plan, and uses its limits:
 METRICS_PLATFORM_DIR=data/platform make ask Q="What was net revenue in November 2026?"
 METRICS_PLATFORM_DIR=data/platform make test

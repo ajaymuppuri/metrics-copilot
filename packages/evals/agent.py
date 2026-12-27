@@ -117,8 +117,9 @@ class _Recorder:
             )
             self.mark = now
             # A tool's own error goes back to the model. A server that is gone or hangs doesn't,
-            # nor does the copilot's when the platform's server behind it is gone.
-            if source == "downstream_unreachable" or (is_error and copilot.UNAVAILABLE in content):
+            # nor does the copilot's when the platform's server behind it, or its graph, is gone.
+            gone = (copilot.UNAVAILABLE, copilot.NO_GRAPH)
+            if source == "downstream_unreachable" or (is_error and any(c in content for c in gone)):
                 raise claude.ClaudeError(f"the MCP server failed: {content}")
 
 

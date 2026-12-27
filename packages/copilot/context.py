@@ -1,5 +1,5 @@
-"""The part of the knowledge graph one question needs (`get_context`): what it names, matched as
-text, and the direct neighbours of each match.
+"""What the server reads from the knowledge graph: the part one question needs (`get_context`),
+matched as text, and the certified metrics with the tables behind them.
 """
 
 import json
@@ -74,18 +74,23 @@ def _matches(question: str, nodes: dict) -> list[str]:
 def _neighbours(node_id: str, edges: dict) -> list[str]:
     """A term's readings, or a metric's decision records, tables, inputs and measure."""
 
-    def to(src, *kinds):
-        return [dst for kind in kinds for dst in edges.get((src, kind), [])]
+    return [
+        *_to(edges, node_id, "explained_by"),
+        *_tables(node_id, edges),
+        *_to(edges, node_id, "uses_metric", "uses_measure", "can_mean"),
+    ]
 
+
+def _to(edges: dict, src: str, *kinds: str) -> list[str]:
+    return [dst for kind in kinds for dst in edges.get((src, kind), [])]
+
+
+def _tables(node_id: str, edges: dict) -> list[str]:
+    """The ids of the tables behind a metric."""
     parts = [node_id]
     for part in parts:  # grows: the metrics and measures it is made of
-        parts += to(part, "uses_metric", "uses_measure")
-    tables = [table for part in parts for table in to(part, "reads_table")]
-    return [
-        *to(node_id, "explained_by"),
-        *tables,
-        *to(node_id, "uses_metric", "uses_measure", "can_mean"),
-    ]
+        parts += _to(edges, part, "uses_metric", "uses_measure")
+    return [table for part in parts for table in _to(edges, part, "reads_table")]
 
 
 def _excerpt(record: str, names: list[str]) -> str:
@@ -97,7 +102,8 @@ def _excerpt(record: str, names: list[str]) -> str:
     return "\n".join(b.strip() for b in blocks if any(_find(_words(b), p) for p in phrases))
 
 
-def get_context(question: str, path: Path | None = None) -> dict:
+def _load(path: Path | None) -> tuple[dict, dict]:
+    """The graph's nodes by id, and the ids its edges lead to by (source, kind)."""
     path = path or GRAPH
     if not path.exists():
         raise ContextError(f"There is no knowledge graph at {path}.")
@@ -113,6 +119,29 @@ def get_context(question: str, path: Path | None = None) -> dict:
             "SELECT src, kind, dst FROM edges ORDER BY ALL"
         ).fetchall():
             edges.setdefault((src, kind), []).append(dst)
+    return nodes, edges
+
+
+def certified_metrics(path: Path | None = None) -> dict[str, dict]:
+    """By name, each certified metric's other names (`names`), the tables behind it and the names
+    of its dimensions without their entity.
+    """
+    nodes, edges = _load(path)
+    return {
+        name: {
+            "names": [text for _, text in _phrases(node_id, kind, name, properties)],
+            "tables": sorted({nodes[t][1] for t in _tables(node_id, edges)}),
+            "dimensions": {
+                nodes[d][1].split("__")[-1] for d in _to(edges, node_id, "has_dimension")
+            },
+        }
+        for node_id, (kind, name, _, properties) in nodes.items()
+        if kind == "metric" and properties.get("meta", {}).get("certified")
+    }
+
+
+def get_context(question: str, path: Path | None = None) -> dict:
+    nodes, edges = _load(path)
 
     named = _matches(question, nodes)
     # A question that also names one of a term's readings has said which it means.
