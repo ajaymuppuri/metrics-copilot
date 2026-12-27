@@ -117,6 +117,28 @@ def test_a_wrong_team_in_the_glossary_fails_the_build(tmp_path, first, second, e
     assert not list(tmp_path.glob("context.duckdb*"))
 
 
+@pytest.mark.parametrize("wording", ["total_sales", "Sales total", "Turnover"])
+def test_an_uncertified_name_that_a_metric_has_fails_the_build(tmp_path, wording):
+    platform = shop(tmp_path, "country")
+    metric = {
+        "name": "total_sales",
+        "label": "Sales total",
+        "description": None,
+        "type": "derived",
+        "type_params": dict.fromkeys(["expr", "numerator", "denominator", "metrics", "measure"])
+        | {"input_measures": []},
+        "filter": None,
+        "config": {"meta": {"synonyms": ["turnover"]}},
+    }
+    path = platform.checkout / "dbt" / "target" / "semantic_manifest.json"
+    manifest = json.loads(path.read_text()) | {"metrics": [metric]}
+    path.write_text(json.dumps(manifest))
+    terms = tmp_path / "glossary.yaml"
+    terms.write_text(f"- uncertified: recurring sales\n  also: [{wording}]\n")
+    with pytest.raises(ValueError, match="names metric total_sales"):
+        build(platform, tmp_path / "context.duckdb", terms)
+
+
 def record(tmp_path, name, text):
     folder = tmp_path / "checkout" / "docs" / "adr"
     folder.mkdir(parents=True, exist_ok=True)

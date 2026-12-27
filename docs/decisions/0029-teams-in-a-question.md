@@ -11,8 +11,8 @@
 
 - **"<team> team" names the team, not a term.** The phrase takes its words as any longer phrase does, so "How did the sales team do on refunds?" doesn't give the term "revenue". It is no match of its own. This holds with or without a user.
 - **The team still counts as named.** "How did the sales team do on revenue?" from a Finance user has `named_teams: ["sales"]`.
-- **A team's name that alone gave the term doesn't count as named.** In "What were our sales?" "sales" is the word for revenue: Finance and Sales get their own reading, and a team without one is asked. With another word for the term, as in "What would Sales report as revenue?", Sales is named.
-- **With another team named, the user's own reading comes along in `if_ordinary_word`** (its `use` and `assumption`), when their team has one. "Growth" and "product" are ordinary words too ("revenue growth", "revenue by product"), and only Claude can tell: the server's instructions say to use that reading then, instead of asking. `named_teams` and `ask_back` stay as they are.
+- **A team's name that alone gave the term doesn't count as named,** however often it is said. In "What were our sales?" "sales" is the word for revenue: Finance and Sales get their own reading, and a team without one is asked. With another word for the term, as in "What would Sales report as revenue?", Sales is named.
+- **With another team named, the user's own reading comes along in `if_ordinary_word`** (its `use` and `assumption`), when their team has one. "Growth" and "product" are ordinary words too ("revenue growth", "revenue by product"), and only Claude can tell: the server's rule on asking, in its instructions and in `get_context`'s description, says to use that reading then, instead of asking. A user whose team has no reading gets no `if_ordinary_word`, and the rule says to ask them, also when `ask_back` is false ("our sales revenue" from Product). `named_teams` and `ask_back` stay as they are.
 - **Teams change only a term with team readings.** "conversion" and "org" have none, so a user's team or a named team leaves their `ask_back: false` as it is.
 
 ## Alternatives considered
@@ -26,5 +26,5 @@
 ## Consequences
 
 - "Sales teams", in the plural, still gives the term "revenue".
-- A question about another team that says only "sales" ("How were Sales in November?") is read as the asker's own.
+- A question about another team that says only "sales" ("How were Sales in November?", "How do Sales count sales?") is read as the asker's own.
 - Whether a team's name is an ordinary word rests on Claude and the instructions, not on the server.

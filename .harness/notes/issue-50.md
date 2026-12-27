@@ -29,3 +29,35 @@
 - Built both design questions, as the coordinator decided; Ajay sees them when he confirms the PR. An ordinary "growth" or "product": the user's own reading comes in `if_ordinary_word`. "Our sales": a team's name that alone gave the term isn't counted. No expected value of the issue changed (ADR-0029). This replaces round 0's note on a Finance user's "our sales".
 - [for Ajay] Both differ from the issue's "Another team named" text. The PR body's "Different from the issue" shows them; please confirm.
 - Memory: not searched again for a two-line fix from the review.
+
+## Round 3: implementer
+
+- Merged `build/issue-49-profile`, which has main and #79's `uncertified` names. `glossary.ingest` now takes the graph's nodes (#79) and its teams (#50). A team's "<name> team" and the uncertified names take their words in the same matching and don't get in each other's way.
+- Added the wordings the review of #79 found missing. Net and gross revenue churn and revenue retention are entries of their own, as they are other metrics. "Average revenue per customer" goes with "per account", not with "per user".
+- Without a user, the 20 golden results are the same as on `build/issue-49-profile`.
+- Memory: not searched again for a merge and a list of wordings.
+- [for Ajay] Please confirm the uncertified names with the teams; the PR body lists them.
+
+## Round 2: reviewer
+
+- Round 1's points are settled and the merge lost nothing. 1 must-fix: "our sales in November compared with sales in October" counts as naming Sales, because the new rule only looks at a word said once. Product and Growth then aren't asked.
+- The fix I tried in a copy changes one test, "How do Sales count sales?": Finance then gets its own reading, as ADR-0029 already accepts for "How were Sales in November?".
+- Not checked: whether Claude follows `if_ordinary_word`. That needs an eval run.
+- [for Ajay] "What was our sales revenue?" from a Product or Growth user isn't asked: it counts as naming Sales, and there is no reading of their own to fall back on.
+- Proposed rule (repo): a rule about a word in a question is also tested with that word said twice.
+
+## Round 4: implementer
+
+- Review round 2, must-fix: a team's name that alone gave the term now isn't counted however often it is said (the reviewer's fix).
+- Changed on purpose: "How do Sales count sales?" from Finance had `named_teams: ["sales"]` and now gets Finance's own reading. The rule changed, and ADR-0029 already accepts the same for "How were Sales in November?".
+- Design question, option B: with an ordinary word in `named_teams` and no `if_ordinary_word`, Claude asks. It is one rule with the `if_ordinary_word` case, in `ASK`, so the instructions and `get_context`'s description can't contradict each other.
+- Without a user, the 20 golden results are the same as on `origin/main`.
+- Not checked: whether Claude follows the rule. That needs an eval run.
+- Memory: not searched again for two review points.
+
+## Round 3: reviewer
+
+- Round 2's points are settled, 0 must-fix. One suggestion: "if a team in `named_teams`" should be "if every team", for a question with two names ("What would Sales report as revenue growth?" from Finance).
+- Not checked: whether Claude follows the rule. That needs an eval run.
+- [for Ajay] Still yours to confirm: which team means which metric, the uncertified names, and the two cases under "Different from the issue" in the PR body.
+- Proposed rule (repo): a rule about a team's name in a question is also tested with two teams' names in it.
