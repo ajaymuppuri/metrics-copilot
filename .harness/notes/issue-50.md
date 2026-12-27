@@ -29,3 +29,11 @@
 - Built both design questions, as the coordinator decided; Ajay sees them when he confirms the PR. An ordinary "growth" or "product": the user's own reading comes in `if_ordinary_word`. "Our sales": a team's name that alone gave the term isn't counted. No expected value of the issue changed (ADR-0029). This replaces round 0's note on a Finance user's "our sales".
 - [for Ajay] Both differ from the issue's "Another team named" text. The PR body's "Different from the issue" shows them; please confirm.
 - Memory: not searched again for a two-line fix from the review.
+
+## Round 3: implementer
+
+- Merged `build/issue-49-profile`, which has main and #79's `uncertified` names. `glossary.ingest` now takes the graph's nodes (#79) and its teams (#50). A team's "<name> team" and the uncertified names take their words in the same matching and don't get in each other's way.
+- Added the wordings the review of #79 found missing. Net and gross revenue churn and revenue retention are entries of their own, as they are other metrics. "Average revenue per customer" goes with "per account", not with "per user".
+- Without a user, the 20 golden results are the same as on `build/issue-49-profile`.
+- Memory: not searched again for a merge and a list of wordings.
+- [for Ajay] Please confirm the uncertified names with the teams; the PR body lists them.
