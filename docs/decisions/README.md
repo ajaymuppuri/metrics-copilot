@@ -6,7 +6,7 @@ One file per decision: context, the decision, the alternatives considered, and c
 |---|---|---|
 | [0001](0001-domain-metrics-platform-data.md) | Build on metrics-platform's SaaS billing and experiment data | Accepted |
 | [0002](0002-users-business-teams.md) | Users are non-technical business teams | Accepted |
-| [0003](0003-ambiguity-and-citation.md) | Ask back only when it changes the numbers; always cite the source | Accepted |
+| [0003](0003-ambiguity-and-citation.md) | Ask back only when it changes the numbers; always cite the source | Accepted, refined by ADR-0015 |
 | [0004](0004-never-invent-metrics.md) | Never invent a metric outside the certified list | Accepted |
 | [0005](0005-sql-scope-core-metrics.md) | The SQL fallback reads only `core_metrics` | Accepted |
 | [0006](0006-interface-claude-plus-mcp.md) | Claude is the chat UI; this repo ships an MCP server | Accepted; the harness's API calls replaced by 0023 |
@@ -32,3 +32,4 @@ One file per decision: context, the decision, the alternatives considered, and c
 | [0026](0026-glossary.md) | A glossary per data platform says what an ambiguous word can mean | Accepted |
 | [0027](0027-what-get-context-returns.md) | `get_context` returns short entries, and of a decision record only the lines about the match | Accepted |
 | [0028](0028-rules-in-the-server.md) | The copilot's server carries the rules, and gives no number without its graph | Accepted |
+| [0029](0029-teams-in-a-question.md) | How a team's name in a question is read | Accepted |

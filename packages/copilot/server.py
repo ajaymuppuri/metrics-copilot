@@ -9,7 +9,8 @@ platform's server. The platform's tools are passed on with the copilot's rules a
 - a result with numbers gets `source`, the metrics and tables it comes from;
 - the queries and results need the graph: without it they answer `graph_unavailable`.
 
-Who is asking is settled at startup (`copilot.profile`), never by a tool's parameter.
+Who is asking is settled at startup (`copilot.profile`), never by a tool's parameter. `get_context`
+answers for the asker's team.
 
     python packages/copilot/server.py <deployment folder>    (`make mcp`)
     python packages/copilot/server.py <deployment folder> --config [user]    (`make mcp-config`)
@@ -69,6 +70,11 @@ ASK = (
     "answer and state your assumption."
 )
 CITE = "In the answer, name the metric or table from `source` and the time period of the numbers."
+TEAMS = (
+    "When get_context gives an `assumption`, state it in the answer. If the user asks for another "
+    "team's definition, use that reading and name the team. Never add up or average two teams' "
+    "definitions."
+)
 INSTRUCTIONS = f"""\
 Answers questions about business metrics from certified metric definitions. Queries are read-only
 and there is no free-form SQL.
@@ -76,6 +82,7 @@ and there is no free-form SQL.
 {FIRST}
 {NEVER}
 {ASK}
+{TEAMS}
 {CITE}
 
 Then use list_metrics to search the certified metrics, describe_metric for a definition and the
@@ -119,9 +126,10 @@ def _no_graph(error: Exception) -> types.CallToolResult:
     return _error(NO_GRAPH, f"{error}\nRun `make graph` in {ROOT}.")
 
 
-def context_result(arguments: dict | None) -> types.CallToolResult:
+def context_result(arguments: dict | None, team: str | None = None) -> types.CallToolResult:
+    question = str((arguments or {}).get("question", ""))
     try:
-        return _result(get_context(str((arguments or {}).get("question", ""))))
+        return _result(get_context(question, team=team))
     except (ContextError, duckdb.Error) as error:
         return _no_graph(error)
 
@@ -230,7 +238,7 @@ async def serve(deployment: Path, profile: Profile) -> None:
 
         async def call_tool(_context, params) -> types.CallToolResult:
             if params.name == CONTEXT_TOOL.name:
-                return context_result(params.arguments)
+                return context_result(params.arguments, profile.team)
             reason = why
             if session:
                 try:

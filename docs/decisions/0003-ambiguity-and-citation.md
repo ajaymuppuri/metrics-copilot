@@ -1,6 +1,6 @@
 # ADR-0003: Ask back only when it changes the numbers; always cite the source
 
-- **Status:** Accepted
+- **Status:** Accepted, refined by [ADR-0015](0015-team-aware-definitions.md)
 - **Date:** 2026-12-21
 
 ## Context
