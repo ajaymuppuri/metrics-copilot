@@ -194,8 +194,9 @@ def test_a_call_that_never_ends_is_an_error(fake_claude):
     assert transcript.final_text == "Looking."
 
 
-def test_a_copilot_without_the_platform_server_is_an_error_not_a_tool_error(fake_claude):
-    said = '{"error": {"code": "platform_unavailable", "message": "Connection closed"}}'
+@pytest.mark.parametrize("code", ["platform_unavailable", "graph_unavailable"])
+def test_a_copilot_that_cannot_query_is_an_error_not_a_tool_error(fake_claude, code):
+    said = f'{{"error": {{"code": "{code}", "message": "Connection closed"}}}}'
     transcript = ask(
         fake_claude,
         *request(use("list_metrics", {}), stop="tool_use"),
@@ -203,4 +204,4 @@ def test_a_copilot_without_the_platform_server_is_an_error_not_a_tool_error(fake
         result(),
     )
     assert transcript.outcome == Outcome.ERROR
-    assert "platform_unavailable" in transcript.error
+    assert code in transcript.error
