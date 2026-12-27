@@ -22,3 +22,10 @@
 - [for Ajay] "What was our revenue growth?" and "revenue by product" count as naming the Growth and Product teams, so a Finance or Sales user is asked which revenue they mean.
 - [for Ajay] A Product user's "What were our sales?" is no longer asked back, and no reading is assumed: Claude picks. Before this PR it was asked.
 - Proposed rule (repo): when code overrides a choice from the glossary, it also drops or replaces the text that explains that choice.
+
+## Round 2: implementer
+
+- Fixed the round 1 must-fix: an entry whose `ask_back` the team rules turn off has no `why`. This replaces round 0's note about the `why` text. Product keeps it, and results without a user are unchanged.
+- Built both design questions, as the coordinator decided; Ajay sees them when he confirms the PR. An ordinary "growth" or "product": the user's own reading comes in `if_ordinary_word`. "Our sales": a team's name that alone gave the term isn't counted. No expected value of the issue changed (ADR-0029). This replaces round 0's note on a Finance user's "our sales".
+- [for Ajay] Both differ from the issue's "Another team named" text. The PR body's "Different from the issue" shows them; please confirm.
+- Memory: not searched again for a two-line fix from the review.

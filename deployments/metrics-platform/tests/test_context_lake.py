@@ -70,6 +70,7 @@ def test_a_team_with_a_reading_gets_its_own(graph, team, metric, name):
 
     assert term["use"] == metric
     assert term["ask_back"] is False
+    assert "why" not in term
     assert term["assumption"] == (
         f"Using {name}'s definition of revenue, {metric}, because you're in {name}."
     )
@@ -86,6 +87,7 @@ def test_without_a_reading_for_the_team_it_is_asked(graph, team):
     assert result == get_context("What was our revenue?", graph)
     [term] = result["glossary"]
     assert term["ask_back"] is True
+    assert term["why"]
     assert "use" not in term
 
 
@@ -96,8 +98,6 @@ def test_without_a_reading_for_the_team_it_is_asked(graph, team):
         ("finance", "What would Product call revenue?", ["product"], True),
         ("finance", "Would Sales and Product agree on revenue?", ["product", "sales"], True),
         ("finance", "How did the sales team do on revenue?", ["sales"], False),
-        # "sales" is an ordinary word here, but the server can't tell.
-        ("finance", "What were our sales in November?", ["sales"], False),
         ("product", "What would Sales report as revenue?", ["sales"], False),
     ],
 )
@@ -106,23 +106,80 @@ def test_another_team_named_leaves_the_reading_open(graph, team, question, named
 
     assert term["named_teams"] == named
     assert term["ask_back"] is ask_back
+    # `why` says why to ask, so it goes when the question back does.
+    assert ("why" in term) is ask_back
     assert "use" not in term and "assumption" not in term
     assert all("teams" in reading for reading in term["readings"])
 
 
-def test_a_user_who_names_their_own_team_gets_its_reading(graph):
-    term = revenue(graph, "sales", "What were our sales in November?")
+NET, GROSS = "net_revenue", "gross_billed_revenue"
+TEAMS = ("finance", "sales", "growth", "product", None)
+ASKED = (None, True, None, None)
+# By question, for each of TEAMS: use, ask_back, named_teams and if_ordinary_word's use.
+TABLE = {
+    "What was our revenue growth?": [
+        (None, True, ["growth"], NET),
+        (None, True, ["growth"], GROSS),
+        ASKED,
+        (None, True, ["growth"], None),
+        ASKED,
+    ],
+    "What was revenue by product?": [
+        (None, True, ["product"], NET),
+        (None, True, ["product"], GROSS),
+        (None, True, ["product"], None),
+        ASKED,
+        ASKED,
+    ],
+    "What were our sales in November?": [
+        (NET, False, None, None),
+        (GROSS, False, None, None),
+        ASKED,
+        ASKED,
+        ASKED,
+    ],
+    "What would Sales report as revenue?": [
+        (None, False, ["sales"], NET),
+        (GROSS, False, None, None),
+        (None, False, ["sales"], None),
+        (None, False, ["sales"], None),
+        ASKED,
+    ],
+    # The team's words are no term: there is nothing to resolve.
+    "How did the sales team do on refunds?": [None] * 5,
+}
 
-    assert term["use"] == "gross_billed_revenue"
 
+@pytest.mark.parametrize(
+    ("question", "team", "expected"),
+    [(q, team, row) for q, rows in TABLE.items() for team, row in zip(TEAMS, rows, strict=True)],
+)
+def test_what_each_team_gets(graph, question, team, expected):
+    result = get_context(question, graph, team)
 
-@pytest.mark.parametrize("team", ["finance", "sales", None])
-def test_the_words_of_a_team_are_no_term(graph, team):
-    result = get_context("How did the sales team do on refunds?", graph, team)
-
-    assert ids(result["matches"]) == ["metric:refunds"]
-    assert "glossary" not in result
     assert "team:" not in json.dumps(result)
+    if expected is None:
+        assert ids(result["matches"]) == ["metric:refunds"]
+        assert "glossary" not in result
+        return
+    [term] = result["glossary"]
+    ordinary = term.get("if_ordinary_word", {})
+    got = (term.get("use"), term["ask_back"], term.get("named_teams"), ordinary.get("use"))
+    assert got == expected
+    assert ("assumption" in term) is ("use" in term)
+    if ordinary:
+        name = team.title()
+        assert ordinary["assumption"] == (
+            f"Using {name}'s definition of revenue, {ordinary['use']}, because you're in {name}."
+        )
+
+
+@pytest.mark.parametrize(
+    "question",
+    ["How do Sales count sales?", "How did the sales team do on sales?"],
+)
+def test_a_team_named_beside_its_word_for_the_term_counts(graph, question):
+    assert revenue(graph, "finance", question)["named_teams"] == ["sales"]
 
 
 def test_a_metric_named_wins_over_the_team(graph):

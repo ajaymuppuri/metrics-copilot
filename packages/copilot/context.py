@@ -51,9 +51,9 @@ def _phrases(node_id: str, kind: str, name: str, properties: dict) -> list[tuple
     return []
 
 
-def _matches(question: str, nodes: dict) -> list[str]:
-    """The ids the question names, best first. A longer phrase takes its words, so that "net
-    revenue" doesn't also give the term "revenue".
+def _matches(question: str, nodes: dict) -> dict[str, set[range]]:
+    """The ids the question names, best first, each with where its words are. A longer phrase takes
+    its words, so that "net revenue" doesn't also give the term "revenue".
     """
     phrases = sorted(
         (-len(_words(text)), rank, node_id, _words(text))
@@ -63,13 +63,16 @@ def _matches(question: str, nodes: dict) -> list[str]:
     words = _words(question)
     taken: set[range] = set()  # where a phrase was found
     found: dict[str, tuple[int, int]] = {}
+    places: dict[str, set[range]] = {}
     for length, rank, node_id, phrase in phrases:
         for place in _find(words, phrase):
             # The same words give every node that goes by them; part of them gives none.
             if not any(other != place and set(other) & set(place) for other in taken):
                 taken.add(place)
                 found[node_id] = min(found.get(node_id, (rank, length)), (rank, length))
-    return sorted(found, key=lambda node_id: (found[node_id], node_id))
+                places.setdefault(node_id, set()).add(place)
+    order = sorted(found, key=lambda node_id: (found[node_id], node_id))
+    return {node_id: places[node_id] for node_id in order}
 
 
 def _neighbours(node_id: str, edges: dict) -> list[str]:
@@ -128,26 +131,38 @@ def _load(path: Path | None) -> tuple[dict, dict, dict]:
     return nodes, edges, teams
 
 
-def _for_team(entry: dict, question: str, team: str, names: list[str], teams: dict) -> dict:
-    """The glossary `entry` of a term for a user of `team`. `teams` are those of each reading, by
-    the name it points to, and `names` all the teams there are (ADR-0015, ADR-0029).
+def _for_team(
+    entry: dict, question: str, given: set[range], team: str, names: list[str], teams: dict
+) -> dict:
+    """The glossary `entry` of a term for a user of `team`. `given` is where the question's words
+    for the term are, `names` all the teams there are and `teams` those of each reading, by the name
+    it points to (ADR-0015, ADR-0029).
     """
     used = {t: points_to for points_to, listed in teams.items() for t in listed}
-    words = _words(question)
-    named = [name for name in names if name != team and _find(words, _words(name))]
     # A term no team has a reading of needs no team: its readings are the same to all.
-    if not used or (not named and team not in used):
+    if not used:
         return entry
-    readings = [r | {"teams": teams[r["points_to"]]} for r in entry["readings"]]
-    entry = entry | {"readings": readings}
-    if named:
-        # A team's name can be an ordinary word, so which reading is meant is left to Claude.
-        return entry | {"ask_back": any(n not in used for n in named), "named_teams": named}
-    whose, metric = team.title(), used[team]
-    assumption = (
-        f"Using {whose}'s definition of {entry['term']}, {metric}, because you're in {whose}."
-    )
-    return entry | {"ask_back": False, "use": metric, "assumption": assumption}
+    words = _words(question)
+    # "Our sales": a team's name that alone gave the term is the word for it, not the team.
+    if len(given) == 1:
+        [alone] = given
+        words = ["" if i in alone else word for i, word in enumerate(words)]
+    named = [name for name in names if name != team and _find(words, _words(name))]
+    if not named and team not in used:
+        return entry
+    entry = entry | {"readings": [r | {"teams": teams[r["points_to"]]} for r in entry["readings"]]}
+    own = {}
+    if team in used:
+        whose, metric = team.title(), used[team]
+        assumption = (
+            f"Using {whose}'s definition of {entry['term']}, {metric}, because you're in {whose}."
+        )
+        own = {"use": metric, "assumption": assumption}
+    if not named:
+        return entry | {"ask_back": False} | own
+    # A team's name can be an ordinary word, which only Claude can tell: it gets both ways.
+    entry |= {"ask_back": any(n not in used for n in named), "named_teams": named}
+    return entry | ({"if_ordinary_word": own} if own else {})
 
 
 def certified_metrics(path: Path | None = None) -> dict[str, dict]:
@@ -173,7 +188,8 @@ def get_context(question: str, path: Path | None = None, team: str | None = None
     nodes, edges, edge_teams = _load(path)
 
     # A team takes its words but is no match of its own.
-    named = [n for n in _matches(question, nodes) if nodes[n][0] != "team"]
+    places = _matches(question, nodes)
+    named = [n for n in places if nodes[n][0] != "team"]
     # A question that also names one of a term's readings has said which it means.
     named = [n for n in named if not set(edges.get((n, "can_mean"), [])) & set(named)]
     # "Churn by region" names a dimension, but still no metric.
@@ -223,7 +239,9 @@ def get_context(question: str, path: Path | None = None, team: str | None = None
                 teams = {
                     nodes[dst][1]: edge_teams[node_id, dst] for dst in edges[node_id, "can_mean"]
                 }
-                found = _for_team(found, question, team, names, teams)
+                found = _for_team(found, question, places[node_id], team, names, teams)
+                if ask_back and not found["ask_back"]:
+                    del found["why"]  # it says why to ask
             glossary.append(found)
 
     result = {

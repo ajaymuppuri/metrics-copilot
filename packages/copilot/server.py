@@ -73,7 +73,9 @@ CITE = "In the answer, name the metric or table from `source` and the time perio
 TEAMS = (
     "When get_context gives an `assumption`, state it in the answer. If the user asks for another "
     "team's definition, use that reading and name the team. Never add up or average two teams' "
-    "definitions."
+    "definitions. With `if_ordinary_word`, if the team's name is only an ordinary word in the "
+    'question ("revenue growth", "revenue by product"), use that reading and state its assumption '
+    "instead of asking, also when `ask_back` is true."
 )
 INSTRUCTIONS = f"""\
 Answers questions about business metrics from certified metric definitions. Queries are read-only
