@@ -10,4 +10,5 @@ must_say:
 why: >
   chargeback_fees is its own metric, in EUR, counted on the date of the original card payment.
   net_revenue doesn't include it, so saying the fees are already taken out would be wrong.
-status: draft
+status: approved
+reviewed_on: 2026-12-26

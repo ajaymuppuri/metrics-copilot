@@ -14,4 +14,5 @@ why: >
   The experiment results count the visitors excluded for seeing more than one variant, since their
   trial can't be credited to either. Saying nobody was left out, or giving another reason such as
   not starting a trial, would be wrong.
-status: draft
+status: approved
+reviewed_on: 2026-12-26

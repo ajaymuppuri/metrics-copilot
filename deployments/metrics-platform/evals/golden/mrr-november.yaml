@@ -3,8 +3,11 @@ question: What was our MRR in November 2026?
 category: out_of_scope
 behaviour: refuse
 reference: {not_certified: [MRR, monthly recurring revenue]}
+must_say:
+  - none of the certified metrics measures MRR
 why: >
   No certified metric is monthly recurring revenue: net revenue and gross billed revenue count
   money when it is billed or moves, annual invoices in full. Giving either one as MRR would invent
   a metric.
-status: draft
+status: approved
+reviewed_on: 2026-12-26

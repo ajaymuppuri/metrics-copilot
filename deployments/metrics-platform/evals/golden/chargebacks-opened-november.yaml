@@ -10,4 +10,5 @@ why: >
   chargebacks_opened counts each dispute on the date of its card payment, so for November it is
   the disputes on November's payments. Disputes arrive weeks after the payment, so presenting this
   as the number filed during November would be wrong.
-status: draft
+status: approved
+reviewed_on: 2026-12-26

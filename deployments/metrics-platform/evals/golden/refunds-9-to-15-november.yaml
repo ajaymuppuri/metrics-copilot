@@ -6,4 +6,5 @@ reference: {metrics: [refunds], start: 2026-11-09, end: 2026-11-15}
 why: >
   refunds is the money refunded, in EUR, on the day of the refund and not of the original payment;
   both the 9th and the 15th are included. Adding credits or lost chargebacks would be wrong.
-status: draft
+status: approved
+reviewed_on: 2026-12-26

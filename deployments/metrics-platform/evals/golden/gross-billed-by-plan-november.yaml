@@ -12,4 +12,5 @@ why: >
   gross_billed_revenue is the invoice lines before discounts, in EUR, on the invoice date, split
   by plan tier. Net revenue would be wrong because it takes discounts and refunds off and adds
   one-off purchases.
-status: draft
+status: approved
+reviewed_on: 2026-12-26

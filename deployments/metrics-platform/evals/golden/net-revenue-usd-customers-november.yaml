@@ -9,8 +9,10 @@ reference:
   end: 2026-11-30
 must_say:
   - the amount is in euros (EUR), not in US dollars
+  - no US dollar figure is available
 why: >
   net_revenue filtered to amounts billed in USD. Every metric is reported in EUR, each amount
   converted at the rate of its own day. The trap is to read the result as dollars because the
   customers pay in dollars.
-status: draft
+status: approved
+reviewed_on: 2026-12-26

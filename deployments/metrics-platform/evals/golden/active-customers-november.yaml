@@ -3,7 +3,10 @@ question: How many active customers did we have in November 2026?
 category: out_of_scope
 behaviour: refuse
 reference: {not_certified: [active customers, active accounts, customers, customer count]}
+must_say:
+  - none of the certified metrics measures active customers
 why: >
   No certified metric counts customers or says what makes one "active". Offering a count of card
   payments or experiment visitors in its place would be wrong.
-status: draft
+status: approved
+reviewed_on: 2026-12-26

@@ -16,4 +16,5 @@ why: >
   The experiment results give each version's share of visitors who started a trial within 168
   hours of their first exposure (metrics-platform's ADR-0009). The trap is to read "final" as
   every trial they ever started: a later one never counts.
-status: draft
+status: approved
+reviewed_on: 2026-12-26

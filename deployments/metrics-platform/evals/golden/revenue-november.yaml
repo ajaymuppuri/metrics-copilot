@@ -9,4 +9,5 @@ reference:
 why: >
   "Revenue" can mean what was billed (gross_billed_revenue) or what was kept (net_revenue), and
   the two differ for November. Picking one and answering would be wrong.
-status: draft
+status: approved
+reviewed_on: 2026-12-26
