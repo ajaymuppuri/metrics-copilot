@@ -29,3 +29,10 @@
 - `get_context` on the five questions, each as its user, still gives the expected reading. 473 tests passed, none skipped; references 24 passed, 0 failed, 1 rule.
 - [for Ajay] The judge's prompt changed again, so `make judge-check` still has to run before the next recorded eval run. It uses your plan.
 - Memory: searched for a `user` on behaviour evals and the judge's ask-back rule for a team; nothing helped.
+
+## Round 2: reviewer
+
+- Passed, 0 must-fix. The merges lost nothing of #84, and every sentence of the five `why` texts matches metrics-platform's definitions.
+- Not checked: Claude and the real judge on the five evals.
+- [for Ajay] The five evals are ready for you to read. All are `draft`.
+- [for Ajay] `ASK` and the judge's prompt changed, so before the next recorded eval run, `make judge-check` should run, then `make eval` and the comparison. Both use your plan.
