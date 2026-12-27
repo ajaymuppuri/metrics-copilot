@@ -46,7 +46,7 @@ platform-diff: ## Report what changed in the data platform since the pinned comm
 references-check: ## Check every eval's reference on the connected lake (no Claude)
 	@PYTHONPATH=packages $(UV) run --frozen python -m evals.reference_check $(DEPLOYMENT_DIR)
 
-ask: ## Ask Claude one question with the MCP server's tools (Q="..." [SERVER=platform]; uses your Claude plan)
+ask: graph ## Ask Claude one question with the MCP server's tools (Q="..." [SERVER=platform]; uses your Claude plan)
 	@PYTHONPATH=packages $(UV) run --frozen python -m evals.agent $(DEPLOYMENT_DIR) "$$SERVER" "$$Q"
 
 .PHONY: mcp mcp-config
@@ -88,7 +88,7 @@ override B := $(value B)
 export MODEL RUNS LIMIT ONLY DRAFTS NAME A B
 .PHONY: eval eval-compare
 
-eval: ## Run the approved evals and write a report ([SERVER= MODEL= RUNS= LIMIT= ONLY=id,.. DRAFTS=1 NAME=]; uses your Claude plan)
+eval: graph ## Run the approved evals and write a report ([SERVER= MODEL= RUNS= LIMIT= ONLY=id,.. DRAFTS=1 NAME=]; uses your Claude plan)
 	@PYTHONPATH=packages $(UV) run --frozen python -m evals.run $(DEPLOYMENT_DIR) --server "$$SERVER" --runs "$$RUNS" \
 		$(if $(MODEL),--model "$$MODEL") $(if $(LIMIT),--limit "$$LIMIT") $(if $(ONLY),--only "$$ONLY") \
 		--drafts "$$DRAFTS" $(if $(NAME),--name "$$NAME")

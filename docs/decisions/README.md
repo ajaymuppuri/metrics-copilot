@@ -31,3 +31,4 @@ One file per decision: context, the decision, the alternatives considered, and c
 | [0025](0025-splits-and-loose-names.md) | Grading accepts a metric split further, and looser forms of its name | Accepted |
 | [0026](0026-glossary.md) | A glossary per data platform says what an ambiguous word can mean | Accepted |
 | [0027](0027-what-get-context-returns.md) | `get_context` returns short entries, and of a decision record only the lines about the match | Accepted |
+| [0028](0028-rules-in-the-server.md) | The copilot's server carries the rules, and gives no number without its graph | Accepted |

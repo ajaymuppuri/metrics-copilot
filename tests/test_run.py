@@ -568,7 +568,7 @@ def test_make_passes_quotes_and_dollars_on_as_they_are(value):
     for option in ("MODEL", "RUNS", "LIMIT", "ONLY", "DRAFTS", "NAME"):
         out = recipe(f"{option}={value}")
         assert value in out, option
-        assert out.count("\n") == 1, option  # one command ran
+        assert out.count("\n") == 2, option  # two commands ran: the graph, then the evals
     for option in ("A", "B"):
         out = recipe(f"{option}={value}", target="eval-compare")
         assert value in out and out.count("\n") == 1, option

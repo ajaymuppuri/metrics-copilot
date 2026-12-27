@@ -52,7 +52,10 @@ QUERIES = ("run_metric_query", "compile_metric_query")
 NUMBERS = ("run_metric_query", "get_experiment_results")
 
 # The rules Claude is told (ADR-0003, ADR-0004). We don't control its prompt in the app.
-NOT_COVERED = "Don't calculate this yourself; tell the user no certified metric covers it."
+NOT_COVERED = (
+    "If no certified metric fits the question, don't calculate one yourself; tell the user none "
+    "covers it."
+)
 FIRST = "Call get_context first, with the user's question."
 NEVER = (
     "Never calculate a metric that isn't certified, also not from other metrics: tell the user no "
@@ -85,7 +88,8 @@ CONTEXT_TOOL = types.Tool(
     description=(
         "Call this first, with the user's question in their words. Returns the certified metrics, "
         "dimensions and business terms the question names, the tables and decision records behind "
-        "them, and for a term with several meanings whether to ask which one is meant. It runs no "
+        "them, and for a term with several meanings whether to ask which one is meant. It knows them "
+        "by name and synonym only, so look in list_metrics for a metric it doesn't give. It runs no "
         f"query. {NEVER} {ASK}"
     ),
     input_schema={
@@ -100,7 +104,7 @@ CONTEXT_TOOL = types.Tool(
 
 
 def _result(payload: dict, *, is_error: bool = False) -> types.CallToolResult:
-    text = types.TextContent(text=json.dumps(payload, ensure_ascii=False, indent=2))
+    text = types.TextContent(text=json.dumps(payload, ensure_ascii=False))
     return types.CallToolResult(content=[text], is_error=is_error)
 
 
@@ -172,7 +176,7 @@ async def forward(
     if name == "list_metrics":
         if payload["metrics"]:
             return result
-        return _with(result, payload | {"message": f"No metric matches. {NOT_COVERED}"})
+        return _with(result, payload | {"message": f"No metric matches this search. {NOT_COVERED}"})
     if name == "get_experiment_results":
         # The metrics of experiments: those that can be split by experiment and variant.
         asked = [n for n, m in certified.items() if {"experiment", "variant"} <= m["dimensions"]]

@@ -90,7 +90,7 @@ It runs at most 2 evals at a time. So the seconds, of an answer and of each tool
 | Option | Meaning |
 |---|---|
 | `MODEL=` | The graded model. The default is the agent runner's |
-| `SERVER=` | The MCP server Claude gets: `copilot`, the default, this repo's; `platform`, the data platform's own, as the Phase 0 baseline has it. The report names its script. `copilot` needs `make graph` first: without it a run that queries ends in `error` |
+| `SERVER=` | The MCP server Claude gets: `copilot`, the default, this repo's; `platform`, the data platform's own, as the Phase 0 baseline has it. The report names its script. `make eval` and `make ask` build the graph first. |
 | `RUNS=` | Runs of each eval, 1 by default |
 | `ONLY=<id,...>` | Only these evals |
 | `LIMIT=` | The first so many, by id |

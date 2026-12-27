@@ -13,8 +13,9 @@ from copilot.graph import GRAPH
 MATCHES = 5
 NODES = 20  # matches and related together
 NO_MATCH = (
-    "Nothing certified covers this question: it names no metric or glossary term. "
-    "`certified_metrics` lists every metric there is."
+    "The question names no metric or glossary term as this server knows them. "
+    "`certified_metrics` lists every metric there is: use one if it fits. If none does, no "
+    "certified metric covers the question: say so, and don't calculate one."
 )
 
 
@@ -140,6 +141,8 @@ def get_context(question: str, path: Path | None = None) -> dict:
     nodes, edges = _load(path)
 
     named = _matches(question, nodes)
+    # A question that also names one of a term's readings has said which it means.
+    named = [n for n in named if not set(edges.get((n, "can_mean"), [])) & set(named)]
     # "Churn by region" names a dimension, but still no metric.
     uncovered = {}
     if not any(nodes[node_id][0] in ("metric", "term") for node_id in named):
