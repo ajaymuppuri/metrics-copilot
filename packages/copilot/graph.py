@@ -1,0 +1,84 @@
+"""Build the knowledge graph, data/context.duckdb, from scratch (ADR-0008).
+
+python -m copilot.graph <deployment folder>    (`make graph`)
+"""
+
+import os
+import sys
+from collections import Counter
+from pathlib import Path
+
+import duckdb
+from evals.platform import Platform, PlatformError, find
+
+from copilot.ingest import dbt
+
+GRAPH = Path(__file__).resolve().parents[2] / "data" / "context.duckdb"
+
+SCHEMA = """
+CREATE TABLE nodes (
+    id VARCHAR PRIMARY KEY,
+    source_type VARCHAR NOT NULL,
+    kind VARCHAR NOT NULL,
+    name VARCHAR NOT NULL,
+    description VARCHAR,
+    properties JSON NOT NULL
+);
+CREATE TABLE edges (
+    src VARCHAR NOT NULL,
+    dst VARCHAR NOT NULL,
+    kind VARCHAR NOT NULL,
+    source_type VARCHAR NOT NULL,
+    UNIQUE (src, dst, kind)
+);
+"""
+
+
+class GraphError(Exception):
+    """The graph can't be built."""
+
+
+def build(platform: Platform, path: Path = GRAPH) -> tuple[Counter, Counter]:
+    """Write the graph of `platform` to `path` and return its node and edge counts by kind.
+
+    It is written to a temporary file first, so a failed build leaves `path` as it was.
+    """
+    nodes, edges = dbt.ingest(platform.checkout, platform.tables)
+    ids = {node[0] for node in nodes}
+    broken = [
+        f"{src} {kind} {dst}: no node {end}"
+        for src, dst, kind, _ in sorted(edges)
+        for end in (src, dst)
+        if end not in ids
+    ]
+    if broken:
+        raise GraphError("Edges to nodes that don't exist:\n" + "\n".join(broken))
+
+    path.parent.mkdir(parents=True, exist_ok=True)
+    temporary = path.with_name(f"{path.name}.{os.getpid()}.tmp")
+    temporary.unlink(missing_ok=True)
+    try:
+        with duckdb.connect(str(temporary)) as con:
+            con.execute(SCHEMA)
+            con.executemany("INSERT INTO nodes VALUES (?, ?, ?, ?, ?, ?)", sorted(nodes))
+            con.executemany("INSERT INTO edges VALUES (?, ?, ?, ?)", sorted(edges))
+        temporary.replace(path)
+    finally:
+        temporary.unlink(missing_ok=True)
+    return Counter(node[2] for node in nodes), Counter(edge[2] for edge in edges)
+
+
+def main(deployment: Path) -> None:
+    try:
+        nodes, edges = build(find(deployment))
+    except (PlatformError, GraphError) as error:
+        sys.exit(str(error))
+    print(GRAPH)
+    for title, counts in (("nodes", nodes), ("edges", edges)):
+        print(f"{title} ({counts.total()})")
+        for kind, count in sorted(counts.items()):
+            print(f"  {kind:<14}{count:>4}")
+
+
+if __name__ == "__main__":
+    main(Path(sys.argv[1]))

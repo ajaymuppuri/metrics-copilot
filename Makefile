@@ -45,6 +45,10 @@ references-check: ## Check every eval's reference on the connected lake (no Clau
 ask: ## Ask Claude one question with the platform's MCP tools (Q="..."; uses your Claude plan)
 	@PYTHONPATH=packages $(UV) run --frozen python -m evals.agent $(DEPLOYMENT_DIR) "$$Q"
 
+.PHONY: graph
+graph: ## Build data/context.duckdb, the knowledge graph, and count its nodes and edges
+	@PYTHONPATH=packages $(UV) run --frozen python -m copilot.graph $(DEPLOYMENT_DIR)
+
 evals-check: ## Validate every eval file and count them by category and status
 	PYTHONPATH=packages $(UV) run --frozen python -m evals.spec $(DEPLOYMENT_DIR)
 
