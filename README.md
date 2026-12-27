@@ -19,10 +19,10 @@ The issues of epic [#1](https://github.com/ajaymuppuri/metrics-copilot/issues/1)
 
 | Package | Version | Used for |
 |---|---|---|
+| mcp | 2.4.0 | The copilot's MCP server and its client of the platform's |
 | pydantic | 2.14.4 | Data models |
 | pyyaml | 6.0.5 | Reading YAML files |
 | pytest (dev) | 9.2.0 | Tests |
 | ruff (dev) | 0.17.8 | Linting and formatting |
 | pre-commit (dev) | 4.7.0 | Git hook that runs make lint before every commit |
-| mcp (dev) | 2.4.0 | MCP client of the tests' stand-in for Claude Code |
 <!-- uv-packages:end -->

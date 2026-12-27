@@ -3,7 +3,7 @@
 `run_question` has Claude Code answer it with the server's tools and no others (ADR-0023), and
 reads what it did from the events. It grades nothing: it returns the Transcript that grading reads.
 
-    python -m evals.agent <deployment folder> "<question>"    (`make ask Q="..."`)
+    python -m evals.agent <deployment folder> <server> "<question>"    (`make ask Q="..."`)
 """
 
 import asyncio
@@ -15,6 +15,8 @@ import textwrap
 import time
 from pathlib import Path
 from typing import Any
+
+from copilot import server as copilot
 
 from evals import claude
 from evals.platform import Platform, PlatformError, find
@@ -28,13 +30,21 @@ MAX_REQUESTS = 15
 # How Claude Code starts the text it gives the model in place of a result that is too long. The
 # model has no tool to read the rest with.
 CUT_OFF = ("<persisted-output>", "Error: result (")
+# The MCP servers Claude can be given (`SERVER=`), the default first.
+SERVERS = ("copilot", "platform")
 
 
 def platform_server(platform: Platform) -> claude.Server:
     """The data platform's own MCP server, on the connected lake."""
     env = {k: v for k, v in platform.env().items() if os.environ.get(k) != v}
-    script = platform.checkout / "packages" / "mcp_server" / "server.py"
-    return claude.Server(command=str(platform.python), args=[str(script)], env=env)
+    return claude.Server(command=str(platform.python), args=[str(platform.server)], env=env)
+
+
+def mcp_server(name: str, deployment: Path, platform: Platform) -> claude.Server:
+    """The MCP server `name` of SERVERS. The model sees the same tool names with either."""
+    if name == "platform":
+        return platform_server(platform)
+    return claude.Server(**copilot.command(deployment, platform))
 
 
 class _Recorder:
@@ -106,8 +116,9 @@ class _Recorder:
                 seconds=now - since if reached else 0.0,
             )
             self.mark = now
-            # A tool's own error goes back to the model. A server that is gone or hangs doesn't.
-            if source == "downstream_unreachable":
+            # A tool's own error goes back to the model. A server that is gone or hangs doesn't,
+            # nor does the copilot's when the platform's server behind it is gone.
+            if source == "downstream_unreachable" or (is_error and copilot.UNAVAILABLE in content):
                 raise claude.ClaudeError(f"the MCP server failed: {content}")
 
 
@@ -215,12 +226,14 @@ def report(transcript: Transcript) -> str:
     return "\n".join(lines)
 
 
-def main(deployment: Path, question: str) -> None:
+def main(deployment: Path, server_name: str, question: str) -> None:
     if not question.strip():
         sys.exit('Ask a question: make ask Q="..."')
+    if server_name not in SERVERS:
+        sys.exit(f"SERVER is {' or '.join(SERVERS)}, not {server_name!r}")
     try:
         claude.check_ready()
-        server = platform_server(find(deployment))
+        server = mcp_server(server_name, deployment, find(deployment))
     except (claude.ClaudeError, PlatformError) as error:
         sys.exit(str(error))
     print(claude.USES_PLAN, file=sys.stderr)
@@ -231,4 +244,4 @@ def main(deployment: Path, question: str) -> None:
 
 
 if __name__ == "__main__":
-    main(Path(sys.argv[1]), sys.argv[2])
+    main(Path(sys.argv[1]), *sys.argv[2:])

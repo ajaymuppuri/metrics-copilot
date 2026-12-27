@@ -6,6 +6,7 @@ readme = "README.md"
 requires-python = ">=3.12,<3.13"
 
 dependencies = [
+    "mcp>=2,<3",
     "pydantic>=2.14,<3",
     "pyyaml>=6,<7",
 ]
@@ -15,8 +16,6 @@ dev = [
     "pytest>=9.2,<10",
     "ruff>=0.17.8,<0.18",
     "pre-commit>=4.7",
-    # For the tests' stand-in for Claude Code, which calls the platform's MCP server
-    "mcp>=2,<3",
 ]
 
 [tool.uv]
@@ -36,7 +35,7 @@ target-version = "py312"
 # "Used for" column of the package table in README.md.
 # Add an entry here when you add a dependency; scripts/update_readme_packages.py renders it.
 [tool.readme-packages.purpose]
-mcp = "MCP client of the tests' stand-in for Claude Code"
+mcp = "The copilot's MCP server and its client of the platform's"
 pydantic = "Data models"
 pyyaml = "Reading YAML files"
 pytest = "Tests"

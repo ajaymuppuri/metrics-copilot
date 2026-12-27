@@ -36,6 +36,11 @@ class Platform:
     python: Path  # the checkout's own Python
     tables: tuple[str, ...]  # the only tables Claude may read
 
+    @property
+    def server(self) -> Path:
+        """The script of the platform's MCP server."""
+        return self.checkout / "packages" / "mcp_server" / "server.py"
+
     def env(self) -> dict[str, str]:
         """The environment to run the checkout's code in."""
         return {

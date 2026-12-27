@@ -23,7 +23,7 @@ from typing import Any
 import yaml
 
 from evals import claude, reference, report
-from evals.agent import EFFORT, MODEL, platform_server, run_question
+from evals.agent import EFFORT, MODEL, SERVERS, mcp_server, run_question
 from evals.extract import Extraction, ExtractionError, extract
 from evals.grade import TOOLS, Reason, Verdict, grade, queries
 from evals.judge import Judgement, Score, describe_sources, judge
@@ -291,8 +291,9 @@ def _uncommitted(folder: Path) -> bool:
 
 
 def _server_name(platform: Platform, server: claude.Server) -> str:
-    """The server's script, without this machine's path to the checkout."""
-    return " ".join(arg.removeprefix(f"{platform.checkout}/") for arg in server.args)
+    """The server's script, without this machine's path to the checkout or to this repo."""
+    repo = Path(__file__).resolve().parents[2]
+    return server.args[0].removeprefix(f"{platform.checkout}/").removeprefix(f"{repo}/")
 
 
 def _positive(text: str) -> int:
@@ -318,6 +319,7 @@ def _options(argv: Sequence[str]) -> argparse.Namespace:
     parser = argparse.ArgumentParser(prog="make eval")
     parser.add_argument("deployment", type=Path)
     parser.add_argument("--model", default=MODEL)
+    parser.add_argument("--server", choices=SERVERS, default=SERVERS[0])
     parser.add_argument("--runs", type=_positive, default=1)
     parser.add_argument("--limit", type=_positive)
     parser.add_argument("--only", default="", help="eval ids, separated by commas")
@@ -353,7 +355,7 @@ def main(argv: Sequence[str]) -> None:
     except PlatformError as error:
         sys.exit(str(error))
     pinned = yaml.safe_load((deployment / "source.yaml").read_text())["commit"]
-    server = platform_server(platform)
+    server = mcp_server(args.server, deployment, platform)
     repo_commit, uncommitted = _commit(ROOT), _uncommitted(ROOT)
     hashes = file_hashes(deployment)
     transcripts.mkdir(parents=True)
