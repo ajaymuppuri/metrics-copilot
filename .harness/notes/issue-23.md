@@ -25,3 +25,8 @@
 - The no-match message now sends Claude to the certified metrics first, and only then to "not covered".
 - A term is left out when the question also names one of its readings.
 - All 20 golden questions tried: only "What was our revenue" asks back.
+
+## Round 2: reviewer
+
+- All four findings of round 1 are fixed. No new ones.
+- CI failed on `dbde855` in the timing test of `tests/test_recording.py`, which this PR doesn't touch. `main` has the fix (`be3f268`).
