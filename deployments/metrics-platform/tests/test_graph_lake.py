@@ -18,6 +18,8 @@ METRICS = 11 + 4
 # invoice_lines, lost_chargebacks_eur, purchases, purchases_eur, refunds_eur) and
 # experiment_visitors' 3 (conversions, excluded_visitors, visitors).
 MEASURES = 13 + 3
+# docs/adr/ holds 0001 to 0011.
+RECORDS = 11
 
 
 def rows(path):
@@ -82,6 +84,17 @@ def test_net_revenue_leads_to_its_table(graph):
         ("metric:gross_billed_revenue", "uses_measure", measure),
         (measure, "reads_table", "table:core_metrics.daily_revenue"),
     } <= edges
+
+
+def test_the_decision_records(graph):
+    records = [node for node in graph[0] if node[2] == "adr"]
+    assert [node[0] for node in records] == [f"adr:{n:04}" for n in range(1, RECORDS + 1)]
+    assert all(node[4] for node in records)  # each has a Decision section
+    # The only descriptions of a metric, measure or table that name a record.
+    assert [(src, dst) for src, dst, kind, _ in graph[1] if kind == "explained_by"] == [
+        ("metric:chargeback_rate", "adr:0008"),
+        ("metric:net_revenue", "adr:0008"),
+    ]
 
 
 def test_there_is_no_raw_or_base_node(graph):
