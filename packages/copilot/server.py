@@ -59,7 +59,7 @@ NOT_COVERED = (
 FIRST = "Call get_context first, with the user's question."
 NEVER = (
     "Never calculate a metric that isn't certified, also not from other metrics: tell the user no "
-    "certified metric covers it."
+    "certified metric covers it. A change, difference or share of a certified metric is fine."
 )
 ASK = (
     "Ask the user which meaning they want only when get_context says `ask_back: true`. Otherwise "
