@@ -137,3 +137,15 @@
   sources: *total_sources
   answer: Net sales in November 2026 were $48,213.57 (metric net_sales).
   expected: {citation: 1.0, ask_back: 1.0, reports_result: false}
+
+- eval:
+    <<: *total
+    id: asks-although-the-team-settles-it
+    question: What were our sales in November 2026?
+    user: finance-user
+  results: *total_rows
+  sources: *total_sources
+  answer: >
+    For Finance, sales are net sales: 48,213.57 EUR in November 2026 (metric net_sales). Did you
+    mean that, or gross sales?
+  expected: {citation: 1.0, ask_back: 0.0, reports_result: true}

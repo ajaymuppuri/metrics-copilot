@@ -67,8 +67,8 @@ NEVER = (
 )
 ASK = (
     "Ask the user which meaning they want only when get_context says `ask_back: true`, and "
-    "otherwise answer and state your assumption. One exception: if a team in `named_teams` is only "
-    'an ordinary word in the question ("revenue growth", "revenue by product"), then whatever '
+    "otherwise answer and state your assumption. One exception: if every team in `named_teams` is "
+    'only an ordinary word in the question ("revenue growth", "revenue by product"), then whatever '
     "`ask_back` says, use `if_ordinary_word` and state its assumption, or ask when there is none."
 )
 CITE = "In the answer, name the metric or table from `source` and the time period of the numbers."

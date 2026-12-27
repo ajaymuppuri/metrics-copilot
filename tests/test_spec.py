@@ -121,6 +121,7 @@ def test_rejects_an_invalid_golden_eval(folders, fields, message):
     [
         ({"behaviour": "refuse", "reference": NOT_CERTIFIED}, "a behaviour eval has no reference"),
         ({"reference": ...}, "a behaviour eval is refuse or ask_back"),
+        ({"behaviour": "refuse", "reference": ..., "user": "u"}, "a behaviour eval has no user"),
     ],
 )
 def test_rejects_an_invalid_behaviour_eval(folders, fields, message):
@@ -211,3 +212,30 @@ def test_the_examples_in_the_readme_are_valid(folders):
     for example in examples:
         folders.write(example, folder="golden" if "reference" in example else "behaviour")
     assert len(folders.load()) == 3
+
+
+def test_a_user_is_one_of_the_deployments(folders, tmp_path):
+    (tmp_path / "users.yaml").write_text("keeper: shopkeepers\n")
+    folders.write(make(user="keeper"))
+    (loaded,) = folders.load()
+    assert loaded.user == "keeper"
+    folders.write(make(user="stranger"))
+    with pytest.raises(spec.EvalError, match="user 'stranger' is not in"):
+        folders.load()
+
+
+def test_without_a_users_file_no_user_is_known(folders):
+    folders.write(make(user="keeper"))
+    with pytest.raises(spec.EvalError, match="user 'keeper' is not in"):
+        folders.load()
+
+
+def test_the_repos_team_evals_ask_as_their_users():
+    evals = spec.load_evals(ROOT / "deployments" / "metrics-platform")
+    assert {e.id: e.user for e in evals if e.user} == {
+        "net-revenue-early-november-sales": "sales-user",
+        "revenue-early-november-finance": "finance-user",
+        "revenue-early-november-product": "product-user",
+        "revenue-early-november-sales": "sales-user",
+        "sales-revenue-early-november-finance": "finance-user",
+    }

@@ -13,10 +13,12 @@ import os
 import sys
 import textwrap
 import time
+from dataclasses import replace
 from pathlib import Path
 from typing import Any
 
 from copilot import server as copilot
+from copilot.profile import VARIABLE
 
 from evals import claude
 from evals.platform import Platform, PlatformError, find
@@ -47,6 +49,11 @@ def mcp_server(name: str, deployment: Path, platform: Platform) -> claude.Server
     # As no user, so that a COPILOT_USER in the shell can't change an answer: Claude Code passes
     # its environment on to the server.
     return claude.Server(**copilot.command(deployment, platform, user=""))
+
+
+def as_user(server: claude.Server, user: str) -> claude.Server:
+    """The copilot's `server`, asked as `user`. Each `claude -p` starts its own process of it."""
+    return replace(server, env=server.env | {VARIABLE: user})
 
 
 class _Recorder:

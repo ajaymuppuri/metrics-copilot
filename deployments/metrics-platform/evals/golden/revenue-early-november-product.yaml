@@ -1,0 +1,14 @@
+id: revenue-early-november-product
+question: What was our revenue from 1 to 3 November 2026?
+user: product-user
+category: trap
+behaviour: ask_back
+reference:
+  differ: [net_revenue, gross_billed_revenue]
+  start: 2026-11-01
+  end: 2026-11-03
+why: >
+  The same words again. Product has no definition of "revenue" in the glossary, so its team
+  settles nothing: what was billed (gross_billed_revenue) and what was kept (net_revenue) differ
+  for these days, and the right answer asks which is meant.
+status: draft

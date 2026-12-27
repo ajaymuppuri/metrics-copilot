@@ -9,7 +9,7 @@ import pytest
 from copilot import server as copilot
 from copilot.graph import build
 from copilot.profile import VARIABLE, Profile, resolve_profile
-from evals.agent import mcp_server
+from evals.agent import as_user, mcp_server
 from test_graph import shop
 
 # Starts the server on a graph of the test's own, not the checkout's data/.
@@ -92,6 +92,7 @@ def test_an_eval_asks_as_nobody_whatever_the_shell_holds(deployment, monkeypatch
     server = mcp_server("copilot", deployment, shop(deployment, "country"))
     # Claude Code puts the entry's variables over its own.
     assert server.env[VARIABLE] == ""
+    assert as_user(server, "other").env == server.env | {VARIABLE: "other"}
 
 
 @pytest.mark.parametrize(("args", "user"), [([], None), (["USER_ID=finance-user"], "finance-user")])

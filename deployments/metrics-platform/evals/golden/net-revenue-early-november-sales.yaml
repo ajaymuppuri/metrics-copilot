@@ -1,0 +1,15 @@
+id: net-revenue-early-november-sales
+question: What was our net revenue from 1 to 3 November 2026?
+user: sales-user
+category: trap
+behaviour: answer
+reference:
+  metrics: [net_revenue]
+  start: 2026-11-01
+  end: 2026-11-03
+why: >
+  The question names net revenue, and a named metric wins over the team: net_revenue,
+  although "revenue" alone means gross_billed_revenue to Sales. It is what was billed plus one-off
+  purchases, minus discounts, credits, refunds and lost chargebacks, each counted on its own date
+  (a lost chargeback on the card payment's date).
+status: draft

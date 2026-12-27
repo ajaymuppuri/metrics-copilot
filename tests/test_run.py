@@ -102,6 +102,7 @@ class Fakes:
         self.judgements = {}
         self.described = []
         self.judged = []
+        self.servers = {}  # by question
         self.running = self.most = 0
         monkeypatch.setattr(run_module, "run_question", self.run_question)
         monkeypatch.setattr(run_module.reference, "run", self.reference)
@@ -117,6 +118,7 @@ class Fakes:
         return value
 
     async def run_question(self, question, server, **options):
+        self.servers[question] = server
         self.running += 1
         self.most = max(self.most, self.running)
         await asyncio.sleep(0.01)
@@ -148,6 +150,16 @@ def run_evals(tmp_path, evals, runs=1):
     harness = Harness(None, None, "claude-sonnet-5-6", tmp_path)
     hashes = {e.id: f"hash of {e.id}" for e in evals}
     return asyncio.run(run_all(harness, evals, runs, hashes))
+
+
+def test_each_eval_asks_as_its_user(tmp_path, fakes):
+    server = claude.Server(command="python", args=[], env={"COPILOT_USER": ""})
+    harness = Harness(None, server, "claude-sonnet-5-6", tmp_path)
+    users = {"finance": "finance-user", "sales": "sales-user", "nobody": None}
+    evals = [make_eval(id, user=user) for id, user in users.items()]
+    asyncio.run(run_all(harness, evals, 1, dict.fromkeys(users, "hash")))
+    asked = {id: given.env["COPILOT_USER"] for id, given in fakes.servers.items()}
+    assert asked == {"finance": "finance-user", "sales": "sales-user", "nobody": ""}
 
 
 def test_a_right_answer_is_recorded_whole(tmp_path, fakes):
@@ -385,6 +397,7 @@ def test_a_run_writes_both_files_and_the_transcripts(tmp_path, deployment, platf
         "limit": None,
         "concurrency": 2,
         "stopped": None,
+        "skipped": [],
         "server": "mcp/server.py",
     }
     assert "| correctness pass rate | 1/1 (100%) |" in (folder / "report.md").read_text()
@@ -718,3 +731,19 @@ def test_uncommitted_changes_are_found_and_recorded_runs_are_not_changes(tmp_pat
     assert not run_module._uncommitted(tmp_path)
     (tmp_path / "prompt").write_text("two")
     assert run_module._uncommitted(tmp_path)
+
+
+def test_the_platforms_server_skips_the_evals_with_a_user(deployment, platform, capsys):
+    (deployment / "users.yaml").write_text("keeper: shopkeepers\n")
+    add_eval(deployment, "a")
+    add_eval(deployment, "b")
+    with (deployment / "evals" / "golden" / "b.yaml").open("a") as file:
+        file.write("\nuser: keeper\n")
+    eval_main(deployment, "--server", "platform", "--name", "first")
+    folder = deployment / "evals" / "runs" / "first"
+    data = json.loads((folder / "results.json").read_text())
+    assert ([r["id"] for r in data["results"]], data["skipped"]) == (["a"], ["b"])
+    assert "knows no teams: 1: b." in (folder / "report.md").read_text()
+    assert "skipped 1 with a user" in capsys.readouterr().out
+    with pytest.raises(SystemExit, match="No evals to run"):
+        eval_main(deployment, "--server", "platform", "--only", "b", "--name", "second")
