@@ -28,15 +28,19 @@ def rows(path):
         )
 
 
+DEPLOYMENT = Path(__file__).resolve().parents[1]
+TERMS = DEPLOYMENT / "glossary.yaml"
+
+
 @pytest.fixture(scope="module")
 def platform():
-    return find(Path(__file__).resolve().parents[1])
+    return find(DEPLOYMENT)
 
 
 @pytest.fixture(scope="module")
 def graph(platform, tmp_path_factory):
     path = tmp_path_factory.mktemp("graph") / "context.duckdb"
-    build(platform, path)
+    build(platform, path, TERMS)
     return rows(path)
 
 
@@ -88,8 +92,22 @@ def test_there_is_no_raw_or_base_node(graph):
     assert not [node[0] for node in graph[0] if ":raw." in node[0] or ":base." in node[0]]
 
 
+def test_the_glossary_terms(graph):
+    terms = {node[0] for node in graph[0] if node[2] == "term"}
+    assert terms == {"term:revenue", "term:conversion", "term:org"}
+    means = {(src, dst) for src, dst, kind, _ in graph[1] if kind == "can_mean"}
+    assert means == {
+        ("term:revenue", "metric:net_revenue"),
+        ("term:revenue", "metric:gross_billed_revenue"),
+        ("term:conversion", "metric:experiment_conversion_rate"),
+        ("term:conversion", "metric:experiment_conversions"),
+        ("term:org", "dimension:revenue__org_id"),
+        ("term:org", "dimension:revenue__parent_org_id"),
+    }
+
+
 def test_two_builds_give_the_same_rows(platform, graph, tmp_path):
     path = tmp_path / "context.duckdb"
-    build(platform, path)
-    build(platform, path)  # over the first
+    build(platform, path, TERMS)
+    build(platform, path, TERMS)  # over the first
     assert rows(path) == graph

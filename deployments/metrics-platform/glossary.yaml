@@ -1,0 +1,45 @@
+# Words business people use that can mean more than one thing. How to add one: docs/README.md.
+# Ajay confirms every reading, default and ask-back choice.
+- term: revenue
+  also: [sales, turnover]
+  readings:
+    - meaning: >-
+        Net revenue, the money we keep: what we billed plus one-off purchases, minus discounts,
+        credits, refunds and lost chargebacks.
+      points_to: net_revenue
+    - meaning: >-
+        Gross billed revenue, what we put on invoices, before discounts, credits, refunds and lost
+        chargebacks. One-off purchases are not part of it.
+      points_to: gross_billed_revenue
+  ask_back: true
+  why: >
+    What we billed and what we kept are different amounts, and neither is the obvious meaning. Ask
+    which one is meant.
+
+- term: conversion
+  also: [conversions, converted]
+  readings:
+    - meaning: >-
+        Conversion rate: the share of visitors in an experiment who started a trial within 7 days
+        of first seeing it.
+      points_to: experiment_conversion_rate
+    - meaning: >-
+        Number of conversions: how many visitors in an experiment started a trial within 7 days of
+        first seeing it.
+      points_to: experiment_conversions
+  ask_back: false
+  why: >
+    Both come from the same query, so give the rate and the count together instead of asking.
+
+- term: org
+  also: [orgs, organisation, organization]
+  readings:
+    - meaning: The business unit that serves the customer's account.
+      points_to: revenue__org_id
+      default: true
+    - meaning: The parent organisation that the business units belong to.
+      points_to: revenue__parent_org_id
+  ask_back: false
+  why: >
+    People usually mean a business unit, such as the European one. Use it and say so. The parent is
+    the total of its business units.

@@ -11,7 +11,7 @@ from pathlib import Path
 import duckdb
 from evals.platform import Platform, PlatformError, find
 
-from copilot.ingest import dbt
+from copilot.ingest import dbt, glossary
 
 GRAPH = Path(__file__).resolve().parents[2] / "data" / "context.duckdb"
 
@@ -38,12 +38,17 @@ class GraphError(Exception):
     """The graph can't be built."""
 
 
-def build(platform: Platform, path: Path = GRAPH) -> tuple[Counter, Counter]:
-    """Write the graph of `platform` to `path` and return its node and edge counts by kind.
+def build(
+    platform: Platform, path: Path = GRAPH, terms: Path | None = None
+) -> tuple[Counter, Counter]:
+    """Write the graph of `platform` and the glossary `terms` to `path` and return its node and edge counts by kind.
 
     It is written to a temporary file first, so a failed build leaves `path` as it was.
     """
     nodes, edges = dbt.ingest(platform.checkout, platform.tables)
+    if terms:
+        more, links = glossary.ingest(terms, {node[0] for node in nodes})
+        nodes, edges = nodes + more, edges | links
     ids = {node[0] for node in nodes}
     broken = [
         f"{src} {kind} {dst}: no node {end}"
@@ -70,8 +75,8 @@ def build(platform: Platform, path: Path = GRAPH) -> tuple[Counter, Counter]:
 
 def main(deployment: Path) -> None:
     try:
-        nodes, edges = build(find(deployment))
-    except (PlatformError, GraphError) as error:
+        nodes, edges = build(find(deployment), terms=deployment / "glossary.yaml")
+    except (PlatformError, GraphError, ValueError) as error:
         sys.exit(str(error))
     print(GRAPH)
     for title, counts in (("nodes", nodes), ("edges", edges)):
