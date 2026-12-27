@@ -26,6 +26,6 @@ prints an entry with absolute paths, the checkout's among them. Add `metrics-cop
 | Symptom | Fix |
 |---|---|
 | Every tool answers `platform_unavailable` | The platform's server didn't start, or died. The message says why. Run `make connect`, then quit the app and open it again. |
-| The server fails to start in the desktop app | Run `make mcp` in a terminal: it should wait silently for input (Ctrl-C to quit). Any error printed there is the cause. Check that the paths from `make mcp-config` still exist. |
+| The server fails to start in the desktop app | Run `make mcp` in a terminal: it should wait silently for input (Ctrl-D to quit). Any error printed there is the cause, also when the message above says only "Connection closed". Check that the paths from `make mcp-config` still exist. |
 
 Errors of the tools themselves, such as `lake_missing`, are the platform's: see its `docs/claude-setup.md`.
