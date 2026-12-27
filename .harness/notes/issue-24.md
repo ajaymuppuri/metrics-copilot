@@ -19,3 +19,7 @@
 ## Round 1: fixes
 
 - The rule now says that a change, difference or share of a certified metric is fine.
+
+## Round 2: reviewer
+
+- The suggestion of round 1 is done. The no-match answer of #79 fits the rules: the second call is what brings an unlisted word to `ask_back: true`.
