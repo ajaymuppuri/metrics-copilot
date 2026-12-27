@@ -13,12 +13,12 @@ from evals.transcript import Outcome, ToolCall, Transcript
 from evals import claude
 
 METRICS = [
-    {"name": name, "label": label, "synonyms": synonyms, "certified": True}
-    for name, label, synonyms in (
-        ("net_revenue", "Net revenue", ["NR"]),
-        ("gross_billed_revenue", "Gross billed revenue", ["gross revenue"]),
-        ("refunds", "Refunds", ["refund"]),
-        ("chargeback_rate", "Chargeback rate", ["dispute rate"]),
+    {"name": name, "label": label, "synonyms": synonyms, "certified": True, "currency": currency}
+    for name, label, synonyms, currency in (
+        ("net_revenue", "Net revenue", ["NR"], "EUR"),
+        ("gross_billed_revenue", "Gross billed revenue", ["gross revenue"], "EUR"),
+        ("refunds", "Refunds", ["refund"], "EUR"),
+        ("chargeback_rate", "Chargeback rate", ["dispute rate"], None),
     )
 ]
 MONTH = "metric_time__month"
@@ -152,6 +152,30 @@ def test_the_right_metric_with_other_rows_is_wrong_rows(result):
     assert verdict(graded) == WRONG_ROWS
     assert graded.reference_queries == [BY_MONTH]
     assert graded.candidate_queries == [{"metrics": ["net_revenue"]}]
+
+
+def test_a_split_that_adds_up_to_the_reference_passes():
+    # By month and payment method: 60.5 + 40 = 100.5 and 200 + 0 = 200.
+    split = rows(
+        [MONTH, "method", "net_revenue"],
+        ["2026-10-01", "card", 60.5],
+        ["2026-10-01", "sepa", 40],
+        ["2026-11-01", "card", 200],
+        ["2026-11-01", "sepa", 0],
+        ["2026-11-01", "bank", None],
+    )
+    assert verdict(run(call(split))) == PASSED
+
+
+@pytest.mark.parametrize("card", [60.4, 100.5])
+def test_a_split_that_adds_up_to_something_else_fails(card):
+    split = rows(
+        [MONTH, "method", "net_revenue"],
+        ["2026-10-01", "card", card],
+        ["2026-10-01", "sepa", 40],
+        ["2026-11-01", "card", 200],
+    )
+    assert verdict(run(call(split))) == WRONG_ROWS
 
 
 def test_each_row_needs_a_match_of_its_own():
@@ -319,6 +343,24 @@ def test_a_certified_metric_goes_by_its_name_label_or_synonym():
 def test_punctuation_in_a_name_is_ignored():
     claimed = ["`net_revenue`", "net-revenue", "Net revenue."]
     assert run(call(REFERENCE), claimed=claimed).uncertified == []
+
+
+def test_parts_that_cancel_out_are_zero():
+    parts = [["card", 0.1], ["sepa", 0.2], ["bank", -0.3]]  # floats add up to 5.6e-17
+    split = rows(["method", "net_revenue"], *parts)
+    total = rows(["net_revenue"], [0])
+    assert verdict(run(call(split), results=[total])) == PASSED
+
+
+def test_plurals_do_not_count_and_only_money_can_be_an_amount():
+    money = METRICS[0] | {"name": "lost_chargebacks", "label": "", "synonyms": []}
+    count = money | {"name": "card_payments", "currency": None}
+    metrics = [money, count]
+    claimed = ["Lost chargeback amounts", "lost chargeback", "card payment"]
+    claimed += ["chargebacks", "amount", "card payment amount"]
+    extraction = Extraction(behaviour=Behaviour.ANSWER, metrics_claimed=claimed)
+    graded = grade(make(), finished(), extraction, metrics, [REFERENCE])
+    assert graded.uncertified == ["chargebacks", "amount", "card payment amount"]
 
 
 def test_a_label_counts_when_it_is_neither_the_name_nor_a_synonym():
