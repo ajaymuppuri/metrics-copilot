@@ -63,3 +63,10 @@ Proposed rule (harness): when a change must not cost money, test each sign-in an
 - Not verified: the real `isUsingOverage` event (not documented; the name is the reviewer's, from the program), and that a `/login` sign-in works with `ANTHROPIC_CONFIG_DIR` pointed at `/dev/null/no-profiles`.
 
 [for Ajay] Your account's email is still told to the model; it is replaced by `<account>` in the two files that may be committed.
+
+## Round 2: reviewer
+
+- All 3 must-fix closed, no new findings. A fake `/login` works with `ANTHROPIC_CONFIG_DIR` at `/dev/null/no-profiles`, and an ant profile is out of reach with it (Claude Code 2.1.358, Linux, localhost stand-in).
+- Still not checked: a real run on a Mac, and the real event when usage credits take over.
+
+[for Ajay] Turning usage credits off in claude.ai is still the only sure way to rule out a charge: the harness stops at the first sign of them, but that request may be billed.
