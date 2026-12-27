@@ -6,6 +6,8 @@ readme = "README.md"
 requires-python = ">=3.12,<3.13"
 
 dependencies = [
+    # The version metrics-platform pins
+    "duckdb==1.5.6",
     "pydantic>=2.14,<3",
     "pyyaml>=6,<7",
 ]
@@ -37,6 +39,7 @@ target-version = "py312"
 # Add an entry here when you add a dependency; scripts/update_readme_packages.py renders it.
 [tool.readme-packages.purpose]
 mcp = "MCP client of the tests' stand-in for Claude Code"
+duckdb = "The knowledge graph, data/context.duckdb"
 pydantic = "Data models"
 pyyaml = "Reading YAML files"
 pytest = "Tests"
