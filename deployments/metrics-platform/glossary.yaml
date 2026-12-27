@@ -1,5 +1,5 @@
 # Words business people use that can mean more than one thing. How to add one: docs/README.md.
-# Ajay confirms every reading, default and ask-back choice, and the uncertified names at the end.
+# Ajay confirms every reading, default, team and ask-back choice, and the uncertified names at the end.
 - term: revenue
   also: [revenues, sales, turnover]
   readings:
@@ -7,10 +7,12 @@
         Net revenue, what we keep of what we sold: what we billed plus one-off purchases, minus
         discounts, credits, refunds and lost chargebacks. Chargeback fees are not subtracted.
       points_to: net_revenue
+      teams: [finance]
     - meaning: >-
         Gross billed revenue, what we put on invoices, before discounts, credits, refunds and lost
         chargebacks. One-off purchases are not part of it.
       points_to: gross_billed_revenue
+      teams: [sales]
   ask_back: true
   why: >
     What we billed and what we kept are different amounts, and neither is the obvious meaning. Ask
@@ -48,12 +50,17 @@
 # Metrics the platform doesn't certify, whose written-out names would otherwise match a term above
 # or a certified metric.
 - uncertified: monthly recurring revenue
-  also: [MRR]
+  also: [MRR, monthly recurring revenues]
 - uncertified: annual recurring revenue
   also: [ARR]
 - uncertified: average revenue per user
   also: [ARPU]
+- uncertified: average revenue per account
+  also: [average revenue per customer]
 - uncertified: revenue churn
+- uncertified: net revenue churn
+- uncertified: gross revenue churn
+- uncertified: revenue retention
 - uncertified: recurring revenue
 - uncertified: net revenue retention
   also: [NRR]

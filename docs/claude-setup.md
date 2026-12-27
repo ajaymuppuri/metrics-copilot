@@ -34,7 +34,7 @@ We don't control Claude's prompt in the app, so the server carries the rules ([A
 | Call `get_context` first | The instructions, which replace the platform's, and every tool's description |
 | Never invent a metric | `run_metric_query` and `compile_metric_query` answer `unknown_metric` with the closest certified names, and don't call the platform, if any name asked for isn't certified. A `list_metrics` search with no match says the same: don't calculate it. The instructions and descriptions add: not from other metrics either. A change, difference or share of a certified metric is fine |
 | Cite the source | A result of `run_metric_query` or `get_experiment_results` has `source`: `{certified, metrics, tables}`. The instructions and descriptions ask Claude to name it, and the time period |
-| Ask back only when the numbers differ | The instructions and `get_context`'s description: only when it says `ask_back: true` |
+| Ask back only when the numbers differ | The instructions and `get_context`'s description: only when it says `ask_back: true`. The one exception is a team's name in `named_teams` that is only an ordinary word ([ADR-0029](decisions/0029-teams-in-a-question.md)) |
 
 The certified names and the tables come from the graph, so without it the queries and results answer `graph_unavailable` instead of an answer with no source. Everything else the platform's server returns is passed on as it is.
 
@@ -54,7 +54,7 @@ The server answers by the asker's team ([ADR-0015](decisions/0015-team-aware-def
 make mcp-config USER_ID=finance-user   # adds COPILOT_USER to the entry
 ```
 
-Replace the entry with the new one, then quit the app and open it again. It needs the graph (`make graph`). Without `COPILOT_USER`, or with a user the file doesn't name, there is no team and the server works as without this; an unknown user is named in its log. The server says nothing of the team to Claude yet ([#50](https://github.com/ajaymuppuri/metrics-copilot/issues/50)).
+Replace the entry with the new one, then quit the app and open it again. It needs the graph (`make graph`). Without `COPILOT_USER`, or with a user the file doesn't name, there is no team and the server works as without this; an unknown user is named in its log. With a team, `get_context` answers an ambiguous term with the team's own reading and the assumption to state, if the [glossary](../deployments/metrics-platform/glossary.yaml) gives the team one: "revenue" is `net_revenue` for Finance and `gross_billed_revenue` for Sales. A question that names another team gets every reading with its teams instead, and the user's own reading in case the team's name is just an ordinary word, as in "revenue by product" ([ADR-0029](decisions/0029-teams-in-a-question.md)). After a change to the glossary, or an update of this repo, run `make graph`.
 
 **The stub is not security:** anyone can set any user, so it must never guard data. `make ask` and `make eval` always ask as no user, whatever `COPILOT_USER` your shell holds.
 

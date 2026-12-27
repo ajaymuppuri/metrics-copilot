@@ -49,7 +49,7 @@ def graph(platform, tmp_path_factory):
 
 
 def used_by(graph, metric):
-    return {dst for src, dst, kind, _ in graph[1] if src == metric and kind == "uses_metric"}
+    return {dst for src, dst, kind, *_ in graph[1] if src == metric and kind == "uses_metric"}
 
 
 def test_the_metrics_measures_and_tables(graph):
@@ -83,7 +83,7 @@ def test_the_metrics_a_metric_is_made_of(graph):
 
 
 def test_net_revenue_leads_to_its_table(graph):
-    edges = {(src, kind, dst) for src, dst, kind, _ in graph[1]}
+    edges = {(src, kind, dst) for src, dst, kind, *_ in graph[1]}
     measure = "measure:core_metrics_daily_revenue.gross_billed_eur"
     assert {
         ("metric:net_revenue", "uses_metric", "metric:gross_billed_revenue"),
@@ -97,7 +97,7 @@ def test_the_decision_records(graph):
     assert [node[0] for node in records] == [f"adr:{n:04}" for n in range(1, RECORDS + 1)]
     assert all(node[4] for node in records)  # each has a Decision section
     # The only descriptions of a metric, measure or table that name a record.
-    assert [(src, dst) for src, dst, kind, _ in graph[1] if kind == "explained_by"] == [
+    assert [(src, dst) for src, dst, kind, *_ in graph[1] if kind == "explained_by"] == [
         ("metric:chargeback_rate", "adr:0008"),
         ("metric:net_revenue", "adr:0008"),
     ]
@@ -115,7 +115,7 @@ def test_the_glossary_terms(graph):
     assert {term for term, held in terms.items() if held["ask_back"]} == {"term:revenue"}
     defaults = [r["points_to"] for held in terms.values() for r in held["readings"] if r["default"]]
     assert defaults == ["revenue__org_id"]
-    means = {(src, dst) for src, dst, kind, _ in graph[1] if kind == "can_mean"}
+    means = {(src, dst) for src, dst, kind, *_ in graph[1] if kind == "can_mean"}
     assert means == {
         ("term:revenue", "metric:net_revenue"),
         ("term:revenue", "metric:gross_billed_revenue"),
@@ -124,6 +124,16 @@ def test_the_glossary_terms(graph):
         ("term:org", "dimension:revenue__org_id"),
         ("term:org", "dimension:revenue__parent_org_id"),
     }
+    teams = {
+        (src, dst): json.loads(held)["teams"]
+        for src, dst, kind, _, held in graph[1]
+        if held != "{}"
+    }
+    assert set(teams) == means
+    assert {edge: held for edge, held in teams.items() if held} == {
+        ("term:revenue", "metric:net_revenue"): ["finance"],
+        ("term:revenue", "metric:gross_billed_revenue"): ["sales"],
+    }
 
 
 def test_the_teams_and_what_they_own(platform, tmp_path):
@@ -131,7 +141,7 @@ def test_the_teams_and_what_they_own(platform, tmp_path):
     build(platform, path, TERMS)
     with duckdb.connect(str(path), read_only=True) as con:
         assert team_names(con) == ["finance", "growth", "product", "sales"]
-    owners = {src: dst for src, dst, kind, _ in rows(path)[1] if kind == "owned_by"}
+    owners = {src: dst for src, dst, kind, *_ in rows(path)[1] if kind == "owned_by"}
     # finance: card_payments, chargeback_fees, chargeback_rate, chargebacks_opened, credits,
     # lost_chargebacks, net_revenue, refunds. sales: discounts, gross_billed_revenue,
     # purchases_revenue. growth: the 4 experiment metrics. product: none. 8 + 3 + 4 = 15.

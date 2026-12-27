@@ -98,6 +98,25 @@ def test_two_defaults_on_one_term_fail_the_build(tmp_path):
         build(shop(tmp_path, "country"), tmp_path / "context.duckdb", terms)
 
 
+@pytest.mark.parametrize(
+    ("first", "second", "error"),
+    [
+        ("shopkeepers", "pirates", "term:place: not a team: pirates"),
+        ("shopkeepers", "shopkeepers", "a team is on more than one reading"),
+    ],
+)
+def test_a_wrong_team_in_the_glossary_fails_the_build(tmp_path, first, second, error):
+    terms = glossary(
+        tmp_path,
+        f"points_to: sale__country, teams: [{first}]",
+        f"points_to: takings, teams: [{second}]",
+    )
+    platform = shop(tmp_path, "country", owner="shopkeepers")
+    with pytest.raises(ValueError, match=error):
+        build(platform, tmp_path / "context.duckdb", terms)
+    assert not list(tmp_path.glob("context.duckdb*"))
+
+
 @pytest.mark.parametrize("wording", ["total_sales", "Sales total", "Turnover"])
 def test_an_uncertified_name_that_a_metric_has_fails_the_build(tmp_path, wording):
     platform = shop(tmp_path, "country")

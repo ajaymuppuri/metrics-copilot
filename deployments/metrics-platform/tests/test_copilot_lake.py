@@ -129,6 +129,23 @@ def test_without_a_team_the_platform_tools_work_and_none_takes_one(platform, gra
             assert "user" not in parameter and "team" not in parameter
 
 
+def test_get_context_answers_for_the_users_team(platform, graph):
+    server = on_graph(mcp_server("copilot", DEPLOYMENT, platform), graph)
+    server = replace(server, env=server.env | {VARIABLE: "sales-user"})
+
+    async def ask():
+        params = StdioServerParameters(
+            command=server.command, args=server.args, env=dict(os.environ) | server.env
+        )
+        async with stdio_client(params) as streams, ClientSession(*streams) as session:
+            await session.initialize()
+            question = {"question": "What was our revenue?"}
+            return await session.call_tool("get_context", question)
+
+    [term] = json.loads(asyncio.run(ask()).content[0].text)["glossary"]
+    assert term["use"] == "gross_billed_revenue"
+
+
 class _NeverReached:
     async def call_tool(self, name, arguments):
         raise AssertionError(f"{name} reached the platform's server with {arguments}")

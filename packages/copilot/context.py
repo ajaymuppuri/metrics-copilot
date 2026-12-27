@@ -44,15 +44,18 @@ def _phrases(node_id: str, kind: str, name: str, properties: dict) -> list[tuple
         return [(0, name), *((0, s) for s in synonyms), (1, properties.get("label") or name)]
     if kind in ("term", "uncertified"):
         return [(0, name), *((1, other) for other in properties.get("also", []))]
+    # So that the team takes its words: "the sales team" isn't the term "sales" stands for.
+    if kind == "team":
+        return [(0, f"{name} team")]
     # A time dimension stays out: a query takes `metric_time` for it, not the graph's name.
     if kind == "dimension" and properties.get("type") != "time":
         return [(0, name), (1, name.split("__")[-1].replace("_", " "))]
     return []
 
 
-def _matches(question: str, nodes: dict) -> list[str]:
-    """The ids the question names, best first. A longer phrase takes its words, so that "net
-    revenue" doesn't also give the term "revenue".
+def _matches(question: str, nodes: dict) -> dict[str, set[range]]:
+    """The ids the question names, best first, each with where its words are. A longer phrase takes
+    its words, so that "net revenue" doesn't also give the term "revenue".
     """
     phrases = sorted(
         (-len(_words(text)), rank, node_id, _words(text))
@@ -62,13 +65,16 @@ def _matches(question: str, nodes: dict) -> list[str]:
     words = _words(question)
     taken: set[range] = set()  # where a phrase was found
     found: dict[str, tuple[int, int]] = {}
+    places: dict[str, set[range]] = {}
     for length, rank, node_id, phrase in phrases:
         for place in _find(words, phrase):
             # The same words give every node that goes by them; part of them gives none.
             if not any(other != place and set(other) & set(place) for other in taken):
                 taken.add(place)
                 found[node_id] = min(found.get(node_id, (rank, length)), (rank, length))
-    return sorted(found, key=lambda node_id: (found[node_id], node_id))
+                places.setdefault(node_id, set()).add(place)
+    order = sorted(found, key=lambda node_id: (found[node_id], node_id))
+    return {node_id: places[node_id] for node_id in order}
 
 
 def _neighbours(node_id: str, edges: dict) -> list[str]:
@@ -102,8 +108,10 @@ def _excerpt(record: str, names: list[str]) -> str:
     return "\n".join(b.strip() for b in blocks if any(_find(_words(b), p) for p in phrases))
 
 
-def _load(path: Path | None) -> tuple[dict, dict]:
-    """The graph's nodes by id, and the ids its edges lead to by (source, kind)."""
+def _load(path: Path | None) -> tuple[dict, dict, dict]:
+    """The graph's nodes by id, the ids its edges lead to by (source, kind), and the teams on its
+    `can_mean` edges by (source, destination).
+    """
     path = path or GRAPH
     if not path.exists():
         raise ContextError(f"There is no knowledge graph at {path}.")
@@ -115,18 +123,55 @@ def _load(path: Path | None) -> tuple[dict, dict]:
             ).fetchall()
         }
         edges: dict[tuple[str, str], list[str]] = {}
-        for src, kind, dst in con.execute(
-            "SELECT src, kind, dst FROM edges ORDER BY ALL"
+        teams: dict[tuple[str, str], list[str]] = {}
+        for src, kind, dst, properties in con.execute(
+            "SELECT src, kind, dst, properties::VARCHAR FROM edges ORDER BY src, kind, dst"
         ).fetchall():
             edges.setdefault((src, kind), []).append(dst)
-    return nodes, edges
+            if kind == "can_mean":
+                teams[src, dst] = json.loads(properties)["teams"]
+    return nodes, edges, teams
+
+
+def _for_team(
+    entry: dict, question: str, given: set[range], team: str, names: list[str], teams: dict
+) -> dict:
+    """The glossary `entry` of a term for a user of `team`. `given` is where the question's words
+    for the term are, `names` all the teams there are and `teams` those of each reading, by the name
+    it points to (ADR-0015, ADR-0029).
+    """
+    used = {t: points_to for points_to, listed in teams.items() for t in listed}
+    # A term no team has a reading of needs no team: its readings are the same to all.
+    if not used:
+        return entry
+    words = _words(question)
+    # "Our sales": a team's name that alone gave the term is the word for it, not the team.
+    if len({tuple(words[i] for i in place) for place in given}) == 1:
+        alone = {i for place in given for i in place}
+        words = ["" if i in alone else word for i, word in enumerate(words)]
+    named = [name for name in names if name != team and _find(words, _words(name))]
+    if not named and team not in used:
+        return entry
+    entry = entry | {"readings": [r | {"teams": teams[r["points_to"]]} for r in entry["readings"]]}
+    own = {}
+    if team in used:
+        whose, metric = team.title(), used[team]
+        assumption = (
+            f"Using {whose}'s definition of {entry['term']}, {metric}, because you're in {whose}."
+        )
+        own = {"use": metric, "assumption": assumption}
+    if not named:
+        return entry | {"ask_back": False} | own
+    # A team's name can be an ordinary word, which only Claude can tell: it gets both ways.
+    entry |= {"ask_back": any(n not in used for n in named), "named_teams": named}
+    return entry | ({"if_ordinary_word": own} if own else {})
 
 
 def certified_metrics(path: Path | None = None) -> dict[str, dict]:
     """By name, each certified metric's other names (`names`), the tables behind it and the names
     of its dimensions without their entity.
     """
-    nodes, edges = _load(path)
+    nodes, edges, _ = _load(path)
     return {
         name: {
             "names": [text for _, text in _phrases(node_id, kind, name, properties)],
@@ -140,10 +185,13 @@ def certified_metrics(path: Path | None = None) -> dict[str, dict]:
     }
 
 
-def get_context(question: str, path: Path | None = None) -> dict:
-    nodes, edges = _load(path)
+def get_context(question: str, path: Path | None = None, team: str | None = None) -> dict:
+    """What the graph holds on `question`, for a user of `team`."""
+    nodes, edges, edge_teams = _load(path)
 
-    named = _matches(question, nodes)
+    # A team takes its words but is no match of its own.
+    places = _matches(question, nodes)
+    named = [n for n in places if nodes[n][0] != "team"]
     # A question that also names one of a term's readings has said which it means.
     named = [n for n in named if not set(edges.get((n, "can_mean"), [])) & set(named)]
     # An uncertified metric only takes its words, and is told apart from what did match.
@@ -194,7 +242,16 @@ def get_context(question: str, path: Path | None = None) -> dict:
                 {k: v for k, v in r.items() if k != "default" or v} for r in properties["readings"]
             ]
             ask_back = properties["ask_back"]
-            glossary.append({"term": name, "ask_back": ask_back, "why": why, "readings": readings})
+            found = {"term": name, "ask_back": ask_back, "why": why, "readings": readings}
+            if team:
+                names = [n for k, n, _, _ in nodes.values() if k == "team"]
+                teams = {
+                    nodes[dst][1]: edge_teams[node_id, dst] for dst in edges[node_id, "can_mean"]
+                }
+                found = _for_team(found, question, places[node_id], team, names, teams)
+                if ask_back and not found["ask_back"]:
+                    del found["why"]  # it says why to ask
+            glossary.append(found)
 
     result = {
         "matches": [entry(node_id) for node_id in matches],
