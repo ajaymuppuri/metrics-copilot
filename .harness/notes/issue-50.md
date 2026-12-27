@@ -54,3 +54,10 @@
 - Without a user, the 20 golden results are the same as on `origin/main`.
 - Not checked: whether Claude follows the rule. That needs an eval run.
 - Memory: not searched again for two review points.
+
+## Round 3: reviewer
+
+- Round 2's points are settled, 0 must-fix. One suggestion: "if a team in `named_teams`" should be "if every team", for a question with two names ("What would Sales report as revenue growth?" from Finance).
+- Not checked: whether Claude follows the rule. That needs an eval run.
+- [for Ajay] Still yours to confirm: which team means which metric, the uncertified names, and the two cases under "Different from the issue" in the PR body.
+- Proposed rule (repo): a rule about a team's name in a question is also tested with two teams' names in it.
