@@ -1,5 +1,6 @@
 """The data layer of the graph: metrics, measures and dimensions from the checkout's
-semantic_manifest.json (`metricflow`), tables and columns from its manifest.json (`dbt`).
+semantic_manifest.json (`metricflow`), tables, columns and teams from its manifest.json (`dbt`).
+The teams are dbt's groups, and a metric's `meta.owner` names one (ADR-0015).
 
 Only the tables Claude may read get nodes (ADR-0005).
 """
@@ -28,6 +29,11 @@ def ingest(checkout: Path, tables: Sequence[str]) -> tuple[list[tuple], set[tupl
 
     def edge(src, kind, dst, source_type="metricflow"):
         edges.add((src, dst, kind, source_type))
+
+    if not manifest.get("groups"):
+        raise ValueError("The manifest has no groups, so there are no teams to own the metrics.")
+    for group in manifest["groups"].values():
+        node("dbt", "team", group["name"], group.get("description"))
 
     measures = {}  # measure name (unique in MetricFlow) -> its node id
     dimensions = {}  # measure name -> the dimension ids of its semantic model
@@ -72,6 +78,8 @@ def ingest(checkout: Path, tables: Sequence[str]) -> tuple[list[tuple], set[tupl
             filter=metric["filter"],
             meta=metric["config"]["meta"],
         )
+        # A missing or unknown owner has no team node, so the build fails on this edge.
+        edge(source, "owned_by", f"team:{metric['config']['meta'].get('owner')}")
         inputs = [params["numerator"], params["denominator"], *(params["metrics"] or [])]
         for other in filter(None, inputs):
             edge(source, "uses_metric", f"metric:{other['name']}")
