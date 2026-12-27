@@ -67,7 +67,7 @@ def test_an_unknown_word_leads_to_the_terms(graph):
 
     assert result["matches"] == []
     assert result["terms"] == ["conversion", "org", "revenue"]
-    assert "call get_context again with that term" in result["message"]
+    assert "with the same question, using that term in place of the word" in result["message"]
 
 
 def test_a_term_is_left_out_when_its_reading_is_named(graph):

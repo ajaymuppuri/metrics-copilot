@@ -40,3 +40,8 @@
 - The new no-match answer changes nothing else: the 20 golden questions and 26 others give the same matches as before. It costs about 33 tokens more.
 - [for Ajay] An unlisted word next to a listed one still goes unnoticed: "income and refunds" gives refunds only, without the terms.
 - [for Ajay] "MRR" matches nothing, but "monthly recurring revenue" written out matches the term revenue and asks back net or gross, without saying that MRR isn't certified. This was so before round 3. A draft trap eval with the words written out would show in #27 whether Claude still refuses.
+
+## Round 4: implementer
+
+- The no-match message now says to call again with the same question, using the term in place of the word: calling with the term alone asked back net or gross although the user had said net. Checked on a built graph: "net income" gives no match and the terms, "net revenue" gives `net_revenue` with nothing to ask.
+- Memory: searched "does Claude ask back when the question says net revenue"; nothing helped.

@@ -14,7 +14,7 @@ MATCHES = 5
 NODES = 20  # matches and related together
 NO_MATCH = (
     "The question names no metric or glossary term as this server knows them. "
-    "If a word in it means the same as one of `terms`, call get_context again with that term. "
+    "If a word in it means the same as one of `terms`, call get_context again with the same question, using that term in place of the word. "
     "`certified_metrics` lists every metric there is: use one if it fits. If none does, no "
     "certified metric covers the question: say so, and don't calculate one."
 )
