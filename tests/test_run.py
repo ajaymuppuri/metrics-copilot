@@ -13,7 +13,6 @@ from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
-from evals.agent import NO_CREDENTIALS
 from evals.extract import Extraction, ExtractionError
 from evals.grade import Verdict
 from evals.judge import Checked, JudgeError, Judgement, Score, Scored
@@ -24,7 +23,6 @@ from evals.run import (
     JudgeReason,
     NothingToRun,
     candidate_queries,
-    cost,
     main,
     run_all,
     select,
@@ -32,6 +30,7 @@ from evals.run import (
 from evals.spec import Behaviour, Eval, Status
 from evals.transcript import ModelRequest, Outcome, ToolCall, Transcript, Usage
 
+from evals import claude
 from evals import run as run_module
 
 COLUMNS = ["metric_time__month", "net_sales"]
@@ -72,6 +71,7 @@ def transcript(question, outcome=Outcome.COMPLETED, calls=None, text="5 EUR."):
         tool_calls=list(calls),
         requests=[ModelRequest(usage=Usage(input=1000, output=100))],
         seconds=2.0,
+        cost_usd=0.003,
     )
 
 
@@ -118,7 +118,7 @@ class Fakes:
     def reference(self, platform, queries):
         return METRICS, [dict(REFERENCE) for _ in queries]
 
-    def extract(self, client, question, answer):
+    def extract(self, question, answer):
         default = Extraction(behaviour=Behaviour.ANSWER, metrics_claimed=["net sales"])
         return self._give(self.extractions, question, default)
 
@@ -126,7 +126,7 @@ class Fakes:
         self.described.append(eval.id)
         return [{}]
 
-    def judge(self, client, eval, answer, results, sources):
+    def judge(self, eval, answer, results, sources):
         self.judged.append(eval.id)
         return self._give(self.judgements, eval.id, judged())
 
@@ -137,7 +137,7 @@ def fakes(monkeypatch):
 
 
 def run_evals(tmp_path, evals, runs=1):
-    harness = Harness(None, None, "claude-sonnet-5-6", None, None, tmp_path)
+    harness = Harness(None, None, "claude-sonnet-5-6", tmp_path)
     hashes = {e.id: f"hash of {e.id}" for e in evals}
     return asyncio.run(run_all(harness, evals, runs, hashes))
 
@@ -155,8 +155,7 @@ def test_a_right_answer_is_recorded_whole(tmp_path, fakes):
     assert [(c.name, c.input) for c in result.tool_calls] == [("run_metric_query", QUERY)]
     assert result.final_answer == "5 EUR."
     assert (result.tokens, result.seconds) == (Usage(input=1000, output=100), 2.0)
-    # 1000 * $2 and 100 * $10, per million
-    assert result.cost_usd == pytest.approx(0.003)
+    assert result.cost_usd == 0.003  # as Claude Code gave it
     saved = Transcript.model_validate_json((tmp_path / "an-eval.1.json").read_text())
     assert saved == transcript("an-eval")
 
@@ -244,9 +243,9 @@ def test_one_failure_does_not_stop_the_others(tmp_path, fakes):
     assert sorted(p.name for p in tmp_path.iterdir()) == ["a.1.json", "c.1.json"]
 
 
-def test_at_most_four_run_at_a_time(tmp_path, fakes):
+def test_at_most_two_run_at_a_time(tmp_path, fakes):
     results = run_evals(tmp_path, [make_eval(f"e{n}") for n in range(5)], runs=2)
-    assert CONCURRENCY == fakes.most == 4
+    assert CONCURRENCY == fakes.most == 2
     assert [(r.id, r.run) for r in results[:3]] == [("e0", 1), ("e0", 2), ("e1", 1)]
     assert len(list(tmp_path.iterdir())) == 10
 
@@ -281,28 +280,6 @@ def test_two_calls_that_match_together_are_both_recorded():
         call([[1.0]], ["refunds"], n=3),
     ]
     assert graded_queries(both, *calls, results=(reference,)) == [{"n": 2}, {"n": 3}]
-
-
-@pytest.mark.parametrize(
-    ("model", "usage", "usd"),
-    [
-        # $2, $10, $2.50 and $0.10 per million
-        ("claude-sonnet-5-6", Usage(input=1_000_000, output=1_000_000), 12.0),
-        ("claude-sonnet-5-6", Usage(cache_write=1_000_000, cache_read=1_000_000), 2.60),
-        # 100,000 prompt tokens is still the short price: 100,000 * $0.10
-        ("claude-haiku-5-5", Usage(input=100_000), 0.01),
-        # one more, cache reads among them: 50,000 * $0.50 + 50,001 * $0.05
-        ("claude-haiku-5-5", Usage(input=50_000, cache_read=50_001), 0.02750005),
-    ],
-)
-def test_cost(model, usage, usd):
-    assert cost(model, [ModelRequest(usage=usage)]) == pytest.approx(usd)
-
-
-def test_each_request_is_priced_on_its_own_and_an_unknown_model_has_no_price():
-    requests = [ModelRequest(usage=Usage(input=60_000))] * 2
-    assert cost("claude-haiku-5-5", requests) == pytest.approx(0.012)  # 2 * 60,000 * $0.10
-    assert cost("some-model", requests) is None
 
 
 def test_what_is_selected():
@@ -347,9 +324,6 @@ def add_eval(deployment, id, status=Status.APPROVED):
     path.write_text(EVAL_FILE.format(id=id, status=status, reviewed=reviewed))
 
 
-KEYED = SimpleNamespace(api_key="test", auth_token=None, credentials=None)
-
-
 @pytest.fixture
 def platform(tmp_path, fakes, monkeypatch):
     """`main` without a checkout: the platform, the server and this repo's commit are replaced."""
@@ -371,8 +345,13 @@ def platform(tmp_path, fakes, monkeypatch):
     return found
 
 
+@pytest.fixture(autouse=True)
+def signed_in(monkeypatch):
+    monkeypatch.setattr(claude, "check_ready", lambda: "")
+
+
 def eval_main(deployment, *argv):
-    main([str(deployment), *argv], agent=KEYED, grader=KEYED)
+    main([str(deployment), *argv])
 
 
 def test_a_run_writes_both_files_and_the_transcripts(tmp_path, deployment, platform):
@@ -396,11 +375,27 @@ def test_a_run_writes_both_files_and_the_transcripts(tmp_path, deployment, platf
         "uncommitted": False,
         "only": [],
         "limit": None,
-        "concurrency": 4,
+        "concurrency": 2,
+        "stopped": None,
         "server": "mcp/server.py",
     }
     assert "| correctness pass rate | 1/1 (100%) |" in (folder / "report.md").read_text()
     assert (tmp_path / "data" / "transcripts" / "first" / "a.1.json").is_file()
+
+
+def test_the_accounts_address_is_in_neither_file(deployment, platform, fakes, monkeypatch):
+    address = "someone@example.invalid"
+    monkeypatch.setattr(claude, "check_ready", lambda: address)
+    add_eval(deployment, "a")
+    fakes.transcripts["a"] = transcript("a", text=f"Sent to {address}.")
+    fakes.judgements["a"] = JudgeError(f"The answer names {address}.")
+    with pytest.raises(SystemExit):
+        eval_main(deployment, "--name", "first")
+
+    folder = deployment / "evals" / "runs" / "first"
+    for name in ("results.json", "report.md"):
+        written = (folder / name).read_text()
+        assert address not in written and "<account>" in written
 
 
 def test_an_error_still_writes_the_report_and_exits_1(deployment, platform, fakes):
@@ -451,13 +446,60 @@ def test_no_approved_eval_is_said_and_exits_1(deployment):
         eval_main(deployment)
 
 
-def test_missing_credentials_are_said_and_exit_1(deployment):
+def test_no_sign_in_is_said_and_exits_1(deployment, monkeypatch):
     add_eval(deployment, "a")
-    none = SimpleNamespace(api_key=None, auth_token=None, credentials=None)
+
+    def signed_out():
+        raise claude.ClaudeError(claude.NOT_SIGNED_IN)
+
+    monkeypatch.setattr(claude, "check_ready", signed_out)
     with pytest.raises(SystemExit) as stopped:
-        main([str(deployment)], agent=none)
-    assert stopped.value.code == NO_CREDENTIALS
+        eval_main(deployment)
+    assert stopped.value.code == claude.NOT_SIGNED_IN
     assert not (deployment / "evals" / "runs").exists()
+
+
+def test_the_run_says_it_uses_the_plan(deployment, platform, capsys):
+    add_eval(deployment, "a")
+    eval_main(deployment, "--name", "first")
+    assert "counts against its usage limits" in capsys.readouterr().out
+
+
+HIT = "You've hit your weekly limit"
+
+
+def limited(fakes, where, id):
+    """The usage limit is reached at one of an eval run's three calls of Claude."""
+    error = claude.UsageLimit(HIT)
+    if where == "answer":
+        given = transcript(id, Outcome.ERROR, calls=(), text="")
+        update = {"usage_limit": True, "error": f"UsageLimit: {HIT}"}
+        fakes.transcripts[id] = given.model_copy(update=update)
+    elif where == "extraction":
+        fakes.extractions[id] = error
+    else:
+        fakes.judgements[id] = error
+
+
+@pytest.mark.parametrize("where", ["answer", "extraction", "judge"])
+def test_at_the_usage_limit_no_more_runs_start_and_what_ran_is_kept(
+    deployment, platform, fakes, monkeypatch, capsys, where
+):
+    monkeypatch.setattr(run_module, "CONCURRENCY", 1)
+    for id in "abcd":
+        add_eval(deployment, id)
+    limited(fakes, where, "b")
+    with pytest.raises(SystemExit) as stopped:
+        eval_main(deployment, "--name", "first")
+
+    assert stopped.value.code == 1
+    folder = deployment / "evals" / "runs" / "first"
+    data = json.loads((folder / "results.json").read_text())
+    assert [(r["id"], r["correctness"]) for r in data["results"]] == [("a", "pass"), ("b", "error")]
+    assert HIT in data["stopped"] and "2 of 4 eval runs were not started" in data["stopped"]
+    assert "a partial run:" in (folder / "report.md").read_text()
+    assert HIT in (folder / "report.md").read_text()
+    assert "STOPPED: the plan's usage limit was reached" in capsys.readouterr().out
 
 
 @pytest.mark.parametrize("name", ["a/b", "..", ".hidden"])
@@ -605,17 +647,15 @@ def test_the_hashes_are_of_the_golden_and_the_behaviour_evals_files(tmp_path):
     assert hashes()["a"] != before["a"]
 
 
-def test_the_cost_and_the_calls_of_a_record_are_of_the_whole_run(tmp_path, fakes):
+def test_the_calls_of_a_record_are_all_of_the_run(tmp_path, fakes):
     given = transcript("an-eval", calls=[call(**QUERY).model_copy(update={"seconds": 1.5})])
     failed = ToolCall(name="describe_metric", input={}, result="no", is_error=True)
     fakes.transcripts["an-eval"] = given.model_copy(
         update={
-            "requests": given.requests * 2,
             "tool_calls": [*given.tool_calls, failed],
         }
     )
     [result] = run_evals(tmp_path, [make_eval()])
-    assert result.cost_usd == pytest.approx(0.006)  # 2 * (1000 * $2 + 100 * $10), per million
     assert [(c.seconds, c.is_error) for c in result.tool_calls] == [(1.5, False), (0.0, True)]
 
 
@@ -629,17 +669,9 @@ def test_a_reply_cut_off_at_the_token_limit_is_not_judged(tmp_path, fakes):
     assert fakes.judged == []
 
 
-def test_cache_writes_count_towards_a_long_prompt():
-    # 50,001 written and 50,000 read is over 100,000: 50,001 * $0.625 + 50,000 * $0.50
-    usage = Usage(input=50_000, cache_write=50_001)
-    assert cost("claude-haiku-5-5", [ModelRequest(usage=usage)]) == pytest.approx(0.056250625)
-
-
 def test_the_judge_gets_the_answer_the_results_and_the_sources(tmp_path, fakes, monkeypatch):
     given = []
-    monkeypatch.setattr(
-        run_module, "judge", lambda client, eval, *rest: given.append(rest) or judged()
-    )
+    monkeypatch.setattr(run_module, "judge", lambda eval, *rest: given.append(rest) or judged())
     run_evals(tmp_path, [make_eval()])
     assert given == [("5 EUR.", [REFERENCE], [{}])]
 

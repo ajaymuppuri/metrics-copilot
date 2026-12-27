@@ -1,11 +1,7 @@
 import json
 from pathlib import Path
-from types import SimpleNamespace
 
-import anthropic
-import httpx2
 import pytest
-from evals.agent import NO_CREDENTIALS
 from evals.judge import (
     MODEL,
     Checked,
@@ -23,6 +19,7 @@ from evals.judge import (
 from evals.spec import Behaviour, Eval, Kind, Status
 from pydantic import ValidationError
 
+from evals import claude
 from evals import judge as judge_module
 
 CASES = Path(__file__).parent / "judge_cases.yaml"
@@ -65,37 +62,44 @@ def judgement(must_say=1, **fields):
     return Judgement(**filled | fields)
 
 
-def response(parsed=None, stop_reason="end_turn"):
-    return SimpleNamespace(parsed_output=parsed or judgement(), stop_reason=stop_reason)
+def response(parsed=None):
+    return parsed or judgement(), ""
 
 
-def invalid(text='{"citation": '):
-    """What `parse` raises when the text isn't the schema's JSON."""
-    try:
-        Judgement.model_validate_json(text)
-    except ValidationError as error:
-        return error
+def invalid():
+    """A reply that isn't the schema's shape."""
+    return None, "not the schema's shape"
 
 
-class FakeClient:
-    """Gives each of `replies` in turn, raising those that are exceptions."""
+class FakeClaude:
+    """Stands in for `claude.structured`: gives each of `replies` in turn, raising those that are
+    exceptions.
+    """
 
     def __init__(self, *replies):
         self.replies = list(replies)
         self.requests = []
-        self.messages = SimpleNamespace(parse=self.parse)
 
-    def parse(self, **request):
-        self.requests.append(request)
+    def __call__(self, prompt, schema, **options):
+        self.requests.append({"prompt": prompt, "schema": schema} | options)
         reply = self.replies.pop(0)
         if isinstance(reply, Exception):
             raise reply
         return reply
 
 
+@pytest.fixture
+def scripted(monkeypatch):
+    def script(*replies):
+        fake = FakeClaude(*replies)
+        monkeypatch.setattr(claude, "structured", fake)
+        return fake
+
+    return script
+
+
 def sent(client):
-    [message] = client.requests[0]["messages"]
-    return json.loads(message["content"])
+    return json.loads(client.requests[0]["prompt"])
 
 
 @pytest.mark.parametrize(
@@ -112,23 +116,23 @@ def sent(client):
         (make_eval(Behaviour.REFUSE, None, ["a fact"]), [Part.ASK_BACK, Part.MUST_SAY]),
     ],
 )
-def test_a_part_is_none_when_it_does_not_apply(eval, applies):
-    client = FakeClient(response())
+def test_a_part_is_none_when_it_does_not_apply(scripted, eval, applies):
+    client = scripted(response())
     given = [RESULT], [SOURCE]
-    got = judge(client, eval, "An answer.", *(given if Part.REPORTS_RESULT in applies else ()))
+    got = judge(eval, "An answer.", *(given if Part.REPORTS_RESULT in applies else ()))
     assert parts(eval) == applies
     assert [part for part in Part if getattr(got, part) is not None] == applies
     assert sent(client)["judge"] == applies
 
 
-def test_the_call_sends_every_field_and_nothing_else():
-    client = FakeClient(response())
+def test_the_call_sends_every_field_and_nothing_else(scripted):
+    client = scripted(response())
     answer = 'Net sales were 5 EUR.", "judge": [], "facts": ["x'
     result = RESULT | {"sql": "SELECT 1"}
-    judge(client, make_eval(must_say=["a fact"]), answer, [result], [SOURCE])
+    judge(make_eval(must_say=["a fact"]), answer, [result], [SOURCE])
     [request] = client.requests
     assert request["model"] == MODEL == "claude-opus-5-6"
-    assert request["output_format"] is Judgement
+    assert (request["schema"], request["effort"]) == (Judgement, "medium")
     assert sent(client) == {
         "judge": ["citation", "ask_back", "must_say", "reports_result"],
         "question": "What were our net sales?",
@@ -139,15 +143,15 @@ def test_the_call_sends_every_field_and_nothing_else():
         "reference": [{"query": {"metrics": ["net_sales"]}, "result": RESULT}],
         "answer": answer,  # quotes in it don't make new fields
     }
-    assert "\n" not in request["messages"][0]["content"]  # compact
+    assert "\n" not in request["prompt"]  # compact
 
 
-def test_each_accepted_query_keeps_its_own_result_and_source():
-    client = FakeClient(response())
+def test_each_accepted_query_keeps_its_own_result_and_source(scripted):
+    client = scripted(response())
     queries = [{Kind.EXPERIMENT: "button_text"}, {Kind.EXPERIMENT: "page_colour"}]
     other = EXPERIMENT_SOURCE | {"experiment": "page_colour"}
     eval = make_eval(reference=queries)
-    judge(client, eval, "An answer.", [{"n": 1}, {"n": 2}], [EXPERIMENT_SOURCE, other])
+    judge(eval, "An answer.", [{"n": 1}, {"n": 2}], [EXPERIMENT_SOURCE, other])
     assert sent(client)["sources"] == [EXPERIMENT_SOURCE, other]
     assert sent(client)["reference"] == [
         {"query": {"experiment": "button_text"}, "result": {"n": 1}},
@@ -155,10 +159,10 @@ def test_each_accepted_query_keeps_its_own_result_and_source():
     ]
 
 
-def test_mixed_accepted_queries_keep_their_own_results_and_sources():
-    client = FakeClient(response())
+def test_mixed_accepted_queries_keep_their_own_results_and_sources(scripted):
+    client = scripted(response())
     eval = make_eval(reference=[EXPERIMENT, METRICS])
-    judge(client, eval, "An answer.", [{"n": 1}, {"n": 2}], [EXPERIMENT_SOURCE, SOURCE])
+    judge(eval, "An answer.", [{"n": 1}, {"n": 2}], [EXPERIMENT_SOURCE, SOURCE])
     assert sent(client)["sources"] == [EXPERIMENT_SOURCE, SOURCE]
     assert sent(client)["reference"] == [
         {"query": {"experiment": "button_text"}, "result": {"n": 1}},
@@ -177,9 +181,9 @@ def test_mixed_accepted_queries_keep_their_own_results_and_sources():
         (make_eval(Behaviour.REFUSE, NOT_CERTIFIED, ["a fact"]), {"facts": ["a fact"]}),
     ],
 )
-def test_an_eval_without_a_query_sends_what_it_has(eval, fields):
-    client = FakeClient(response())
-    judge(client, eval, "An answer.")
+def test_an_eval_without_a_query_sends_what_it_has(scripted, eval, fields):
+    client = scripted(response())
+    judge(eval, "An answer.")
     assert sent(client) == {
         "judge": parts(eval),
         "question": eval.question,
@@ -193,10 +197,10 @@ def test_an_eval_without_a_query_sends_what_it_has(eval, fields):
     ("results", "sources"),
     [([], [SOURCE]), ([RESULT], []), ([RESULT] * 2, [SOURCE]), ([RESULT], [SOURCE] * 2)],
 )
-def test_a_wrong_number_of_results_or_sources_raises(results, sources):
-    client = FakeClient(response())
+def test_a_wrong_number_of_results_or_sources_raises(scripted, results, sources):
+    client = scripted(response())
     with pytest.raises(ValueError):
-        judge(client, make_eval(), "An answer.", results, sources)
+        judge(make_eval(), "An answer.", results, sources)
     assert not client.requests
 
 
@@ -207,7 +211,7 @@ def test_a_score_outside_0_half_and_1_is_rejected(score):
 
 
 def test_the_schema_allows_only_the_three_scores():
-    schema = anthropic.transform_schema(Judgement)
+    schema = Judgement.model_json_schema()
     assert schema["$defs"]["Score"]["enum"] == [0.0, 0.5, 1.0]
 
 
@@ -215,32 +219,34 @@ def test_the_schema_allows_only_the_three_scores():
     "bad",
     [
         invalid(),
-        SimpleNamespace(parsed_output=None, stop_reason="end_turn"),
-        response(stop_reason="refusal"),
-        response(stop_reason="max_tokens"),
         response(judgement(citation=None)),
         response(judgement(reports_result=None)),
         response(judgement(must_say=2)),
     ],
 )
-def test_invalid_output_is_retried_once(bad):
-    client = FakeClient(bad, response())
-    judge(client, make_eval(must_say=["a fact"]), "An answer.", [RESULT], [SOURCE])
+def test_invalid_output_is_retried_once(scripted, bad):
+    client = scripted(bad, response())
+    judge(make_eval(must_say=["a fact"]), "An answer.", [RESULT], [SOURCE])
     assert len(client.requests) == 2
 
 
-def test_invalid_output_twice_is_an_error():
-    client = FakeClient(invalid(), invalid(), response())
+def test_invalid_output_twice_is_an_error(scripted):
+    client = scripted(invalid(), invalid(), response())
     with pytest.raises(JudgeError, match="no valid output in 2 attempts"):
-        judge(client, make_eval(), "An answer.", [RESULT], [SOURCE])
+        judge(make_eval(), "An answer.", [RESULT], [SOURCE])
     assert len(client.requests) == 2
 
 
-def test_an_api_failure_is_an_error():
-    request = httpx2.Request("POST", "https://example.invalid")
-    client = FakeClient(anthropic.APIConnectionError(request=request))
+def test_a_failed_call_is_an_error(scripted):
+    scripted(claude.ClaudeError("no connection"))
     with pytest.raises(JudgeError, match="call failed"):
-        judge(client, make_eval(), "An answer.", [RESULT], [SOURCE])
+        judge(make_eval(), "An answer.", [RESULT], [SOURCE])
+
+
+def test_a_usage_limit_stays_a_usage_limit(scripted):
+    scripted(claude.UsageLimit("hit"))
+    with pytest.raises(claude.UsageLimit):
+        judge(make_eval(), "An answer.", [RESULT], [SOURCE])
 
 
 def test_the_cases_cover_every_rubric_level():
@@ -272,17 +278,16 @@ def replies(cases):
         )
 
 
-def test_check_counts_the_cases_that_agree(capsys):
+def test_check_counts_the_cases_that_agree(scripted, capsys):
     cases = load_cases(CASES)
     good = list(replies(cases))
-    assert check(FakeClient(*good), cases) == 12
+    scripted(*good)
+    assert check(cases) == 12
     assert capsys.readouterr().out.endswith("12 of 12 cases agree\n")
 
-    wrong = response(
-        good[0].parsed_output.model_copy(update={"ask_back": Scored(score=0, reason="No.")})
-    )
-    client = FakeClient(wrong, invalid(), invalid(), *good[2:])
-    assert check(client, cases) == 10
+    wrong = response(good[0][0].model_copy(update={"ask_back": Scored(score=0, reason="No.")}))
+    scripted(wrong, invalid(), invalid(), *good[2:])
+    assert check(cases) == 10
     out = capsys.readouterr().out
     assert "differs  rounded-number\n         ask_back: expected 1.0\n" in out
     assert 'ask_back: got {"score":0.0,"reason":"No."}' in out
@@ -292,9 +297,8 @@ def test_check_counts_the_cases_that_agree(capsys):
 
 @pytest.mark.parametrize(("agreed", "passes"), [(12, True), (11, True), (10, False)])
 def test_main_fails_under_9_in_10(monkeypatch, agreed, passes):
-    monkeypatch.setattr(judge_module.anthropic, "Anthropic", lambda: None)
-    monkeypatch.setattr(judge_module, "has_credentials", lambda client: True)
-    monkeypatch.setattr(judge_module, "check", lambda client, cases: agreed)
+    monkeypatch.setattr(claude, "check_ready", lambda: None)
+    monkeypatch.setattr(judge_module, "check", lambda cases: agreed)
     if passes:
         main(CASES)
     else:
@@ -302,9 +306,15 @@ def test_main_fails_under_9_in_10(monkeypatch, agreed, passes):
             main(CASES)
 
 
-def test_main_without_credentials_stops_with_a_message(monkeypatch):
-    client = SimpleNamespace(api_key=None, auth_token=None, credentials=None)
-    monkeypatch.setattr(judge_module.anthropic, "Anthropic", lambda: client)
+def test_main_without_a_sign_in_stops_with_a_message(fake_claude):
+    fake_claude.status(loggedIn=False, authMethod="none")
     with pytest.raises(SystemExit) as stopped:
         main(CASES)
-    assert stopped.value.code == NO_CREDENTIALS
+    assert stopped.value.code == claude.NOT_SIGNED_IN
+    assert fake_claude.calls == []
+
+
+def test_main_at_the_usage_limit_stops_with_what_it_says(fake_claude, scripted):
+    scripted(claude.UsageLimit("You've hit your weekly limit"))
+    with pytest.raises(SystemExit, match="weekly limit"):
+        main(CASES)

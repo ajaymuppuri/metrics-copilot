@@ -40,7 +40,7 @@ class ModelRequest(Record):
 
     text: str = ""  # the last request's text is the final answer
     usage: Usage = Usage()
-    # The SDK's waits and retries included. A request that fails for good has no entry.
+    # Claude Code's waits and retries included. A request that fails for good has no entry.
     seconds: float = 0.0
 
 
@@ -54,6 +54,9 @@ class Transcript(Record):
     stop_reason: str | None = None
     requests: list[ModelRequest] = []
     seconds: float = 0.0
+    # What the same tokens would cost on the API, as Claude Code estimates it. A plan isn't charged.
+    cost_usd: float | None = None
+    usage_limit: bool = False  # the `error` is that the plan's usage limit is reached
 
     @property
     def total_usage(self) -> Usage:

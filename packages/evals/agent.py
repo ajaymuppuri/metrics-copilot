@@ -1,7 +1,7 @@
 """Run one question as a user would in Claude, with an MCP server's tools, and record it.
 
-`run_question` starts the server over stdio and runs the Messages API tool loop until Claude stops.
-It grades nothing: it returns the Transcript that grading reads.
+`run_question` has Claude Code answer it with the server's tools and no others (ADR-0023), and
+reads what it did from the events. It grades nothing: it returns the Transcript that grading reads.
 
     python -m evals.agent <deployment folder> "<question>"    (`make ask Q="..."`)
 """
@@ -9,17 +9,14 @@ It grades nothing: it returns the Transcript that grading reads.
 import asyncio
 import datetime as dt
 import json
+import os
 import sys
 import textwrap
 import time
-from collections import deque
 from pathlib import Path
+from typing import Any
 
-from anthropic import Anthropic, AsyncAnthropic
-from anthropic.lib.tools.mcp import async_mcp_tool
-from mcp import ClientSession, StdioServerParameters
-from mcp.client.stdio import stdio_client
-
+from evals import claude
 from evals.platform import Platform, PlatformError, find
 from evals.transcript import ModelRequest, Outcome, ToolCall, Transcript, Usage
 
@@ -28,179 +25,165 @@ EFFORT = "medium"
 # A judgement, not measured: an answer should take 3 to 5 requests (find the metric, read about it,
 # query it, answer), and this leaves room for retries. Check it against the first baseline run.
 MAX_REQUESTS = 15
-# Per reply, thinking included: a round number, far more than an answer needs. Above about 21,000
-# the SDK insists on streaming.
-MAX_TOKENS = 16_000
-# For the server's start and for each of its calls. A server that hangs would stop the run for good.
-MCP_TIMEOUT_SECONDS = 60.0
-NO_CREDENTIALS = (
-    "No Anthropic credentials. Run `ant auth login` or set ANTHROPIC_API_KEY (never commit a key)."
-)
+# How Claude Code starts the text it gives the model in place of a result that is too long. The
+# model has no tool to read the rest with.
+CUT_OFF = ("<persisted-output>", "Error: result (")
 
 
-def has_credentials(client: Anthropic | AsyncAnthropic) -> bool:
-    """Whether the SDK found any in the environment or an `ant auth login` profile."""
-    return bool(client.api_key or client.auth_token or client.credentials)
-
-
-def platform_server(platform: Platform) -> StdioServerParameters:
+def platform_server(platform: Platform) -> claude.Server:
     """The data platform's own MCP server, on the connected lake."""
-    # The server has no use for this process's Anthropic credentials.
-    env = {k: v for k, v in platform.env().items() if not k.startswith("ANTHROPIC_")}
+    env = {k: v for k, v in platform.env().items() if os.environ.get(k) != v}
     script = platform.checkout / "packages" / "mcp_server" / "server.py"
-    return StdioServerParameters(command=str(platform.python), args=[str(script)], env=env)
+    return claude.Server(command=str(platform.python), args=[str(script)], env=env)
+
+
+class _Recorder:
+    """Builds the requests and tool calls from the events of one `claude -p`, timing each."""
+
+    def __init__(self, server: claude.Server):
+        self.prefix = f"mcp__{server.name}__"
+        self.requests: list[dict[str, Any]] = []  # in the order they were made
+        self.asked: dict[str, tuple[str, dict, int, float]] = {}  # by tool_use id
+        # By tool_use id, in the order Claude asked: results of calls made together come in any.
+        self.calls: dict[str, ToolCall | None] = {}
+        self.started = None  # when the server was connected and the question went out
+        self.mark = 0.0  # when the last request or tool result ended
+
+    def __call__(self, event: dict[str, Any]) -> None:
+        now = time.monotonic()
+        kind = event.get("type")
+        if kind == "system" and event.get("subtype") == "init":
+            self.started = self.mark = now
+        elif event.get("parent_tool_use_id"):
+            return  # of a subagent, which there is none of
+        elif kind == "stream_event":
+            self._stream(event["event"], now)
+        elif kind == "assistant" and event["message"].get("model") != "<synthetic>":
+            # One block at a time. A synthetic message is Claude Code's own error text.
+            for block in event["message"]["content"]:
+                if block["type"] == "text":
+                    self.requests[-1]["text"] += block["text"]
+                elif block["type"] == "tool_use":
+                    name = block["name"].removeprefix(self.prefix)
+                    asked = (name, block["input"], len(self.requests) - 1, now)
+                    self.asked[block["id"]] = asked
+                    self.calls[block["id"]] = None
+        elif kind == "user" and isinstance(event["message"]["content"], list):
+            self._results(event, now)
+
+    def _stream(self, event: dict[str, Any], now: float) -> None:
+        """The API's own events, which hold the tokens: those of `assistant` are a first count."""
+        if event["type"] == "message_start":
+            usage = event["message"]["usage"]
+            self.requests.append({"text": "", "usage": dict(usage), "stop": None, "seconds": 0.0})
+        elif event["type"] == "message_delta":
+            request = self.requests[-1]
+            request["usage"] |= {k: v for k, v in event["usage"].items() if v is not None}
+            request["stop"] = event["delta"].get("stop_reason")
+        elif event["type"] == "message_stop":
+            self.requests[-1]["seconds"] = now - self.mark
+            self.mark = now
+
+    def _results(self, event: dict[str, Any], now: float) -> None:
+        meta = {m["id"]: m for m in event.get("tool_result_meta", [])}
+        for block in event["message"]["content"]:
+            if block["type"] != "tool_result" or block["tool_use_id"] not in self.asked:
+                continue
+            name, tool_input, request, since = self.asked.pop(block["tool_use_id"])
+            content = block.get("content") or ""
+            if not isinstance(content, str):
+                content = "\n".join(c["text"] for c in content if c["type"] == "text")
+            source = meta.get(block["tool_use_id"], {}).get("mcp_error_source")
+            is_error = bool(block.get("is_error")) or content.startswith(CUT_OFF)
+            # An error with no source never reached the server, as for an unknown tool.
+            reached = source or not is_error
+            self.calls[block["tool_use_id"]] = ToolCall(
+                name=name,
+                input=tool_input,
+                result=content,
+                is_error=is_error,
+                request=request,
+                seconds=now - since if reached else 0.0,
+            )
+            self.mark = now
+            # A tool's own error goes back to the model. A server that is gone or hangs doesn't.
+            if source == "downstream_unreachable":
+                raise claude.ClaudeError(f"the MCP server failed: {content}")
 
 
 async def run_question(
     question: str,
-    server: StdioServerParameters,
+    server: claude.Server,
     *,
     model: str = MODEL,
-    client: AsyncAnthropic | None = None,
-    mcp_timeout: float = MCP_TIMEOUT_SECONDS,
+    timeout: float = claude.TIMEOUT_SECONDS,
 ) -> Transcript:
-    """One question, one turn. A failure of the API or the server is an outcome, not an exception."""
-    client = client or AsyncAnthropic()
-    calls: list[ToolCall] = []
-    requests: list[ModelRequest] = []
-    reply = None
-    failure: BaseException | None = None
-    seconds = 0.0
+    """One question, one turn. A failure of the call or the server is an outcome, not an
+    exception. A server that isn't connected stops the call before Claude is asked.
+    """
+    recorder = _Recorder(server)
+    result: dict[str, Any] = {}
+    error = None
+    usage_limit = False
     try:
-        async with (
-            stdio_client(server) as streams,
-            ClientSession(*streams, read_timeout_seconds=mcp_timeout) as session,
-        ):
-            instructions = (await session.initialize()).instructions
-            mcp = _Session(session)
-            tools = [async_mcp_tool(t, mcp) for t in (await session.list_tools()).tools]
-            # The server is already running in Claude, so its start and stop aren't timed.
-            started = asked = time.monotonic()
-            try:
-                runner = client.beta.messages.tool_runner(
-                    model=model,
-                    max_tokens=MAX_TOKENS,
-                    output_config={"effort": EFFORT},
-                    # The app's prompt isn't ours (ADR-0006), so no other help is added.
-                    system=f"Today is {dt.date.today().isoformat()}.\n\n{instructions or ''}".strip(),
-                    messages=[{"role": "user", "content": question}],
-                    tools=tools,
-                    max_iterations=MAX_REQUESTS,
-                    # Every request carries the whole conversation: nothing is kept on the server.
-                    thread=False,
-                )
-                async for reply in runner:
-                    requests.append(
-                        ModelRequest(
-                            text=_text(reply),
-                            usage=_usage(reply.usage),
-                            seconds=time.monotonic() - asked,
-                        )
-                    )
-                    if reply.stop_reason != "tool_use":
-                        continue  # the runner stops here, and runs no tool of this reply
-                    # Runs the tools once: the runner sends this same response back to the model.
-                    response = await runner.generate_tool_call_response()
-                    calls += _calls(reply, response, len(requests) - 1, mcp.timings)
-                    if mcp.failure:
-                        failure = mcp.failure
-                        break
-                    asked = time.monotonic()
-            finally:
-                seconds = time.monotonic() - started
-    except Exception as error:  # noqa: BLE001 - one failed run must not stop an eval run
-        failure = error
-    stop_reason = reply.stop_reason if reply else None
+        result = await claude.run(
+            question,
+            model=model,
+            effort=EFFORT,
+            # Claude Code adds the server's instructions itself, and the app's prompt isn't ours
+            # (ADR-0006), so no other help is added.
+            system=f"Today is {dt.date.today().isoformat()}.",
+            server=server,
+            options=("--max-turns", str(MAX_REQUESTS)),
+            on_event=recorder,
+            timeout=timeout,
+        )
+    except Exception as failure:  # noqa: BLE001 - one failed run must not stop an eval run
+        error = f"{type(failure).__name__}: {failure}"
+        usage_limit = isinstance(failure, claude.UsageLimit)
+    seconds = time.monotonic() - recorder.started if recorder.started else 0.0
+    stops = [r["stop"] for r in recorder.requests]
+    stops.append(result.get("stop_reason"))
+    stop_reason = stops[-2] if len(stops) > 1 else None
+    if error:
+        outcome = Outcome.ERROR
+    elif "refusal" in stops:
+        outcome, stop_reason = Outcome.MODEL_REFUSAL, "refusal"
+    elif "max_tokens" in stops:  # Claude Code goes on after it, but the answer was cut
+        outcome, stop_reason = Outcome.COMPLETED, "max_tokens"
+        if result.get("is_error"):  # the request after the cut may have failed for its own reason
+            error = claude.describe(result)
+    elif result["subtype"] == "error_max_turns":  # Claude wanted to go on
+        outcome = Outcome.MAX_TURNS
+    elif result.get("is_error") or result["subtype"] != "success":
+        outcome, error = Outcome.ERROR, claude.describe(result)
+    else:
+        outcome = Outcome.COMPLETED
     return Transcript(
         question=question,
         model=model,
-        outcome=_outcome(failure, stop_reason, len(requests)),
-        error=_describe(failure) if failure else None,
-        final_text=_text(reply) if reply else "",
-        tool_calls=calls,
+        outcome=outcome,
+        error=error,
+        usage_limit=usage_limit,
+        final_text=recorder.requests[-1]["text"] if recorder.requests else "",
+        tool_calls=[call for call in recorder.calls.values() if call],
         stop_reason=stop_reason,
-        requests=requests,
+        requests=[
+            ModelRequest(text=r["text"], usage=_usage(r["usage"]), seconds=r["seconds"])
+            for r in recorder.requests
+        ],
         seconds=seconds,
+        cost_usd=result.get("total_cost_usd"),
     )
 
 
-class _Session:
-    """The MCP session, remembering a failed call and how long each call took.
-
-    The tool runner hands any exception to the model as a tool error. A tool's own error comes back
-    as a result, so an exception here means the server or the connection failed.
-    """
-
-    def __init__(self, session: ClientSession):
-        self.session = session
-        self.failure: Exception | None = None
-        self.timings: deque[tuple[str, float]] = deque()  # of the calls `_calls` hasn't read yet
-
-    async def call_tool(self, name: str, arguments: dict):
-        started = time.monotonic()
-        try:
-            return await self.session.call_tool(name, arguments)
-        except Exception as error:
-            self.failure = error
-            raise
-        finally:
-            self.timings.append((name, time.monotonic() - started))
-
-
-def _text(reply) -> str:
-    return "".join(b.text for b in reply.content if b.type == "text")
-
-
-def _calls(reply, response, request: int, timings: deque[tuple[str, float]]) -> list[ToolCall]:
-    results = {r["tool_use_id"]: r for r in response["content"]}
-    calls = []
-    for block in reply.content:
-        if block.type != "tool_use":
-            continue
-        result = results[block.id]
-        content = result["content"]
-        if not isinstance(content, str):
-            content = "\n".join(c["text"] for c in content if c["type"] == "text")
-        # The runner runs a reply's calls in order, and answers one for an unknown tool itself.
-        timed = timings and timings[0][0] == block.name
-        calls.append(
-            ToolCall(
-                name=block.name,
-                input=block.input,
-                result=content,
-                is_error=result.get("is_error", False),
-                request=request,
-                seconds=timings.popleft()[1] if timed else 0.0,
-            )
-        )
-    return calls
-
-
-def _usage(usage) -> Usage:
+def _usage(usage: dict[str, Any]) -> Usage:
     return Usage(
-        input=usage.input_tokens,
-        output=usage.output_tokens,
-        cache_read=usage.cache_read_input_tokens or 0,
-        cache_write=usage.cache_creation_input_tokens or 0,
+        input=usage.get("input_tokens") or 0,
+        output=usage.get("output_tokens") or 0,
+        cache_read=usage.get("cache_read_input_tokens") or 0,
+        cache_write=usage.get("cache_creation_input_tokens") or 0,
     )
-
-
-def _outcome(failure: BaseException | None, stop_reason: str | None, requests: int) -> Outcome:
-    if failure:
-        return Outcome.ERROR
-    if stop_reason == "refusal":
-        return Outcome.MODEL_REFUSAL
-    # Claude wanted to go on, and the limit stopped it.
-    if requests == MAX_REQUESTS and stop_reason in ("tool_use", "pause_turn"):
-        return Outcome.MAX_TURNS
-    return Outcome.COMPLETED
-
-
-def _describe(error: BaseException) -> str:
-    # The MCP client's task groups wrap what is raised inside them.
-    while isinstance(error, BaseExceptionGroup):
-        error = error.exceptions[0]
-    return f"{type(error).__name__}: {error}"
 
 
 def report(transcript: Transcript) -> str:
@@ -225,6 +208,8 @@ def report(transcript: Transcript) -> str:
         f"{transcript.outcome}{stopped}, {transcript.model}, "
         f"{len(transcript.requests)} requests, {transcript.seconds:.1f}s"
     )
+    if transcript.cost_usd is not None:
+        lines.append(f"API-equivalent cost ${transcript.cost_usd:.4f}, not what a plan is charged")
     if transcript.error:
         lines.append(transcript.error)
     return "\n".join(lines)
@@ -233,14 +218,13 @@ def report(transcript: Transcript) -> str:
 def main(deployment: Path, question: str) -> None:
     if not question.strip():
         sys.exit('Ask a question: make ask Q="..."')
-    client = AsyncAnthropic()
-    if not has_credentials(client):
-        sys.exit(NO_CREDENTIALS)
     try:
+        claude.check_ready()
         server = platform_server(find(deployment))
-    except PlatformError as error:
+    except (claude.ClaudeError, PlatformError) as error:
         sys.exit(str(error))
-    transcript = asyncio.run(run_question(question, server, client=client))
+    print(claude.USES_PLAN, file=sys.stderr)
+    transcript = asyncio.run(run_question(question, server))
     print(report(transcript))
     if transcript.outcome != Outcome.COMPLETED:
         sys.exit(1)

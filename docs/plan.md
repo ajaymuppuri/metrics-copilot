@@ -14,7 +14,7 @@ Epic: [#1](https://github.com/ajaymuppuri/metrics-copilot/issues/1). Each phase 
 
 Measure how well Claude answers with today's 5 metrics-platform tools, before adding any context.
 
-- Python harness that calls the Claude API with the same MCP tools users get in Claude.
+- Python harness that runs Claude Code, on the user's plan, with the same MCP tools users get in Claude ([ADR-0023](decisions/0023-evals-on-the-plan.md)).
 - Eval format: question, the reference query a right answer rests on or the expected behaviour, category (metric, experiment, trap, out-of-scope), review status.
 - ~20 evals drafted by Claude from metric definitions and known traps, reviewed by Ajay ([ADR-0009](decisions/0009-eval-authoring.md)).
 - Grading per [ADR-0010](decisions/0010-grading.md); a report per run that can be diffed.
@@ -25,7 +25,7 @@ Measure how well Claude answers with today's 5 metrics-platform tools, before ad
 
 ### Keeping evals in sync with metrics-platform
 
-Evals run against a pinned metrics-platform commit. Every Monday, or when Ajay clicks "Run workflow", a workflow here looks for new commits and opens one pull request that moves the pin. It lists the evals whose reference queries no longer work and the metrics that changed. Ajay fixes or approves the evals there and merges ([ADR-0016](decisions/0016-deployment-folder-and-eval-sync.md)). metrics-platform isn't touched, and no paid eval run starts by itself.
+Evals run against a pinned metrics-platform commit. Every Monday, or when Ajay clicks "Run workflow", a workflow here looks for new commits and opens one pull request that moves the pin. It lists the evals whose reference queries no longer work and the metrics that changed. Ajay fixes or approves the evals there and merges ([ADR-0016](decisions/0016-deployment-folder-and-eval-sync.md)). metrics-platform isn't touched, and no eval run starts by itself.
 
 | Issue | Delivers |
 |---|---|

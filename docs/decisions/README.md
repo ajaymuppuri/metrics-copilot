@@ -9,7 +9,7 @@ One file per decision: context, the decision, the alternatives considered, and c
 | [0003](0003-ambiguity-and-citation.md) | Ask back only when it changes the numbers; always cite the source | Accepted |
 | [0004](0004-never-invent-metrics.md) | Never invent a metric outside the certified list | Accepted |
 | [0005](0005-sql-scope-core-metrics.md) | The SQL fallback reads only `core_metrics` | Accepted |
-| [0006](0006-interface-claude-plus-mcp.md) | Claude is the chat UI; this repo ships an MCP server | Accepted |
+| [0006](0006-interface-claude-plus-mcp.md) | Claude is the chat UI; this repo ships an MCP server | Accepted; the harness's API calls replaced by 0023 |
 | [0007](0007-model-choice.md) | Users pick the model; evals compare Sonnet and Haiku | Accepted |
 | [0008](0008-knowledge-graph.md) | A lightweight knowledge graph in DuckDB | Accepted |
 | [0009](0009-eval-authoring.md) | Claude drafts evals; Ajay reviews each one | Accepted; expected answers replaced by 0017 |
@@ -26,3 +26,4 @@ One file per decision: context, the decision, the alternatives considered, and c
 | [0020](0020-replies-as-reviewer-bot.md) | Post agents' replies to review comments as ajay-reviewer-bot too | Accepted |
 | [0021](0021-comparing-rows-and-metric-names.md) | How grading treats null rows, cut-off results and metric names | Accepted |
 | [0022](0022-no-source-fails.md) | An answer without a source is not a correct answer | Accepted |
+| [0023](0023-evals-on-the-plan.md) | The evals run Claude Code on the user's plan, not the API | Accepted |

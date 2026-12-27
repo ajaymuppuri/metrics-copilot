@@ -4,9 +4,7 @@ The model sees the question and the answer only. It is never given the eval, so 
 the reference, `why` or `must_say`.
 """
 
-import anthropic
-from pydantic import ValidationError
-
+from evals import claude
 from evals.spec import Behaviour, Strict
 
 MODEL = "claude-opus-5-6"
@@ -51,25 +49,17 @@ class ExtractionError(Exception):
     """The call failed, or twice gave no valid output: the eval is an error."""
 
 
-def extract(client: anthropic.Anthropic, question: str, answer: str) -> Extraction:
+def extract(question: str, answer: str) -> Extraction:
     prompt = f"<question>\n{question}\n</question>\n<answer>\n{answer}\n</answer>"
     for _ in range(ATTEMPTS):
         try:
-            response = client.messages.parse(
-                model=MODEL,
-                max_tokens=16000,
-                output_config={"effort": "medium"},
-                system=SYSTEM,
-                messages=[{"role": "user", "content": prompt}],
-                output_format=Extraction,
+            reply, problem = claude.structured(
+                prompt, Extraction, system=SYSTEM, model=MODEL, effort="medium"
             )
-        except ValidationError as error:  # not JSON, or not this shape
-            problem = str(error)
-            continue
-        except anthropic.APIError as error:  # the SDK has done its own retries
+        except claude.UsageLimit:
+            raise  # the eval run stops on it
+        except claude.ClaudeError as error:  # Claude Code has done its own retries
             raise ExtractionError(f"the extraction call failed: {error}") from error
-        # A refused or cut-off response doesn't count, whatever it holds.
-        if response.stop_reason == "end_turn" and response.parsed_output is not None:
-            return response.parsed_output
-        problem = f"stop_reason {response.stop_reason}"
+        if reply is not None:
+            return reply
     raise ExtractionError(f"no valid output in {ATTEMPTS} attempts: {problem}")
