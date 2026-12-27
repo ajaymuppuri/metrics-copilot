@@ -43,12 +43,12 @@ These are product rules. The MCP server must enforce them in code, not only in p
 | [`docs/decisions/`](docs/decisions/) | One ADR per decision, with the alternatives considered. Index: [`docs/decisions/README.md`](docs/decisions/README.md) |
 | [`docs/background/`](docs/background/) | Where the ideas came from: podcast notes, the metrics-platform summary |
 | `Makefile` | Every command goes through `make`; run `make` alone to list targets |
-| [`deployments/metrics-platform/`](deployments/metrics-platform/) | What is specific to metrics-platform: `source.yaml` (pinned commit, checkout, readable tables) and its lake tests |
+| [`deployments/metrics-platform/`](deployments/metrics-platform/) | What is specific to metrics-platform: `source.yaml` (pinned commit, checkout, readable tables), `users.yaml` (made-up users and their teams) and its lake tests |
 | `pyproject.toml`, `uv.lock` | The Python 3.12 environment, managed by uv |
 | [`packages/`](packages/) | Generic code; `packages/copilot/` is the copilot (its `server.py` is the MCP server `metrics-copilot`, its `graph.py` builds the knowledge graph, with one ingester per source in `ingest/`); `packages/evals/` is the eval harness, its `platform.py` the connection to the data platform, its `claude.py` the one way it calls Claude (`claude -p`), its `agent.py` the run of one question with the MCP server's tools, its `run.py` the eval run and its `report.py` the report and the comparison |
 | [`tests/`](tests/) | pytest tests, run by `make test` |
 | [`evals/`](evals/README.md) | The eval format (`README.md`) and `behaviour/`, rule tests that hold for any data platform |
-| `deployments/metrics-platform/` | What is specific to metrics-platform: `source.yaml`, the glossary in `glossary.yaml`, golden evals in `evals/golden/`, recorded runs in `evals/runs/`, lake tests |
+| `deployments/metrics-platform/` | What is specific to metrics-platform: `source.yaml`, the glossary in `glossary.yaml`, made-up users and their teams in `users.yaml`, golden evals in `evals/golden/`, recorded runs in `evals/runs/`, lake tests |
 | [`scripts/`](scripts/) | Repo checks (the Markdown link check behind `make lint`, the README package table behind `make readme`) and `checkout_platform.py` behind `make platform` |
 | `.github/workflows/ci.yml` | CI: one job, `test`, running `make install`, `make lint`, `make platform` and `make test` ([ADR-0013](docs/decisions/0013-git-workflow-like-metrics-platform.md)) |
 | `.github/workflows/readme-packages.yml` | Regenerates the README package table when dependencies change and commits it (copied from metrics-platform) |

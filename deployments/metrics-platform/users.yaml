@@ -1,0 +1,6 @@
+# Made-up users and their teams, in place of sign-in (ADR-0015). COPILOT_USER picks one.
+# This repo is public: never a real name or address.
+finance-user: finance
+growth-user: growth
+product-user: product
+sales-user: sales
