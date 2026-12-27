@@ -9,23 +9,25 @@ from pathlib import Path
 import duckdb
 
 from copilot.graph import GRAPH
+from copilot.ingest.glossary import words as _words
 
 MATCHES = 5
 NODES = 20  # matches and related together
 NO_MATCH = (
     "The question names no metric or glossary term as this server knows them. "
-    "If a word in it means the same as one of `terms`, call get_context again with that term. "
+    "If a word in it means the same as one of `terms`, call get_context again with the same question, using that term in place of the word. "
     "`certified_metrics` lists every metric there is: use one if it fits. If none does, no "
     "certified metric covers the question: say so, and don't calculate one."
+)
+NOT_CERTIFIED = (
+    "`not_certified` holds the metrics the question names that are not certified. Tell the user "
+    "that each one isn't a certified metric. Don't calculate it, and don't use another metric as "
+    "if it were the same. Answer the rest of the question as usual."
 )
 
 
 class ContextError(Exception):
     """There is no graph to read."""
-
-
-def _words(text: str) -> list[str]:
-    return re.findall(r"\w+", text.lower())
 
 
 def _find(words: list[str], phrase: list[str]) -> list[range]:
@@ -40,7 +42,7 @@ def _phrases(node_id: str, kind: str, name: str, properties: dict) -> list[tuple
     if kind == "metric":
         synonyms = properties.get("meta", {}).get("synonyms", [])
         return [(0, name), *((0, s) for s in synonyms), (1, properties.get("label") or name)]
-    if kind == "term":
+    if kind in ("term", "uncertified"):
         return [(0, name), *((1, other) for other in properties.get("also", []))]
     # So that the team takes its words: "the sales team" isn't the term "sales" stands for.
     if kind == "team":
@@ -192,12 +194,19 @@ def get_context(question: str, path: Path | None = None, team: str | None = None
     named = [n for n in places if nodes[n][0] != "team"]
     # A question that also names one of a term's readings has said which it means.
     named = [n for n in named if not set(edges.get((n, "can_mean"), [])) & set(named)]
+    # An uncertified metric only takes its words, and is told apart from what did match.
+    not_certified = [nodes[n][1] for n in named if nodes[n][0] == "uncertified"]
+    named = [n for n in named if nodes[n][0] != "uncertified"]
     # "Churn by region" names a dimension, but still no metric.
     uncovered = {}
     if not any(nodes[node_id][0] in ("metric", "term") for node_id in named):
         metrics = [name for kind, name, _, _ in nodes.values() if kind == "metric"]
         terms = [name for kind, name, _, _ in nodes.values() if kind == "term"]
         uncovered = {"terms": terms, "certified_metrics": metrics, "message": NO_MATCH}
+    if not_certified:
+        # NO_MATCH would send Claude looking for another word for the metric.
+        uncovered.pop("terms", None)
+        uncovered |= {"not_certified": not_certified, "message": NOT_CERTIFIED}
     if not named:
         return {"matches": [], **uncovered}
 

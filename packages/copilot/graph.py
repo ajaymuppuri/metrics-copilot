@@ -63,8 +63,7 @@ def build(
             properties = {}
             # After the others, so that its readings' teams are checked against this graph's.
             if terms:
-                ids = {node[0] for node in nodes}
-                more, properties = glossary.ingest(terms, ids, team_names(con))
+                more, properties = glossary.ingest(terms, nodes, team_names(con))
                 con.executemany(insert, sorted(more))
                 nodes, edges = nodes + more, edges | properties.keys()
             ids = {node[0] for node in nodes}

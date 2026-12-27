@@ -34,3 +34,34 @@
 ## After round 2
 
 - Ajay asked on #78 what happens to a word nobody listed. "Income" matched nothing, so Claude would have picked a revenue metric without asking. The no-match answer now lists the glossary's terms too, and says to ask again with the one that fits.
+
+## Round 3: reviewer
+
+- The new no-match answer changes nothing else: the 20 golden questions and 26 others give the same matches as before. It costs about 33 tokens more.
+- [for Ajay] An unlisted word next to a listed one still goes unnoticed: "income and refunds" gives refunds only, without the terms.
+- [for Ajay] "MRR" matches nothing, but "monthly recurring revenue" written out matches the term revenue and asks back net or gross, without saying that MRR isn't certified. This was so before round 3. A draft trap eval with the words written out would show in #27 whether Claude still refuses.
+
+## Round 4: implementer
+
+- The no-match message now says to call again with the same question, using the term in place of the word: calling with the term alone asked back net or gross although the user had said net. Checked on a built graph: "net income" gives no match and the terms, "net revenue" gives `net_revenue` with nothing to ask.
+- Memory: searched "does Claude ask back when the question says net revenue"; nothing helped.
+
+## Round 5: implementer
+
+- "Monthly recurring revenue" matched the term revenue and asked back net or gross, never saying MRR isn't certified. The glossary now names uncertified metrics; such a name takes its words and comes back in `not_certified`.
+- A question that names only an uncertified metric gets no `terms` and not the no-match message, which would send Claude looking for another word for it. The certified metrics stay listed.
+- Of the 20 golden questions only `mrr-november` changes, and no certified name, label or synonym does.
+- [for Ajay] Check the list at the end of `glossary.yaml`: MRR, ARR, ARPU, revenue churn, recurring revenue, net revenue retention (NRR) and gross revenue retention (GRR).
+- Memory: the round 4 search covers this; no new search.
+
+## Round 6: implementer
+
+- Added "recurring revenue", "net revenue retention" (NRR) and "gross revenue retention" (GRR): the first asked back net or gross, the other two matched `net_revenue` and `gross_billed_revenue`. "Recurring revenue" is its own entry, because as a wording of MRR the answer would name a monthly figure the question didn't.
+- Memory: the round 4 search covers this; no new search.
+
+## Round 4: reviewer
+
+- Passed, 0 must-fix. Of the golden questions only the MRR one changes, and no certified name, label, synonym or glossary word does.
+- Listing "revenue churn" doesn't catch "net revenue churn": "net revenue" has as many words and wins. Each such name needs its own entry.
+- #79, #81, #82 and #83 merge into `main` in that order without a conflict, and all tests pass together.
+- [for Ajay] When you check the list in `glossary.yaml`: net and gross revenue churn, average revenue per customer or account, and revenue retention are not on it. The first two give a certified metric, the others ask net or gross.
