@@ -58,3 +58,10 @@
 
 - Added "recurring revenue", "net revenue retention" (NRR) and "gross revenue retention" (GRR): the first asked back net or gross, the other two matched `net_revenue` and `gross_billed_revenue`. "Recurring revenue" is its own entry, because as a wording of MRR the answer would name a monthly figure the question didn't.
 - Memory: the round 4 search covers this; no new search.
+
+## Round 4: reviewer
+
+- Passed, 0 must-fix. Of the golden questions only the MRR one changes, and no certified name, label, synonym or glossary word does.
+- Listing "revenue churn" doesn't catch "net revenue churn": "net revenue" has as many words and wins. Each such name needs its own entry.
+- #79, #81, #82 and #83 merge into `main` in that order without a conflict, and all tests pass together.
+- [for Ajay] When you check the list in `glossary.yaml`: net and gross revenue churn, average revenue per customer or account, and revenue retention are not on it. The first two give a certified metric, the others ask net or gross.
