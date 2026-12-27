@@ -37,3 +37,11 @@
 - Without a user, the 20 golden results are the same as on `build/issue-49-profile`.
 - Memory: not searched again for a merge and a list of wordings.
 - [for Ajay] Please confirm the uncertified names with the teams; the PR body lists them.
+
+## Round 2: reviewer
+
+- Round 1's points are settled and the merge lost nothing. 1 must-fix: "our sales in November compared with sales in October" counts as naming Sales, because the new rule only looks at a word said once. Product and Growth then aren't asked.
+- The fix I tried in a copy changes one test, "How do Sales count sales?": Finance then gets its own reading, as ADR-0029 already accepts for "How were Sales in November?".
+- Not checked: whether Claude follows `if_ordinary_word`. That needs an eval run.
+- [for Ajay] "What was our sales revenue?" from a Product or Growth user isn't asked: it counts as naming Sales, and there is no reading of their own to fall back on.
+- Proposed rule (repo): a rule about a word in a question is also tested with that word said twice.
