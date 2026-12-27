@@ -23,3 +23,8 @@
 ## Round 2: reviewer
 
 - The suggestion of round 1 is done. The no-match answer of #79 fits the rules: the second call is what brings an unlisted word to `ask_back: true`.
+
+## Round 3: implementer
+
+- The rules table in `docs/claude-setup.md` now also says that a change, difference or share of a certified metric is fine.
+- Memory: searched "does Claude ask back when the question says net revenue"; nothing helped.

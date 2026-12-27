@@ -32,7 +32,7 @@ We don't control Claude's prompt in the app, so the server carries the rules ([A
 | Rule | How |
 |---|---|
 | Call `get_context` first | The instructions, which replace the platform's, and every tool's description |
-| Never invent a metric | `run_metric_query` and `compile_metric_query` answer `unknown_metric` with the closest certified names, and don't call the platform, if any name asked for isn't certified. A `list_metrics` search with no match says the same: don't calculate it. The instructions and descriptions add: not from other metrics either |
+| Never invent a metric | `run_metric_query` and `compile_metric_query` answer `unknown_metric` with the closest certified names, and don't call the platform, if any name asked for isn't certified. A `list_metrics` search with no match says the same: don't calculate it. The instructions and descriptions add: not from other metrics either. A change, difference or share of a certified metric is fine |
 | Cite the source | A result of `run_metric_query` or `get_experiment_results` has `source`: `{certified, metrics, tables}`. The instructions and descriptions ask Claude to name it, and the time period |
 | Ask back only when the numbers differ | The instructions and `get_context`'s description: only when it says `ask_back: true` |
 
