@@ -1,5 +1,5 @@
 # Words business people use that can mean more than one thing. How to add one: docs/README.md.
-# Ajay confirms every reading, default and ask-back choice.
+# Ajay confirms every reading, default and ask-back choice, and the uncertified names at the end.
 - term: revenue
   also: [revenues, sales, turnover]
   readings:
@@ -44,3 +44,12 @@
   why: >
     People usually mean a business unit, such as the European one. Use it and say so. The parent is
     the total of its business units.
+
+# Metrics the platform doesn't certify, whose written-out names would otherwise match a term above.
+- uncertified: monthly recurring revenue
+  also: [MRR]
+- uncertified: annual recurring revenue
+  also: [ARR]
+- uncertified: average revenue per user
+  also: [ARPU]
+- uncertified: revenue churn

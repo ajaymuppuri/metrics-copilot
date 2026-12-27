@@ -100,6 +100,41 @@ def test_no_match_names_every_certified_metric(graph, question):
     assert result["message"]
 
 
+@pytest.mark.parametrize(
+    ("question", "named"),
+    [
+        ("What is our monthly recurring revenue?", "monthly recurring revenue"),
+        ("What is the average revenue per user?", "average revenue per user"),
+        ("MRR", "monthly recurring revenue"),
+    ],
+)
+def test_an_uncertified_metric_is_said_to_be_one(graph, question, named):
+    """Without its name, "revenue" inside it would be asked back as net or gross."""
+    result = get_context(question, graph)
+
+    assert result["not_certified"] == [named]
+    assert result["matches"] == []
+    assert "glossary" not in result
+    assert "terms" not in result
+    assert len(result["certified_metrics"]) == METRICS
+    assert "isn't a certified metric" in result["message"]
+
+
+@pytest.mark.parametrize(
+    ("question", "match"),
+    [
+        ("Show MRR and net revenue", "metric:net_revenue"),
+        ("Our revenue and our MRR", "term:revenue"),
+    ],
+)
+def test_the_rest_of_the_question_is_still_matched(graph, question, match):
+    result = get_context(question, graph)
+
+    assert ids(result["matches"]) == [match]
+    assert result["not_certified"] == ["monthly recurring revenue"]
+    assert "isn't a certified metric" in result["message"]
+
+
 def test_a_dimension_alone_is_not_covered_by_a_metric(graph):
     result = get_context("What is churn by plan tier?", graph)
 
