@@ -64,7 +64,7 @@ Replace the entry with the new one, then quit the app and open it again. It need
 |---|---|
 | Every tool answers `platform_unavailable` | The platform's server didn't start, or died. The message says why. Run `make connect`, then quit the app and open it again. |
 | A tool answers `graph_unavailable` | Run `make graph` here. No restart is needed. |
-| With `COPILOT_USER` set, the server stops at startup | No graph, or a team in `users.yaml` that the graph doesn't have. The log says which: run `make graph`, then quit the app and open it again. |
+| With `COPILOT_USER` set, the server stops at startup | No graph, or a team in `users.yaml` that the graph doesn't have. The log says which: correct the file, or run `make graph` if the graph is missing or old, then quit the app and open it again. |
 | `unknown_metric` for a metric the platform has | The graph is older than the platform: run `make graph`. |
 | The server fails to start in the desktop app | Run `make mcp` in a terminal: it should wait silently for input (Ctrl-D to quit). Any error printed there is the cause, also when the message above says only "Connection closed". Check that the paths from `make mcp-config` still exist. |
 

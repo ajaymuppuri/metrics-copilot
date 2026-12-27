@@ -77,6 +77,7 @@ def test_a_team_the_graph_does_not_have_stops_the_server(deployment):
     done = start(deployment, "keeper")
     assert done.returncode == 1
     assert "Not a team: pirates (other)" in done.stderr
+    assert "Correct the file" in done.stderr
 
 
 def test_a_missing_graph_stops_the_server_only_with_a_user(deployment):

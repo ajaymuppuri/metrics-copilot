@@ -14,3 +14,8 @@
 - Passed, 0 must-fix, one suggestion. Without `COPILOT_USER` the server's answers over stdio are byte for byte those of #82.
 - Not checked: that Claude Code puts the entry's empty `COPILOT_USER` over the shell's, because a real run uses Ajay's plan.
 - [for Ajay] With a user chosen, one wrong team anywhere in `users.yaml` stops the server for every user, as the issue asks. Fine for a stub; worth another look when real sign-in comes.
+
+## Round 2: implementer
+
+- Took the round 1 suggestion: the unknown-team message and the troubleshooting row now also say to correct `users.yaml`.
+- Memory: not searched again for a one-message change.

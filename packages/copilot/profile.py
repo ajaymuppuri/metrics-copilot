@@ -46,7 +46,10 @@ def resolve_profile(deployment: Path) -> Profile:
         raise ProfileError(f"{error}\n{build}") from error
     unknown = [f"{team} ({name})" for name, team in users.items() if team not in teams]
     if unknown:
-        raise ProfileError(f"Not a team: {', '.join(unknown)}, in {path}. {build}")
+        raise ProfileError(
+            f"Not a team: {', '.join(unknown)}, in {path}. Correct the file, or run `make graph` "
+            f"if the graph is old, then restart this server, or unset {VARIABLE}."
+        )
     if user not in users:
         print(f"{VARIABLE}: {user!r} is not in {path}, so no team.", file=sys.stderr, flush=True)
     return Profile(user, users.get(user))
