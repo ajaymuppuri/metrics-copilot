@@ -94,8 +94,8 @@ def result(subtype="success", **fields):
     return done | {"stop_reason": "end_turn", "total_cost_usd": 0.003} | fields
 
 
-def rate_limit(status="rejected"):
-    return {"type": "rate_limit_event", "rate_limit_info": {"status": status}}
+def rate_limit(status="rejected", **info):
+    return {"type": "rate_limit_event", "rate_limit_info": {"status": status} | info}
 
 
 def main(args):

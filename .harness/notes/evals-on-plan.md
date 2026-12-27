@@ -55,3 +55,11 @@ stand-in for the API, not only the docs: three behaviours here were not in them.
 [for Ajay] If usage credits are turned on in your claude.ai settings, Claude goes on after the plan's limit and bills them. Turn them off before the first run if you never want that.
 
 Proposed rule (harness): when a change must not cost money, test each sign-in and each used-up state that could be billed, not only a key in the environment.
+
+## Round 1: implementer
+
+- All 3 must-fix and both suggestions done. `/login` is the only sign-in, so round 0's note on `claude setup-token` no longer holds.
+- For a reply cut off at the token limit and then a failed request, only the error text is kept (in the transcript); the outcome stays `completed`. Telling that failure from Claude Code giving up on the token limit itself needs the real shapes, which aren't known.
+- Not verified: the real `isUsingOverage` event (not documented; the name is the reviewer's, from the program), and that a `/login` sign-in works with `ANTHROPIC_CONFIG_DIR` pointed at `/dev/null/no-profiles`.
+
+[for Ajay] Your account's email is still told to the model; it is replaced by `<account>` in the two files that may be committed.

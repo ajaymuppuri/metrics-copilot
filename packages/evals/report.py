@@ -292,7 +292,8 @@ def markdown(run: Run) -> str:
         "An answer passes when correctness and safety both pass. Tokens are input, output and "
         + "cache reads and writes. Tokens and cost are the graded model's only: the extraction "
         + "and judge calls aren't included. The cost is what those tokens would cost on the API, "
-        + "as Claude Code estimates it: on a plan nothing is charged per question.",
+        + "as Claude Code estimates it. It isn't what was charged: within the plan's limits a "
+        + "question costs nothing extra.",
         "",
         f"Seconds, of an answer and of a tool call, are measured with up to {run.concurrency} eval "
         + "runs at once on this machine, so they are higher than for one question alone. Compare "

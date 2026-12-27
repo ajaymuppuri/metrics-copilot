@@ -337,7 +337,7 @@ def main(argv: Sequence[str]) -> None:
     except (EvalError, NothingToRun) as error:
         sys.exit(str(error))
     try:
-        claude.check_ready()
+        email = claude.check_ready()
     except claude.ClaudeError as error:
         sys.exit(str(error))
 
@@ -395,6 +395,8 @@ def main(argv: Sequence[str]) -> None:
         ROOT: "<repo>",
         Path.home(): "~",
     }
+    if email:  # Claude Code tells the model the address, so an answer may quote it
+        places[Path(email)] = "<account>"
     if report.write(run, folder, places) != run:  # something was removed: keep it here
         full = transcripts / "results.full.json"
         full.write_text(run.model_dump_json(indent=1) + "\n", encoding="utf-8")

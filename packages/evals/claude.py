@@ -25,16 +25,16 @@ USES_PLAN = "Claude Code on your plan: this counts against its usage limits. No 
 TIMEOUT_SECONDS = 600.0
 LINE_LIMIT = 64 * 1024 * 1024  # bytes: a tool's result is one line
 # What the user's shell may hold that would change who pays, which model answers or what it is
-# told. Dropped by the start of the name, apart from the two that keep the sign-in.
+# told. Dropped by the start of the name, apart from the folder that keeps the sign-in.
 DROPPED = ("ANTHROPIC_", "CLAUDE", "MCP_", "VERTEX_REGION_")
 DROPPED_TOO = ("API_TIMEOUT_MS", "MAX_MCP_OUTPUT_TOKENS", "MAX_THINKING_TOKENS")
-DROPPED_TOO += ("ENABLE_CLAUDEAI_MCP_SERVERS", "ENABLE_TOOL_SEARCH")
-KEPT = ("CLAUDE_CONFIG_DIR", "CLAUDE_CODE_OAUTH_TOKEN")
+KEPT = ("CLAUDE_CONFIG_DIR",)
 SETTINGS = {
+    # A folder that can't exist: an `ant auth login` profile is an API organization's sign-in,
+    # which Claude Code would use, or fall back to, and report like a plan's token.
+    "ANTHROPIC_CONFIG_DIR": f"{os.devnull}/no-profiles",
     "ENABLE_TOOL_SEARCH": "false",  # the tools are given to the model, not searched for
     "ENABLE_CLAUDEAI_MCP_SERVERS": "false",  # the account's connectors
-    "CLAUDE_CODE_DISABLE_ARTIFACT": "1",
-    "CLAUDE_CODE_DISABLE_AUTO_MEMORY": "1",
     "CLAUDE_CODE_DISABLE_CLAUDE_MDS": "1",
     "CLAUDE_CODE_DISABLE_ENVIRONMENT_INFO": "1",  # this machine's folder and system
     # A refused or unavailable model is not asked again, or swapped for another.
@@ -49,11 +49,12 @@ SETTINGS = {
     "MCP_TIMEOUT": "60000",
     "MCP_TOOL_TIMEOUT": "60000",
 }
-# The sign-ins that are a plan's. An API key's is `api_key`.
-PLAN_SIGN_INS = ("claude.ai", "oauth_token")
+# The sign-in of `/login`, the only one taken: `oauth_token` can be an API organization's too.
+PLAN_SIGN_IN = "claude.ai"
 # Tools Claude Code may add by itself. Any other than these and the server's stops the call.
 OWN_TOOLS = {"StructuredOutput", "EndConversation", "WaitForMcpServers"}
 USAGE_LIMIT = re.compile(r"You've hit your .*limit|usage credits", re.IGNORECASE)
+ON_CREDITS = "the plan's limit is used up, and going on would be billed to your usage credits"
 NOT_INSTALLED = "Claude Code isn't installed: no `claude` on the PATH."
 NOT_SIGNED_IN = (
     "Claude Code isn't signed in with a Claude plan. Run `claude`, then `/login` with your "
@@ -89,8 +90,11 @@ def environment() -> dict[str, str]:
     return kept | SETTINGS
 
 
-def check_ready() -> None:
-    """Raise unless `claude` is installed and signed in with a plan."""
+def check_ready() -> str:
+    """The account's email address, or "" when none is given.
+
+    Raises unless `claude` is installed and signed in with a plan.
+    """
     if shutil.which(COMMAND) is None:
         raise ClaudeError(NOT_INSTALLED)
     try:
@@ -105,8 +109,9 @@ def check_ready() -> None:
         status = json.loads(done.stdout)
     except (subprocess.TimeoutExpired, ValueError) as error:
         raise ClaudeError(f"`claude auth status` gave no answer: {error}") from error
-    if not status.get("loggedIn") or status.get("authMethod") not in PLAN_SIGN_INS:
+    if not status.get("loggedIn") or status.get("authMethod") != PLAN_SIGN_IN:
         raise ClaudeError(NOT_SIGNED_IN)
+    return status.get("email") or ""
 
 
 def describe(result: dict[str, Any]) -> str:
@@ -163,17 +168,12 @@ async def run(
     with tempfile.TemporaryDirectory() as temporary, tempfile.TemporaryFile() as errors:
         work = Path(temporary) / "work"  # empty: no project files or settings to find
         work.mkdir()
-        env = environment()
-        if env.get("CLAUDE_CODE_OAUTH_TOKEN"):
-            # With a token the sign-in doesn't need the user's folder, so even the account's
-            # email, which Claude Code otherwise tells the model, stays out.
-            env["CLAUDE_CONFIG_DIR"] = str(Path(temporary) / "config")
         try:
             process = await asyncio.create_subprocess_exec(
                 COMMAND,
                 *args,
                 cwd=work,
-                env=env,
+                env=environment(),
                 stdin=asyncio.subprocess.PIPE,
                 stdout=asyncio.subprocess.PIPE,
                 stderr=errors,
@@ -197,7 +197,10 @@ async def run(
                     if event.get("type") == "system" and event.get("subtype") == "init":
                         _check_start(event, server)
                     elif event.get("type") == "rate_limit_event":
-                        rejected |= event["rate_limit_info"]["status"] == "rejected"
+                        limit = event["rate_limit_info"]
+                        if limit.get("isUsingOverage"):  # the call would go on, and succeed
+                            raise UsageLimit(ON_CREDITS)
+                        rejected |= limit["status"] == "rejected"
                     elif event.get("type") == "result":
                         result = event
                     if on_event:

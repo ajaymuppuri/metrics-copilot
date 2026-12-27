@@ -83,6 +83,4 @@ def test_the_server_on_the_lake_is_given_to_claude_and_its_rows_are_recorded(pla
         "METRICS_DATA_DIR",
         "METRICS_DBT_TARGET",
         "DO_NOT_TRACK",
-        "CLAUDE_CODE_OAUTH_TOKEN",
     }
-    assert config["env"]["CLAUDE_CODE_OAUTH_TOKEN"] == ""

@@ -61,6 +61,7 @@ def test_no_key_and_no_provider_setting_reaches_claude(fake_claude, monkeypatch)
         "ANTHROPIC_BASE_URL",
         "ANTHROPIC_MODEL",
         "ANTHROPIC_PROFILE",
+        "CLAUDE_CODE_OAUTH_TOKEN",
         "CLAUDE_CODE_USE_BEDROCK",
         "CLAUDE_CODE_USE_VERTEX",
         "CLAUDE_CODE_EFFORT_LEVEL",
@@ -79,20 +80,9 @@ def test_no_key_and_no_provider_setting_reaches_claude(fake_claude, monkeypatch)
     env = fake_claude.calls[0]["env"]
     assert not set(dropped) & set(env)
     assert env["ENABLE_TOOL_SEARCH"] == "false"
-    assert env["CLAUDE_CODE_DISABLE_CLAUDE_MDS"] == env["CLAUDE_CODE_DISABLE_AUTO_MEMORY"] == "1"
+    assert env["CLAUDE_CODE_DISABLE_CLAUDE_MDS"] == "1"
     assert env["HTTPS_PROXY"] == "http://proxy"
     assert env["CLAUDE_CONFIG_DIR"] == "/the/users/own"  # where the sign-in is
-
-
-def test_with_a_token_the_users_config_folder_is_not_read(fake_claude, monkeypatch):
-    monkeypatch.setenv("CLAUDE_CODE_OAUTH_TOKEN", "a-token")
-    monkeypatch.setenv("CLAUDE_CONFIG_DIR", "/the/users/own")
-    fake_claude.replies([result()])
-    run()
-
-    [call] = fake_claude.calls
-    assert call["env"]["CLAUDE_CODE_OAUTH_TOKEN"] == "a-token"
-    assert call["env"]["CLAUDE_CONFIG_DIR"] != "/the/users/own"
 
 
 def test_every_event_is_seen_and_the_result_returned(fake_claude):
@@ -163,6 +153,13 @@ def test_a_usage_limit_is_its_own_error(fake_claude, events):
         run()
 
 
+def test_going_on_on_usage_credits_is_stopped_as_a_usage_limit(fake_claude):
+    on_credits = rate_limit("rejected", isUsingOverage=True)
+    fake_claude.replies([on_credits, {"sleep": 60}, result(result="5 EUR.")])
+    with pytest.raises(claude.UsageLimit, match="usage credits"):
+        run()
+
+
 def test_a_limit_warning_or_another_failure_is_not_a_usage_limit(fake_claude):
     overloaded = result(is_error=True, result="API Error: 529 Overloaded")
     fake_claude.replies([rate_limit("allowed_warning"), overloaded])
@@ -174,6 +171,7 @@ def test_a_limit_warning_or_another_failure_is_not_a_usage_limit(fake_claude):
     [
         {"loggedIn": False, "authMethod": "none"},
         {"loggedIn": True, "authMethod": "api_key"},
+        {"loggedIn": True, "authMethod": "oauth_token"},  # an `ant auth login` profile's too
         {"loggedIn": True, "authMethod": "api_key_helper"},
         {"loggedIn": True, "authMethod": "third_party"},
     ],
@@ -184,10 +182,19 @@ def test_only_a_plans_sign_in_is_ready(fake_claude, status):
         claude.check_ready()
 
 
-@pytest.mark.parametrize("method", ["claude.ai", "oauth_token"])
-def test_a_plan_is_ready(fake_claude, method):
-    fake_claude.status(loggedIn=True, authMethod=method)
-    claude.check_ready()
+def test_a_plan_is_ready_and_gives_the_accounts_address(fake_claude):
+    fake_claude.status(loggedIn=True, authMethod="claude.ai", email="someone@example.invalid")
+    assert claude.check_ready() == "someone@example.invalid"
+
+
+def test_an_ant_profile_is_out_of_reach_of_the_check_and_the_call(fake_claude, monkeypatch):
+    monkeypatch.setenv("ANTHROPIC_CONFIG_DIR", "/the/users/profiles")
+    fake_claude.replies([result()])
+    run()
+
+    folder = fake_claude.calls[0]["env"]["ANTHROPIC_CONFIG_DIR"]
+    assert folder == claude.environment()["ANTHROPIC_CONFIG_DIR"] != "/the/users/profiles"
+    assert not Path(folder).exists()
 
 
 def test_a_missing_claude_is_said(monkeypatch, tmp_path):

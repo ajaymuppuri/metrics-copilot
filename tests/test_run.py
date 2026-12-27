@@ -347,7 +347,7 @@ def platform(tmp_path, fakes, monkeypatch):
 
 @pytest.fixture(autouse=True)
 def signed_in(monkeypatch):
-    monkeypatch.setattr(claude, "check_ready", lambda: None)
+    monkeypatch.setattr(claude, "check_ready", lambda: "")
 
 
 def eval_main(deployment, *argv):
@@ -381,6 +381,21 @@ def test_a_run_writes_both_files_and_the_transcripts(tmp_path, deployment, platf
     }
     assert "| correctness pass rate | 1/1 (100%) |" in (folder / "report.md").read_text()
     assert (tmp_path / "data" / "transcripts" / "first" / "a.1.json").is_file()
+
+
+def test_the_accounts_address_is_in_neither_file(deployment, platform, fakes, monkeypatch):
+    address = "someone@example.invalid"
+    monkeypatch.setattr(claude, "check_ready", lambda: address)
+    add_eval(deployment, "a")
+    fakes.transcripts["a"] = transcript("a", text=f"Sent to {address}.")
+    fakes.judgements["a"] = JudgeError(f"The answer names {address}.")
+    with pytest.raises(SystemExit):
+        eval_main(deployment, "--name", "first")
+
+    folder = deployment / "evals" / "runs" / "first"
+    for name in ("results.json", "report.md"):
+        written = (folder / name).read_text()
+        assert address not in written and "<account>" in written
 
 
 def test_an_error_still_writes_the_report_and_exits_1(deployment, platform, fakes):

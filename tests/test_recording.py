@@ -136,6 +136,16 @@ def test_an_answer_cut_off_at_the_token_limit_stays_cut_off(fake_claude):
     assert (transcript.outcome, transcript.stop_reason) == (Outcome.COMPLETED, "max_tokens")
 
 
+def test_a_request_that_fails_after_a_cut_answer_keeps_its_error(fake_claude):
+    transcript = ask(
+        fake_claude,
+        *request(text("Net revenue was"), stop="max_tokens"),
+        result(is_error=True, result="API Error: 529 Overloaded", stop_reason="stop_sequence"),
+    )
+    assert (transcript.outcome, transcript.stop_reason) == (Outcome.COMPLETED, "max_tokens")
+    assert "529" in transcript.error
+
+
 def test_a_failed_request_is_an_error_that_keeps_what_ran(fake_claude):
     transcript = ask(
         fake_claude,

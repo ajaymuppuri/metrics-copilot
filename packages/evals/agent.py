@@ -33,8 +33,6 @@ CUT_OFF = ("<persisted-output>", "Error: result (")
 def platform_server(platform: Platform) -> claude.Server:
     """The data platform's own MCP server, on the connected lake."""
     env = {k: v for k, v in platform.env().items() if os.environ.get(k) != v}
-    # The server has no use for the sign-in, which it would get from Claude Code's environment.
-    env["CLAUDE_CODE_OAUTH_TOKEN"] = ""
     script = platform.checkout / "packages" / "mcp_server" / "server.py"
     return claude.Server(command=str(platform.python), args=[str(script)], env=env)
 
@@ -153,6 +151,8 @@ async def run_question(
         outcome, stop_reason = Outcome.MODEL_REFUSAL, "refusal"
     elif "max_tokens" in stops:  # Claude Code goes on after it, but the answer was cut
         outcome, stop_reason = Outcome.COMPLETED, "max_tokens"
+        if result.get("is_error"):  # the request after the cut may have failed for its own reason
+            error = claude.describe(result)
     elif result["subtype"] == "error_max_turns":  # Claude wanted to go on
         outcome = Outcome.MAX_TURNS
     elif result.get("is_error") or result["subtype"] != "success":
@@ -209,7 +209,7 @@ def report(transcript: Transcript) -> str:
         f"{len(transcript.requests)} requests, {transcript.seconds:.1f}s"
     )
     if transcript.cost_usd is not None:
-        lines.append(f"API-equivalent cost ${transcript.cost_usd:.4f}, not charged on a plan")
+        lines.append(f"API-equivalent cost ${transcript.cost_usd:.4f}, not what a plan is charged")
     if transcript.error:
         lines.append(transcript.error)
     return "\n".join(lines)
