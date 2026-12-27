@@ -1,7 +1,7 @@
 # Words business people use that can mean more than one thing. How to add one: docs/README.md.
 # Ajay confirms every reading, default and ask-back choice.
 - term: revenue
-  also: [sales, turnover]
+  also: [revenues, sales, turnover]
   readings:
     - meaning: >-
         Net revenue, what we keep of what we sold: what we billed plus one-off purchases, minus
