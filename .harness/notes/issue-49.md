@@ -19,3 +19,7 @@
 
 - Took the round 1 suggestion: the unknown-team message and the troubleshooting row now also say to correct `users.yaml`.
 - Memory: not searched again for a one-message change.
+
+## Round 2: reviewer
+
+- Passed, 0 must-fix, no findings. Tried with a misspelt team on the real server: it stops and names the file to correct.
