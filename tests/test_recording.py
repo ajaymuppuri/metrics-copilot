@@ -192,3 +192,15 @@ def test_a_call_that_never_ends_is_an_error(fake_claude):
     assert transcript.outcome == Outcome.ERROR
     assert "stopped after" in transcript.error
     assert transcript.final_text == "Looking."
+
+
+def test_a_copilot_without_the_platform_server_is_an_error_not_a_tool_error(fake_claude):
+    said = '{"error": {"code": "platform_unavailable", "message": "Connection closed"}}'
+    transcript = ask(
+        fake_claude,
+        *request(use("list_metrics", {}), stop="tool_use"),
+        tool_result("toolu_1", said, "downstream_error"),
+        result(),
+    )
+    assert transcript.outcome == Outcome.ERROR
+    assert "platform_unavailable" in transcript.error

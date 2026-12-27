@@ -113,7 +113,16 @@ def temporary_deployment(folder):
 
 
 @pytest.mark.filterwarnings("ignore:.*not the pinned:UserWarning")
-def test_a_dry_run_writes_the_results_and_the_report(tmp_path, monkeypatch, fake_claude):
+@pytest.mark.parametrize(
+    ("options", "script"),
+    [
+        ([], "packages/copilot/server.py"),  # the default
+        (["--server", "platform"], "packages/mcp_server/server.py"),
+    ],
+)
+def test_a_dry_run_writes_the_results_and_the_report(
+    tmp_path, monkeypatch, fake_claude, options, script
+):
     fake_claude.behaviour(BEHAVIOUR.format(cases=CASES))
     repo = run.ROOT
     commit = run._commit(repo)
@@ -123,7 +132,7 @@ def test_a_dry_run_writes_the_results_and_the_report(tmp_path, monkeypatch, fake
     deployment = temporary_deployment(tmp_path / "deployment")
     ids = ",".join(case[0] for case in CASES)
 
-    run.main([str(deployment), "--only", ids, "--drafts", "--name", "dry"])
+    run.main([str(deployment), "--only", ids, "--drafts", "--name", "dry", *options])
 
     folder = deployment / "evals" / "runs" / "dry"
     data = json.loads((folder / "results.json").read_text())
@@ -134,7 +143,7 @@ def test_a_dry_run_writes_the_results_and_the_report(tmp_path, monkeypatch, fake
     months = len(data["results"][0]["reference"][0]["result"]["rows"])
     if months > 1:
         assert found["total-only"] == ("fail", "pass", "wrong_rows")
-    assert data["server"] == "packages/mcp_server/server.py"
+    assert data["server"] == script
     assert data["latest_day"] and data["platform_commit"]
     written = (folder / "report.md").read_text() + (folder / "results.json").read_text()
     assert "not a scored run" in written

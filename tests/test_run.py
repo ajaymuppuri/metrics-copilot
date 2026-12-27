@@ -345,8 +345,8 @@ def platform(tmp_path, fakes, monkeypatch):
     monkeypatch.setattr(run_module, "find", lambda folder: found)
     monkeypatch.setattr(
         run_module,
-        "platform_server",
-        lambda platform: SimpleNamespace(args=["/checkout/mcp/server.py"]),
+        "mcp_server",
+        lambda name, folder, platform: SimpleNamespace(args=["/checkout/mcp/server.py"]),
     )
     monkeypatch.setattr(run_module, "_commit", lambda folder: "def")
     monkeypatch.setattr(run_module, "_uncommitted", lambda folder: False)
@@ -530,18 +530,24 @@ def recipe(*args, target="eval", env=None):
 
 def test_make_eval_passes_its_options_and_ignores_the_environments_names():
     def printed(*args):
-        env = {"NAME": "host", "MODEL": "other", "DRAFTS": "1"}
+        env = {"NAME": "host", "MODEL": "other", "DRAFTS": "1", "SERVER": "platform"}
         return recipe(*args, env=env).rstrip("\n").split("evals.run ")[1].split(" ")
 
     assert [w for w in printed() if w] == [
         "deployments/metrics-platform",
+        "--server",
+        "copilot",
         "--runs",
         "1",
         "--drafts",
     ]
     assert printed()[-1] == ""  # --drafts with an empty value: off
-    given = printed("MODEL=m", "RUNS=2", "LIMIT=3", "ONLY=a,b", "DRAFTS=1", "NAME=n")
+    given = printed(
+        "SERVER=platform", "MODEL=m", "RUNS=2", "LIMIT=3", "ONLY=a,b", "DRAFTS=1", "NAME=n"
+    )
     assert [w for w in given[1:] if w] == [
+        "--server",
+        "platform",
         "--runs",
         "2",
         "--model",

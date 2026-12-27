@@ -16,6 +16,10 @@ DEPLOYMENT_DIR := deployments/$(DEPLOYMENT)
 Q ?=
 override Q := $(value Q)
 export Q
+# Which MCP server `make ask` and `make eval` give Claude: this repo's, or `platform`'s own.
+SERVER := copilot
+override SERVER := $(value SERVER)
+export SERVER
 .PHONY: help install platform connect ask evals-check judge-check test lint format hooks readme
 
 help: ## Show this help
@@ -42,8 +46,15 @@ platform-diff: ## Report what changed in the data platform since the pinned comm
 references-check: ## Check every eval's reference on the connected lake (no Claude)
 	@PYTHONPATH=packages $(UV) run --frozen python -m evals.reference_check $(DEPLOYMENT_DIR)
 
-ask: ## Ask Claude one question with the platform's MCP tools (Q="..."; uses your Claude plan)
-	@PYTHONPATH=packages $(UV) run --frozen python -m evals.agent $(DEPLOYMENT_DIR) "$$Q"
+ask: ## Ask Claude one question with the MCP server's tools (Q="..." [SERVER=platform]; uses your Claude plan)
+	@PYTHONPATH=packages $(UV) run --frozen python -m evals.agent $(DEPLOYMENT_DIR) "$$SERVER" "$$Q"
+
+.PHONY: mcp mcp-config
+mcp: ## Run the copilot's MCP server on stdio (Claude normally starts it; see docs/claude-setup.md)
+	@$(UV) run --frozen python packages/copilot/server.py $(DEPLOYMENT_DIR)
+
+mcp-config: ## Print the copilot's entry for claude_desktop_config.json
+	@$(UV) run --frozen python packages/copilot/server.py $(DEPLOYMENT_DIR) --config
 
 .PHONY: graph
 graph: ## Build data/context.duckdb, the knowledge graph, and count its nodes and edges
@@ -77,8 +88,8 @@ override B := $(value B)
 export MODEL RUNS LIMIT ONLY DRAFTS NAME A B
 .PHONY: eval eval-compare
 
-eval: ## Run the approved evals and write a report ([MODEL= RUNS= LIMIT= ONLY=id,.. DRAFTS=1 NAME=]; uses your Claude plan)
-	@PYTHONPATH=packages $(UV) run --frozen python -m evals.run $(DEPLOYMENT_DIR) --runs "$$RUNS" \
+eval: ## Run the approved evals and write a report ([SERVER= MODEL= RUNS= LIMIT= ONLY=id,.. DRAFTS=1 NAME=]; uses your Claude plan)
+	@PYTHONPATH=packages $(UV) run --frozen python -m evals.run $(DEPLOYMENT_DIR) --server "$$SERVER" --runs "$$RUNS" \
 		$(if $(MODEL),--model "$$MODEL") $(if $(LIMIT),--limit "$$LIMIT") $(if $(ONLY),--only "$$ONLY") \
 		--drafts "$$DRAFTS" $(if $(NAME),--name "$$NAME")
 
