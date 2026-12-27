@@ -45,3 +45,13 @@ and today's date. The claude.ai app's prompt differs anyway (ADR-0006).
 
 Proposed rule (harness): for work on a `claude -p` wrapper, check the flags against a localhost
 stand-in for the API, not only the docs: three behaviours here were not in them.
+
+## Round 1: reviewer
+
+- An `ant auth login` profile reports `authMethod: oauth_token` and `apiKeySource: none`, the same as a plan's token, so neither check could tell it from a plan. Seen with a fake profile against a localhost stand-in.
+- `claude auth status` for a `/login` sign-in does report `claude.ai`, and gives the address as `email` (seen with a fake sign-in on Linux).
+- Not checked: a real run, a Mac, and the real event when usage credits take over.
+
+[for Ajay] If usage credits are turned on in your claude.ai settings, Claude goes on after the plan's limit and bills them. Turn them off before the first run if you never want that.
+
+Proposed rule (harness): when a change must not cost money, test each sign-in and each used-up state that could be billed, not only a key in the environment.
