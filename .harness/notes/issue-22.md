@@ -12,3 +12,10 @@
 - DuckDB needs `HOME` to find its extensions. Claude Desktop passes it; a client that passes no environment at all gets `lake_unavailable`, from the platform's server just the same.
 - `packages/copilot/__init__.py` is empty, so that it merges cleanly with #19's.
 - [for Ajay] Not tried in Claude Desktop or on macOS, and no eval run with a real model (#26, #27).
+
+## Round 1: reviewer
+
+- Results are the same bytes as the platform's own server gives, not only equal after parsing.
+- Ctrl-C doesn't stop `make mcp`, nor the platform's own server: the SDK's thread waits on stdin. Ctrl-D does.
+- A platform server that hangs inside a call outlives a killed copilot until the call ends, as it runs in its own session. The real one left nothing behind.
+- [for Ajay] Still not tried in Claude Desktop or on macOS.
