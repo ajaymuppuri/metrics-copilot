@@ -14,3 +14,11 @@
 - [for Ajay] Please confirm on the PR: "revenue" is `net_revenue` for Finance and `gross_billed_revenue` for Sales; growth and product have no reading and are asked.
 - [for Ajay] A Finance user's "What were our sales in November?" counts as naming Sales: `ask_back: false`, both readings, no `use`. Claude then chooses.
 - [for Ajay] The term's `why` still ends "Ask which one is meant." when the entry says `ask_back: false`. It was left so that results without a user don't change.
+
+## Round 1: reviewer
+
+- 1 must-fix: the entry says `ask_back: false` with `use`, while its `why` says "Ask which one is meant." Dropping `why` there leaves results without a user unchanged (tried in a copy).
+- Not checked: whether Claude really asks because of it. That needs an eval run.
+- [for Ajay] "What was our revenue growth?" and "revenue by product" count as naming the Growth and Product teams, so a Finance or Sales user is asked which revenue they mean.
+- [for Ajay] A Product user's "What were our sales?" is no longer asked back, and no reading is assumed: Claude picks. Before this PR it was asked.
+- Proposed rule (repo): when code overrides a choice from the glossary, it also drops or replaces the text that explains that choice.
