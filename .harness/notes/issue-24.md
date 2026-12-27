@@ -9,3 +9,9 @@
 - Assumed: `compile_metric_query` gets the name check but no `source`, as it returns no numbers.
 - Assumed: an experiment result's metrics are the certified ones that can be split by both `experiment` and `variant`, so that `packages/` names no metric.
 - The graph-missing and instructions choices are ADR-0028.
+
+## Round 1: reviewer
+
+- 24 calls to the real server: no number for an uncertified metric, no wrong or missing `source`.
+- An uncertified name in `order_by` or `where` does reach the platform, which refuses it.
+- [for Ajay] "Never calculate a metric ... also not from other metrics" may make Claude refuse "how much did net revenue grow since October?". Suggested one more sentence; #27 will show whether it matters.
