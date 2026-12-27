@@ -15,3 +15,7 @@
 
 - The 122 `has_dimension` pairs match metrics-platform's `list_dimensions()`, except that it lists `metric_time__day` where the graph has `revenue__event_date` and `experiment_visitor__first_exposure_date`. Queries accept both names; #23 may want to show `metric_time`.
 - A dimension defined by an SQL expression would fail the build, as no column has that name. There are none today.
+
+## Round 2: reviewer
+
+- Removing any kind of link I tried from `ingest/dbt.py` now fails a test.

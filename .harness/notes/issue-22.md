@@ -19,3 +19,7 @@
 - Ctrl-C doesn't stop `make mcp`, nor the platform's own server: the SDK's thread waits on stdin. Ctrl-D does.
 - A platform server that hangs inside a call outlives a killed copilot until the call ends, as it runs in its own session. The real one left nothing behind.
 - [for Ajay] Still not tried in Claude Desktop or on macOS.
+
+## Round 2: reviewer
+
+- Ctrl-D quits `make mcp` in under a second. The merge with #19 kept both features.
