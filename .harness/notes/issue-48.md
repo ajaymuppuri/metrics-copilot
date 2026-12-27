@@ -8,3 +8,8 @@
 - A metric with no `meta.owner` fails the build too (as `team:None`): no owner isn't a team.
 - An unknown owner is caught by the graph's existing broken-edge check, whose message names the metric.
 - `get_context` gave the same results on the graph before and after, for the golden evals' questions and every metric, term and dimension name.
+
+## Round 1: reviewer
+
+- No findings. A metric without an owner does fail the build; I tried it, there is no test of its own.
+- It merges with #82 without conflicts (tried without writing a merge).
