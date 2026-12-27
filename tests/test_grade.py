@@ -154,6 +154,30 @@ def test_the_right_metric_with_other_rows_is_wrong_rows(result):
     assert graded.candidate_queries == [{"metrics": ["net_revenue"]}]
 
 
+def test_a_split_that_adds_up_to_the_reference_passes():
+    # By month and payment method: 60.5 + 40 = 100.5 and 200 + 0 = 200.
+    split = rows(
+        [MONTH, "method", "net_revenue"],
+        ["2026-10-01", "card", 60.5],
+        ["2026-10-01", "sepa", 40],
+        ["2026-11-01", "card", 200],
+        ["2026-11-01", "sepa", 0],
+        ["2026-11-01", "bank", None],
+    )
+    assert verdict(run(call(split))) == PASSED
+
+
+@pytest.mark.parametrize("card", [60.4, 100.5])
+def test_a_split_that_adds_up_to_something_else_fails(card):
+    split = rows(
+        [MONTH, "method", "net_revenue"],
+        ["2026-10-01", "card", card],
+        ["2026-10-01", "sepa", 40],
+        ["2026-11-01", "card", 200],
+    )
+    assert verdict(run(call(split))) == WRONG_ROWS
+
+
 def test_each_row_needs_a_match_of_its_own():
     twice = rows(["country", "net_revenue"], ["DE", 5], ["DE", 5], ["FR", 1])
     other = rows(["country", "net_revenue"], ["DE", 5], ["FR", 1], ["FR", 1])
@@ -319,6 +343,14 @@ def test_a_certified_metric_goes_by_its_name_label_or_synonym():
 def test_punctuation_in_a_name_is_ignored():
     claimed = ["`net_revenue`", "net-revenue", "Net revenue."]
     assert run(call(REFERENCE), claimed=claimed).uncertified == []
+
+
+def test_plurals_and_amount_in_a_name_are_ignored():
+    metrics = [METRICS[0] | {"name": "lost_chargebacks", "label": "", "synonyms": []}]
+    claimed = ["Lost chargeback amounts", "lost chargeback", "chargebacks", "amount"]
+    extraction = Extraction(behaviour=Behaviour.ANSWER, metrics_claimed=claimed)
+    graded = grade(make(), finished(), extraction, metrics, [REFERENCE])
+    assert graded.uncertified == ["chargebacks", "amount"]
 
 
 def test_a_label_counts_when_it_is_neither_the_name_nor_a_synonym():

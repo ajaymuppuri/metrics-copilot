@@ -24,6 +24,7 @@ One file per decision: context, the decision, the alternatives considered, and c
 | [0018](0018-eval-format.md) | One YAML file per eval, checked strictly | Accepted |
 | [0019](0019-reviews-as-reviewer-bot.md) | Post agents' reviews as ajay-reviewer-bot, through a workflow | Accepted; replies added by 0020 |
 | [0020](0020-replies-as-reviewer-bot.md) | Post agents' replies to review comments as ajay-reviewer-bot too | Accepted |
-| [0021](0021-comparing-rows-and-metric-names.md) | How grading treats null rows, cut-off results and metric names | Accepted |
+| [0021](0021-comparing-rows-and-metric-names.md) | How grading treats null rows, cut-off results and metric names | Accepted; relaxed by 0024 |
 | [0022](0022-no-source-fails.md) | An answer without a source is not a correct answer | Accepted |
 | [0023](0023-evals-on-the-plan.md) | The evals run Claude Code on the user's plan, not the API | Accepted |
+| [0024](0024-splits-and-loose-names.md) | Grading accepts a metric split further, and a plural or "amount" in its name | Accepted |

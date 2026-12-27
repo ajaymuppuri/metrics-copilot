@@ -96,16 +96,22 @@ def words(text: str) -> str:
     return " ".join(re.split(r"[\W_]+", text.casefold())).strip()
 
 
+def _metric_name(text: str) -> str:
+    """The words of a metric's name without its plurals and "amount" (ADR-0024)."""
+    singular = [word.removesuffix("s") for word in words(text).split()]
+    return " ".join(word for word in singular if word != "amount")
+
+
 def uncertified_names(claimed: list[str], metrics: list[dict[str, Any]]) -> list[str]:
     """The claimed names that aren't a certified metric's name, label or synonym."""
     certified = {
-        words(name)
+        _metric_name(name)
         for metric in metrics
         if metric["certified"]
         for name in (metric["name"], metric["label"] or "", *metric["synonyms"])
         if name
     }
-    return [name for name in claimed if words(name) not in certified]
+    return [name for name in claimed if _metric_name(name) not in certified]
 
 
 def _correctness(
@@ -222,7 +228,8 @@ def same_rows(
     """Whether the candidate has the reference's rows for `metric`, in any order.
 
     Only the reference's columns count, without its other metrics, which may come from another
-    call.
+    call. A candidate split further, such as by payment method, counts when its parts add up to
+    the reference's values. The parts of a rate don't, so such a split fails.
     """
     columns = [c for c in reference["columns"] if c == metric or c not in metrics]
     # A cut-off result only stands for a reference that is cut off by its own limit too.
@@ -232,6 +239,8 @@ def same_rows(
         return False
     left = _rows(candidate, columns, metric)
     wanted = _rows(reference, columns, metric)
+    if len(left) > len(wanted):
+        left = _summed(left, columns.index(metric))
     if len(left) != len(wanted):
         return False
     for row in wanted:  # each row needs a match of its own
@@ -240,6 +249,18 @@ def same_rows(
             return False
         del left[found]
     return True
+
+
+def _summed(rows: list[list[Any]], at: int) -> list[list[Any]]:
+    """The rows with the values at `at` added up over rows that are otherwise the same."""
+    groups: dict[str, list[Any]] = {}
+    for row in rows:
+        key = json.dumps(row[:at] + row[at + 1 :])
+        if key in groups:
+            groups[key][at] += row[at]
+        else:
+            groups[key] = list(row)
+    return list(groups.values())
 
 
 def same_result(
