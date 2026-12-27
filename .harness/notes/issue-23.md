@@ -9,7 +9,7 @@
 - "A metric's table" is reached through its inputs and measures, as `net_revenue` has no measure of its own.
 - Rank: metric name, synonym and term come before a label, an `also` word and a dimension's short name ("plan tier"). `truncated` is left out when false, and is true when matches are cut to 5 too.
 - `get_context` is answered by the copilot itself, so it works while the platform's server is down.
-- [for Ajay] A question that names a dimension but no metric ("churn by region") gets the dimension, without the list of certified metrics or the "nothing covers this" message.
+- A question that names a dimension but no metric ("churn by region") gets the dimension, the list of certified metrics and the message.
 - [for Ajay] Not tried with a real model, in Claude Desktop or on macOS. No eval run (#27); `make eval` needs `make graph` first, or `get_context` answers with an error.
 
 ## Round 1: reviewer
@@ -19,3 +19,9 @@
 - [for Ajay] "sales" is another word for revenue in the glossary and also a team, so "How did the sales team do on refunds?" still gives the revenue entry with `ask_back: true`. #50 (teams) should settle that.
 - "chargebacks" alone, "bill" and "text test" are not synonyms of any metric. Adding them is a change to metrics-platform.
 - Proposed rule (repo): a change to `get_context` or the glossary is tried on every golden question, looking at what each one matches.
+
+## Round 1: fixes
+
+- The no-match message now sends Claude to the certified metrics first, and only then to "not covered".
+- A term is left out when the question also names one of its readings.
+- All 20 golden questions tried: only "What was our revenue" asks back.

@@ -45,7 +45,8 @@ CONTEXT_TOOL = types.Tool(
     description=(
         "Call this first, with the user's question in their words. Returns the certified metrics, "
         "dimensions and business terms the question names, the tables and decision records behind "
-        "them, and for a term with several meanings whether to ask which one is meant. It runs no "
+        "them, and for a term with several meanings whether to ask which one is meant. It knows them "
+        "by name and synonym only, so look in list_metrics for a metric it doesn't give. It runs no "
         "query."
     ),
     input_schema={

@@ -61,6 +61,21 @@ def test_a_longer_match_takes_its_words(graph):
     assert "glossary" not in result
 
 
+def test_a_term_is_left_out_when_its_reading_is_named(graph):
+    """ "Sales" is another word for revenue, but the question says which revenue it means."""
+    result = get_context("How did net revenue split across sales regions?", graph)
+
+    assert ids(result["matches"]) == ["metric:net_revenue"]
+    assert "glossary" not in result
+
+
+def test_a_certified_metric_under_an_unknown_name_is_not_ruled_out(graph):
+    result = get_context("How many chargebacks were opened in November 2026?", graph)
+
+    assert result["matches"] == []
+    assert "use one if it fits" in result["message"]
+
+
 def test_an_a_b_test(graph):
     result = get_context("Is the A/B test winning?", graph)
 
