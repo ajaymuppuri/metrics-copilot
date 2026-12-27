@@ -10,5 +10,6 @@ reference:
 why: >
   The question names net revenue, and a named metric wins over the team: net_revenue,
   although "revenue" alone means gross_billed_revenue to Sales. It is what was billed plus one-off
-  purchases, minus discounts, credits, refunds and lost chargebacks, on the day of each.
+  purchases, minus discounts, credits, refunds and lost chargebacks, each counted on its own date
+  (a lost chargeback on the card payment's date).
 status: draft

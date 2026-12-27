@@ -209,6 +209,8 @@ def _load(path: Path, golden: bool, known: dict[str, str]) -> Eval:
     loaded = Eval.model_validate(yaml.load(path.read_text(encoding="utf-8"), _Loader))
     if loaded.id != path.stem:
         raise ValueError(f"id {loaded.id!r} differs from the file name")
+    if loaded.user and not golden:
+        raise ValueError("a behaviour eval has no user: a user belongs to one deployment")
     if loaded.user and loaded.user not in known:
         raise ValueError(f"user {loaded.user!r} is not in the deployment's users.yaml")
     if golden and loaded.reference is None:

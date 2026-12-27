@@ -121,6 +121,7 @@ def test_rejects_an_invalid_golden_eval(folders, fields, message):
     [
         ({"behaviour": "refuse", "reference": NOT_CERTIFIED}, "a behaviour eval has no reference"),
         ({"reference": ...}, "a behaviour eval is refuse or ask_back"),
+        ({"behaviour": "refuse", "reference": ..., "user": "u"}, "a behaviour eval has no user"),
     ],
 )
 def test_rejects_an_invalid_behaviour_eval(folders, fields, message):

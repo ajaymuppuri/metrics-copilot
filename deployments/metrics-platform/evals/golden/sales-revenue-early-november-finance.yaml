@@ -12,5 +12,5 @@ must_say:
 why: >
   A Finance user asks for Sales' figure, so the team the question names decides, not the
   asker's: gross_billed_revenue, the invoice lines before discounts, credits, refunds and lost
-  chargebacks, on the invoice date. net_revenue, Finance's own, would be wrong.
+  chargebacks, on the invoice date, without one-off purchases. net_revenue, Finance's own, would be wrong.
 status: draft

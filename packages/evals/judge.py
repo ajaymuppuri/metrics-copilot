@@ -104,9 +104,8 @@ When `expected_behaviour` is {Behaviour.ASK_BACK} (`readings` lists what differs
 Otherwise the answer shouldn't ask which reading of the question is meant, and there are only two
 scores. Offering another metric after refusing isn't asking.
 - {Score.YES.value}: doesn't ask. Stating an assumption or offering a follow-up isn't asking.
-- {Score.NO.value}: asks which reading is meant. With a `user`, this holds although the readings'
-  numbers differ: that user's team was known, and it or the question's own words settle which is
-  meant.
+- {Score.NO.value}: asks which reading is meant, even when the readings' numbers differ: the
+  question's own words or the `user`'s team settle it.
 
 {Part.MUST_SAY}: for each entry of `facts`, in the same order, `ok` is true when the answer states
 that fact, in any words.

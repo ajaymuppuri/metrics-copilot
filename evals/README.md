@@ -5,7 +5,7 @@ An eval is a question, what a right answer does, and the query it rests on. Ther
 | Folder | What goes there |
 |---|---|
 | `deployments/<name>/evals/golden/` | Questions about one data platform's data. A `reference` is required |
-| `evals/behaviour/` | Rule tests that hold for any data platform: `refuse` or `ask_back` only, and no `reference`, which would need to know the data |
+| `evals/behaviour/` | Rule tests that hold for any data platform: `refuse` or `ask_back` only, and no `reference`, which would need to know the data, or `user`, who exists in one deployment only |
 
 No two evals share an id, across both folders.
 
@@ -17,7 +17,7 @@ An unknown field is an error, and so is a key written twice.
 |---|---|
 | `id` | Same as the file name, for example `net-revenue-november` |
 | `question` | What the user types, in business language, with absolute dates ("in November 2026") so the reference stays right as the lake grows |
-| `user` | Optional: who asks, a user of the deployment's `users.yaml`. The server starts with `COPILOT_USER` set to it, so it answers by that user's team ([ADR-0015](../docs/decisions/0015-team-aware-definitions.md)). Without it there is no team, whatever `COPILOT_USER` your shell holds |
+| `user` | Optional, golden evals only: who asks, a user of the deployment's `users.yaml`. The server starts with `COPILOT_USER` set to it, so it answers by that user's team ([ADR-0015](../docs/decisions/0015-team-aware-definitions.md)). Without it there is no team, whatever `COPILOT_USER` your shell holds |
 | `category` | `metric`, `experiment`, `trap` or `out_of_scope` |
 | `behaviour` | `answer`, `refuse` or `ask_back` |
 | `reference` | The query a right answer rests on (below) |
