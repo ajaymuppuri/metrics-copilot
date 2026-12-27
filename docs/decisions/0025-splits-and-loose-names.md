@@ -1,4 +1,4 @@
-# ADR-0024: Grading accepts a metric split further, and looser forms of its name
+# ADR-0025: Grading accepts a metric split further, and looser forms of its name
 
 - **Status:** Accepted
 - **Date:** 2026-12-27

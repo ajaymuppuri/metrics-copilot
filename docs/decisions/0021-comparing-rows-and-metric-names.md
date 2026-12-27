@@ -1,6 +1,6 @@
 # ADR-0021: What grading does with null rows, cut-off results and metric names
 
-- **Status:** Accepted; extra rows of a split and loose names relaxed by [ADR-0024](0024-splits-and-loose-names.md)
+- **Status:** Accepted; extra rows of a split and loose names relaxed by [ADR-0025](0025-splits-and-loose-names.md)
 - **Date:** 2026-12-24
 
 ## Context

@@ -97,7 +97,7 @@ def words(text: str) -> str:
 
 
 def _singular(text: str) -> str:
-    """The words of a metric's name without their plurals (ADR-0024)."""
+    """The words of a metric's name without their plurals (ADR-0025)."""
     return " ".join(word.removesuffix("s") for word in words(text).split())
 
 
