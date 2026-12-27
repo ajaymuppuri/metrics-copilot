@@ -45,3 +45,12 @@
 - Not checked: whether Claude follows `if_ordinary_word`. That needs an eval run.
 - [for Ajay] "What was our sales revenue?" from a Product or Growth user isn't asked: it counts as naming Sales, and there is no reading of their own to fall back on.
 - Proposed rule (repo): a rule about a word in a question is also tested with that word said twice.
+
+## Round 4: implementer
+
+- Review round 2, must-fix: a team's name that alone gave the term now isn't counted however often it is said (the reviewer's fix).
+- Changed on purpose: "How do Sales count sales?" from Finance had `named_teams: ["sales"]` and now gets Finance's own reading. The rule changed, and ADR-0029 already accepts the same for "How were Sales in November?".
+- Design question, option B: with an ordinary word in `named_teams` and no `if_ordinary_word`, Claude asks. It is one rule with the `if_ordinary_word` case, in `ASK`, so the instructions and `get_context`'s description can't contradict each other.
+- Without a user, the 20 golden results are the same as on `origin/main`.
+- Not checked: whether Claude follows the rule. That needs an eval run.
+- Memory: not searched again for two review points.

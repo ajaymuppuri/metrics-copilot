@@ -138,6 +138,13 @@ TABLE = {
         ASKED,
         ASKED,
     ],
+    "What were our sales in November compared with sales in October?": [
+        (NET, False, None, None),
+        (GROSS, False, None, None),
+        ASKED,
+        ASKED,
+        ASKED,
+    ],
     "What would Sales report as revenue?": [
         (None, False, ["sales"], NET),
         (GROSS, False, None, None),
@@ -174,12 +181,17 @@ def test_what_each_team_gets(graph, question, team, expected):
         )
 
 
-@pytest.mark.parametrize(
-    "question",
-    ["How do Sales count sales?", "How did the sales team do on sales?"],
-)
-def test_a_team_named_beside_its_word_for_the_term_counts(graph, question):
-    assert revenue(graph, "finance", question)["named_teams"] == ["sales"]
+def test_a_team_named_beside_its_word_for_the_term_counts(graph):
+    term = revenue(graph, "finance", "How did the sales team do on sales?")
+
+    assert term["named_teams"] == ["sales"]
+
+
+def test_a_teams_name_that_alone_gave_the_term_is_not_named_however_often(graph):
+    term = revenue(graph, "finance", "How do Sales count sales?")
+
+    assert term["use"] == "net_revenue"
+    assert "named_teams" not in term
 
 
 def test_a_metric_named_wins_over_the_team(graph):

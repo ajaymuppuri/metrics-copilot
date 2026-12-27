@@ -66,16 +66,16 @@ NEVER = (
     "certified metric covers it. A change, difference or share of a certified metric is fine."
 )
 ASK = (
-    "Ask the user which meaning they want only when get_context says `ask_back: true`. Otherwise "
-    "answer and state your assumption."
+    "Ask the user which meaning they want only when get_context says `ask_back: true`, and "
+    "otherwise answer and state your assumption. One exception: if a team in `named_teams` is only "
+    'an ordinary word in the question ("revenue growth", "revenue by product"), then whatever '
+    "`ask_back` says, use `if_ordinary_word` and state its assumption, or ask when there is none."
 )
 CITE = "In the answer, name the metric or table from `source` and the time period of the numbers."
 TEAMS = (
     "When get_context gives an `assumption`, state it in the answer. If the user asks for another "
     "team's definition, use that reading and name the team. Never add up or average two teams' "
-    "definitions. With `if_ordinary_word`, if the team's name is only an ordinary word in the "
-    'question ("revenue growth", "revenue by product"), use that reading and state its assumption '
-    "instead of asking, also when `ask_back` is true."
+    "definitions."
 )
 INSTRUCTIONS = f"""\
 Answers questions about business metrics from certified metric definitions. Queries are read-only

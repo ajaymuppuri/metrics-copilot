@@ -146,8 +146,8 @@ def _for_team(
         return entry
     words = _words(question)
     # "Our sales": a team's name that alone gave the term is the word for it, not the team.
-    if len(given) == 1:
-        [alone] = given
+    if len({tuple(words[i] for i in place) for place in given}) == 1:
+        alone = {i for place in given for i in place}
         words = ["" if i in alone else word for i, word in enumerate(words)]
     named = [name for name in names if name != team and _find(words, _words(name))]
     if not named and team not in used:
