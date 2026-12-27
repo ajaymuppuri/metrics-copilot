@@ -27,4 +27,4 @@ One file per decision: context, the decision, the alternatives considered, and c
 | [0021](0021-comparing-rows-and-metric-names.md) | How grading treats null rows, cut-off results and metric names | Accepted |
 | [0022](0022-no-source-fails.md) | An answer without a source is not a correct answer | Accepted |
 | [0023](0023-evals-on-the-plan.md) | The evals run Claude Code on the user's plan, not the API | Accepted |
-| [0024](0024-local-agent-memory.md) | Agents share past sessions through a local funes memory | Proposed |
+| [0024](0024-local-agent-memory.md) | Agents share past sessions through a local funes memory | Accepted |

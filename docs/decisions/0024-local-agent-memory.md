@@ -1,6 +1,6 @@
 # ADR-0024: Agents share past sessions through a local funes memory
 
-- **Status:** Proposed
+- **Status:** Accepted
 - **Date:** 2026-12-27
 
 ## Context
