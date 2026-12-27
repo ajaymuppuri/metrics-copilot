@@ -51,8 +51,11 @@ def test_the_copilot_gives_what_the_platform_server_gives(platform):
     own = asyncio.run(_ask(mcp_server("platform", DEPLOYMENT, platform)))
     passed_on = asyncio.run(_ask(mcp_server("copilot", DEPLOYMENT, platform)))
 
-    assert passed_on == own
     instructions, tools, results = passed_on
+    *tools, added = tools
+    assert (instructions, tools, results) == own
+    assert added["name"] == "get_context"
+    assert added["annotations"]["read_only_hint"] is True
     assert instructions
     assert [tool["name"] for tool in tools] == list(copilot.TOOLS)
     by_name = dict(zip((name for name, _ in CALLS), results, strict=True))

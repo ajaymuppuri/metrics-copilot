@@ -1,7 +1,9 @@
-"""The copilot's MCP server (stdio): the data platform's tools, passed through (ADR-0006).
+"""The copilot's MCP server (stdio): the data platform's tools, passed through, and `get_context`
+(ADR-0006).
 
 It starts the platform's own MCP server with that checkout's Python and forwards its instructions,
-tools, results and errors as they are. Nothing of the platform is imported here.
+tools, results and errors as they are. Nothing of the platform is imported here. `get_context` is
+answered here, from the knowledge graph, with or without the platform's server.
 
     python packages/copilot/server.py <deployment folder>    (`make mcp`)
     python packages/copilot/server.py <deployment folder> --config    (`make mcp-config`)
@@ -18,11 +20,14 @@ from pathlib import Path
 # Claude starts this file by its path, with next to no environment.
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
+import duckdb
 from evals.platform import ROOT, Platform, find
 from mcp import ClientSession, MCPError, StdioServerParameters, types
 from mcp.client.stdio import stdio_client
 from mcp.server.lowlevel import Server
 from mcp.server.stdio import stdio_server
+
+from copilot.context import ContextError, get_context
 
 NAME = "metrics-copilot"
 # The error code of a call that never got an answer from the platform's server.
@@ -35,6 +40,34 @@ TOOLS = (
     "run_metric_query",
     "get_experiment_results",
 )
+CONTEXT_TOOL = types.Tool(
+    name="get_context",
+    description=(
+        "Call this first, with the user's question in their words. Returns the certified metrics, "
+        "dimensions and business terms the question names, the tables and decision records behind "
+        "them, and for a term with several meanings whether to ask which one is meant. It knows them "
+        "by name and synonym only, so look in list_metrics for a metric it doesn't give. It runs no "
+        "query."
+    ),
+    input_schema={
+        "type": "object",
+        "properties": {"question": {"type": "string"}},
+        "required": ["question"],
+    },
+    annotations=types.ToolAnnotations(
+        read_only_hint=True, destructive_hint=False, open_world_hint=False
+    ),
+)
+
+
+def context_result(arguments: dict | None) -> types.CallToolResult:
+    try:
+        result, failed = get_context(str((arguments or {}).get("question", ""))), False
+    except (ContextError, duckdb.Error) as error:
+        message = f"{error}\nRun `make graph` in {ROOT}."
+        result, failed = {"error": {"code": "graph_unavailable", "message": message}}, True
+    text = types.TextContent(text=json.dumps(result, ensure_ascii=False))
+    return types.CallToolResult(content=[text], is_error=failed)
 
 
 def _unavailable(why: str) -> str:
@@ -67,9 +100,11 @@ async def serve(deployment: Path) -> None:
             print(instructions, file=sys.stderr, flush=True)
 
         async def list_tools(_context, _params) -> types.ListToolsResult:
-            return types.ListToolsResult(tools=tools)
+            return types.ListToolsResult(tools=[*tools, CONTEXT_TOOL])
 
         async def call_tool(_context, params) -> types.CallToolResult:
+            if params.name == CONTEXT_TOOL.name:
+                return context_result(params.arguments)
             reason = why
             if session:
                 try:

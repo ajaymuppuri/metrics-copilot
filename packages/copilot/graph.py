@@ -51,7 +51,7 @@ def build(
     nodes += adr_nodes
     edges |= adr_edges
     if terms:
-        more, links = glossary.ingest(terms, {node[0] for node in nodes})
+        more, links = glossary.ingest(terms, nodes)
         nodes, edges = nodes + more, edges | links
     ids = {node[0] for node in nodes}
     broken = [

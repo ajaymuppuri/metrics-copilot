@@ -35,15 +35,24 @@ def test_every_tool_says_what_to_run_when_the_platform_is_not_there(tmp_path):
     (tmp_path / "source.yaml").write_text(source)
     instructions, names, answers = asyncio.run(_ask(tmp_path, tmp_path / "nowhere"))
 
-    assert names == list(copilot.TOOLS)
+    assert names == [*copilot.TOOLS, "get_context"]
     assert "make connect" in instructions
-    for answer in answers:
+    for answer in answers[:-1]:  # get_context needs only the graph
         assert answer.is_error
         [content] = answer.content
         error = json.loads(content.text)["error"]
         assert error["code"] == copilot.UNAVAILABLE
         assert "No metrics checkout" in error["message"]
         assert "Run `make install` and `make lake`" in error["message"]
+
+
+def test_get_context_without_a_graph_says_how_to_build_it(tmp_path, monkeypatch):
+    monkeypatch.setattr("copilot.context.GRAPH", tmp_path / "context.duckdb")
+    answer = copilot.context_result({"question": "What was NR?"})
+
+    assert answer.is_error
+    [content] = answer.content
+    assert "make graph" in json.loads(content.text)["error"]["message"]
 
 
 @pytest.mark.parametrize(
