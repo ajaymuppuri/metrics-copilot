@@ -36,7 +36,15 @@ from evals import run as run_module
 COLUMNS = ["metric_time__month", "net_sales"]
 ROWS = [["2026-11-01", 5.0]]
 REFERENCE = {"columns": COLUMNS, "rows": ROWS, "truncated": False, "row_limit": 1000, "sql": "s"}
-METRICS = [{"name": "net_sales", "label": "Net sales", "synonyms": [], "certified": True}]
+METRICS = [
+    {
+        "name": "net_sales",
+        "label": "Net sales",
+        "synonyms": [],
+        "certified": True,
+        "currency": "EUR",
+    }
+]
 QUERY = {"metrics": ["net_sales"], "group_by": ["metric_time__month"]}
 
 

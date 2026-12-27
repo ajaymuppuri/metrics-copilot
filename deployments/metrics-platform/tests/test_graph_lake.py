@@ -1,0 +1,95 @@
+"""The knowledge graph of the connected metrics-platform checkout.
+
+The counts are worked out by hand from metrics-platform's dbt YAML at the pinned commit.
+"""
+
+from collections import Counter
+from pathlib import Path
+
+import duckdb
+import pytest
+from copilot.graph import build
+from evals.platform import find
+
+# 11 revenue metrics and 4 experiment metrics.
+METRICS = 11 + 4
+# daily_revenue's 13 measures (card_payments, chargeback_fees_eur, chargebacks_lost,
+# chargebacks_opened, chargebacks_won, credits_eur, discounts_eur, gross_billed_eur,
+# invoice_lines, lost_chargebacks_eur, purchases, purchases_eur, refunds_eur) and
+# experiment_visitors' 3 (conversions, excluded_visitors, visitors).
+MEASURES = 13 + 3
+
+
+def rows(path):
+    with duckdb.connect(str(path), read_only=True) as con:
+        return (
+            con.execute("SELECT * FROM nodes ORDER BY id").fetchall(),
+            con.execute("SELECT * FROM edges ORDER BY src, dst, kind").fetchall(),
+        )
+
+
+@pytest.fixture(scope="module")
+def platform():
+    return find(Path(__file__).resolve().parents[1])
+
+
+@pytest.fixture(scope="module")
+def graph(platform, tmp_path_factory):
+    path = tmp_path_factory.mktemp("graph") / "context.duckdb"
+    build(platform, path)
+    return rows(path)
+
+
+def used_by(graph, metric):
+    return {dst for src, dst, kind, _ in graph[1] if src == metric and kind == "uses_metric"}
+
+
+def test_the_metrics_measures_and_tables(graph):
+    kinds = [node[2] for node in graph[0]]
+    assert kinds.count("metric") == METRICS
+    assert kinds.count("measure") == MEASURES
+    assert {node[0] for node in graph[0] if node[2] == "table"} == {
+        "table:core_metrics.revenue_events",
+        "table:core_metrics.daily_revenue",
+        "table:core_metrics.experiment_visitors",
+    }
+
+
+def test_the_links_by_kind(graph):
+    kinds = Counter(edge[2] for edge in graph[1])
+    assert kinds["has_dimension"] == 11 * 10 + 4 * 3  # revenue and experiment metrics
+    assert kinds["has_column"] == 17 + 17 + 8  # the columns the YAML lists for each table
+    assert kinds["reads_table"] == MEASURES + 1  # daily_revenue is built from revenue_events
+
+
+def test_the_metrics_a_metric_is_made_of(graph):
+    assert used_by(graph, "metric:net_revenue") == {
+        "metric:gross_billed_revenue",
+        "metric:purchases_revenue",
+        "metric:discounts",
+        "metric:credits",
+        "metric:refunds",
+        "metric:lost_chargebacks",
+    }
+    assert len(used_by(graph, "metric:chargeback_rate")) == 2
+
+
+def test_net_revenue_leads_to_its_table(graph):
+    edges = {(src, kind, dst) for src, dst, kind, _ in graph[1]}
+    measure = "measure:core_metrics_daily_revenue.gross_billed_eur"
+    assert {
+        ("metric:net_revenue", "uses_metric", "metric:gross_billed_revenue"),
+        ("metric:gross_billed_revenue", "uses_measure", measure),
+        (measure, "reads_table", "table:core_metrics.daily_revenue"),
+    } <= edges
+
+
+def test_there_is_no_raw_or_base_node(graph):
+    assert not [node[0] for node in graph[0] if ":raw." in node[0] or ":base." in node[0]]
+
+
+def test_two_builds_give_the_same_rows(platform, graph, tmp_path):
+    path = tmp_path / "context.duckdb"
+    build(platform, path)
+    build(platform, path)  # over the first
+    assert rows(path) == graph

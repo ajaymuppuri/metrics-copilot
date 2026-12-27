@@ -56,6 +56,10 @@ mcp: ## Run the copilot's MCP server on stdio (Claude normally starts it; see do
 mcp-config: ## Print the copilot's entry for claude_desktop_config.json
 	@$(UV) run --frozen python packages/copilot/server.py $(DEPLOYMENT_DIR) --config
 
+.PHONY: graph
+graph: ## Build data/context.duckdb, the knowledge graph, and count its nodes and edges
+	@PYTHONPATH=packages $(UV) run --frozen python -m copilot.graph $(DEPLOYMENT_DIR)
+
 evals-check: ## Validate every eval file and count them by category and status
 	PYTHONPATH=packages $(UV) run --frozen python -m evals.spec $(DEPLOYMENT_DIR)
 
