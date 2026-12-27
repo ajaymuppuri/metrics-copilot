@@ -10,6 +10,7 @@ from pathlib import Path
 import duckdb
 import pytest
 from copilot.graph import build
+from copilot.teams import team_names
 from evals.platform import find
 
 # 11 revenue metrics and 4 experiment metrics.
@@ -123,6 +124,21 @@ def test_the_glossary_terms(graph):
         ("term:org", "dimension:revenue__org_id"),
         ("term:org", "dimension:revenue__parent_org_id"),
     }
+
+
+def test_the_teams_and_what_they_own(platform, tmp_path):
+    path = tmp_path / "context.duckdb"
+    build(platform, path, TERMS)
+    with duckdb.connect(str(path), read_only=True) as con:
+        assert team_names(con) == ["finance", "growth", "product", "sales"]
+    owners = {src: dst for src, dst, kind, _ in rows(path)[1] if kind == "owned_by"}
+    # finance: card_payments, chargeback_fees, chargeback_rate, chargebacks_opened, credits,
+    # lost_chargebacks, net_revenue, refunds. sales: discounts, gross_billed_revenue,
+    # purchases_revenue. growth: the 4 experiment metrics. product: none. 8 + 3 + 4 = 15.
+    assert Counter(owners.values()) == {"team:finance": 8, "team:sales": 3, "team:growth": 4}
+    assert len(owners) == METRICS
+    assert owners["metric:net_revenue"] == "team:finance"
+    assert owners["metric:gross_billed_revenue"] == "team:sales"
 
 
 def test_two_builds_give_the_same_rows(platform, graph, tmp_path):

@@ -25,7 +25,7 @@ DuckLake on DuckDB (SQLite catalog, one writer at a time), dbt-core with microba
 
 ## Certified metrics (15)
 
-All marked `certified: true` with an owner and synonyms in their YAML. The owner is a team (`finance`, `growth` or `sales`) from the dbt `groups` in `dbt/models/_teams.yml` since [metrics-platform#75](https://github.com/ajaymuppuri/metrics-platform/issues/75), commit `047ce09` ([ADR-0015](../decisions/0015-team-aware-definitions.md)).
+All marked `certified: true` with an owner and synonyms in their YAML. The owner is a team (`finance`, `growth` or `sales`) from the dbt `groups` in `dbt/models/_teams.yml` since [metrics-platform#75](https://github.com/ajaymuppuri/metrics-platform/issues/75), commit `047ce09` ([ADR-0015](../decisions/0015-team-aware-definitions.md)). `make graph` reads the groups (as `team` nodes) and each metric's owner (as an `owned_by` edge) into the knowledge graph, and fails on an owner that isn't a team or a manifest without groups; this repo keeps no list of teams of its own.
 
 - Revenue (on `daily_revenue`, EUR): `gross_billed_revenue`, `purchases_revenue`, `discounts`, `credits`, `refunds`, `lost_chargebacks`, `chargeback_fees`, `net_revenue` (gross billed + purchases − discounts − credits − refunds − lost chargebacks; chargeback fees excluded), `card_payments`, `chargebacks_opened`, `chargeback_rate`.
 - Experiments (on `experiment_visitors`): `experiment_visitors`, `experiment_conversions`, `experiment_conversion_rate`, `experiment_excluded_visitors`.
