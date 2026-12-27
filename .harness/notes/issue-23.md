@@ -30,3 +30,7 @@
 
 - All four findings of round 1 are fixed. No new ones.
 - CI failed on `dbde855` in the timing test of `tests/test_recording.py`, which this PR doesn't touch. `main` has the fix (`be3f268`).
+
+## After round 2
+
+- Ajay asked on #78 what happens to a word nobody listed. "Income" matched nothing, so Claude would have picked a revenue metric without asking. The no-match answer now lists the glossary's terms too, and says to ask again with the one that fits.
