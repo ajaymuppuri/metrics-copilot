@@ -127,8 +127,8 @@ The 20 golden questions without a user, on a graph and code from `origin/main` a
 
 ## Findings
 
-1. **[must-fix]** `packages/copilot/context.py:150`: a team's name that gave the term twice counts as naming the team, so Product and Growth aren't asked.
-2. **[design-question]** `packages/copilot/server.py:77`: "our sales revenue" from a Product or Growth user isn't asked either.
+1. **[must-fix]** `packages/copilot/context.py:149`: a team's name that gave the term twice counts as naming the team, so Product and Growth aren't asked.
+2. **[design-question]** `packages/copilot/server.py:76`: "our sales revenue" from a Product or Growth user isn't asked either.
 
 All three round 1 threads are settled and resolved.
 
