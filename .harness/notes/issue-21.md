@@ -12,3 +12,8 @@
 
 - Passed with five suggestions. The meanings were checked against metrics-platform's YAML and November 2026 on the lake.
 - [for Ajay] Two meanings are true but leave something out: net revenue doesn't subtract chargeback fees, and conversions leave out visitors who saw more than one variant.
+
+## Round 2: reviewer
+
+- Passed: all five suggestions are applied. The PR description still names ADR-0027; it is 0026.
+- [for Ajay] Your confirmation of the definitions is the only thing left.
