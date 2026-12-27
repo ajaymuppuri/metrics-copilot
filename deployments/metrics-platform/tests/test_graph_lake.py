@@ -3,6 +3,7 @@
 The counts are worked out by hand from metrics-platform's dbt YAML at the pinned commit.
 """
 
+from collections import Counter
 from pathlib import Path
 
 import duckdb
@@ -52,6 +53,13 @@ def test_the_metrics_measures_and_tables(graph):
         "table:core_metrics.daily_revenue",
         "table:core_metrics.experiment_visitors",
     }
+
+
+def test_the_links_by_kind(graph):
+    kinds = Counter(edge[2] for edge in graph[1])
+    assert kinds["has_dimension"] == 11 * 10 + 4 * 3  # revenue and experiment metrics
+    assert kinds["has_column"] == 17 + 17 + 8  # the columns the YAML lists for each table
+    assert kinds["reads_table"] == MEASURES + 1  # daily_revenue is built from revenue_events
 
 
 def test_the_metrics_a_metric_is_made_of(graph):
