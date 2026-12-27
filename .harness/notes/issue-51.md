@@ -20,3 +20,12 @@
 - [for Ajay] The judge's prompt changed, so `make judge-check` should run before the next recorded eval run. It uses your plan.
 - [for Ajay] CI hasn't run on this PR: it conflicts with `main` until #84 is updated and this branch takes that in.
 - Proposed rule (repo): a `why` that involves chargebacks says they count on the card payment's date.
+
+## Round 1: implementer
+
+- Merged `build/issue-50-team-readings` (#84, with `main`) without conflicts.
+- Must-fix and the three suggestions taken. The judge's rule is now one for every eval that expects no question; its message for evals without a user is unchanged. A behaviour eval with a `user` is refused.
+- From #84's round 3: `ASK` says "every team in `named_teams`", not "a team".
+- `get_context` on the five questions, each as its user, still gives the expected reading. 473 tests passed, none skipped; references 24 passed, 0 failed, 1 rule.
+- [for Ajay] The judge's prompt changed again, so `make judge-check` still has to run before the next recorded eval run. It uses your plan.
+- Memory: searched for a `user` on behaviour evals and the judge's ask-back rule for a team; nothing helped.
