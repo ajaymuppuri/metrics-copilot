@@ -50,12 +50,17 @@
 # Metrics the platform doesn't certify, whose written-out names would otherwise match a term above
 # or a certified metric.
 - uncertified: monthly recurring revenue
-  also: [MRR]
+  also: [MRR, monthly recurring revenues]
 - uncertified: annual recurring revenue
   also: [ARR]
 - uncertified: average revenue per user
   also: [ARPU]
+- uncertified: average revenue per account
+  also: [average revenue per customer]
 - uncertified: revenue churn
+- uncertified: net revenue churn
+- uncertified: gross revenue churn
+- uncertified: revenue retention
 - uncertified: recurring revenue
 - uncertified: net revenue retention
   also: [NRR]

@@ -252,6 +252,7 @@ def test_no_match_names_every_certified_metric(graph, question):
         ("What is the average revenue per user?", "average revenue per user"),
         ("MRR", "monthly recurring revenue"),
         ("What was our net revenue retention?", "net revenue retention"),
+        ("What was our net revenue churn?", "net revenue churn"),
     ],
 )
 def test_an_uncertified_metric_is_said_to_be_one(graph, question, named):
