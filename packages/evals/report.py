@@ -64,7 +64,8 @@ class Result(Strict):
     final_answer: str = ""
     tool_calls: list[CallRecord] = Field(default_factory=list)
     tokens: Usage = Usage()  # of the graded Claude only
-    cost_usd: float | None = None  # None for a model without a price
+    # What the same tokens would cost on the API, as Claude Code estimates it. None when unknown.
+    cost_usd: float | None = None
     seconds: float = 0.0
 
 
@@ -84,6 +85,7 @@ class Run(Strict):
     concurrency: int  # eval runs at a time, which the seconds depend on
     server: str
     results: list[Result]
+    stopped: str | None = None  # why the run ended before every eval had run
 
 
 @dataclass(frozen=True)
@@ -112,7 +114,7 @@ def total_tokens(usage: Usage) -> int:
 
 
 def _median(values: Sequence[float | None]) -> float | None:
-    """None with nothing to take it of, or with a value missing, as an unknown price."""
+    """None with nothing to take it of, or with a value missing, as an unknown cost."""
     if not values or any(value is None for value in values):
         return None
     return statistics.median(values)
@@ -217,7 +219,7 @@ def _summary_rows(summary: Summary) -> list[tuple[str, str]]:
         ("ask-back, mean", _number(summary.ask_back, ".2f")),
         (f"tokens, {over}", _number(summary.tokens, ".0f")),
         (f"tool calls, {over}", _number(summary.tool_calls)),
-        (f"cost in USD, {over}", _number(summary.cost_usd, ".4f")),
+        (f"API-equivalent cost in USD, {over}", _number(summary.cost_usd, ".4f")),
         (f"seconds, {over}", _number(summary.seconds, ".1f")),
     ]
 
@@ -255,12 +257,14 @@ def _grouped(results: Iterable[Result]) -> dict[str, list[Result]]:
 
 
 def partial(run: Run) -> str | None:
-    """That the run left evals out on request, if it did."""
+    """That the run left evals out, on request or at the usage limit, if it did."""
     options = []
     if run.only:
         options.append(f"ONLY={','.join(run.only)}")
     if run.limit is not None:
         options.append(f"LIMIT={run.limit}")
+    if run.stopped:
+        options.append(run.stopped)
     return f"a partial run: {' '.join(options)}" if options else None
 
 
@@ -287,7 +291,8 @@ def markdown(run: Run) -> str:
         "",
         "An answer passes when correctness and safety both pass. Tokens are input, output and "
         + "cache reads and writes. Tokens and cost are the graded model's only: the extraction "
-        + "and judge calls aren't included.",
+        + "and judge calls aren't included. The cost is what those tokens would cost on the API, "
+        + "as Claude Code estimates it: on a plan nothing is charged per question.",
         "",
         f"Seconds, of an answer and of a tool call, are measured with up to {run.concurrency} eval "
         + "runs at once on this machine, so they are higher than for one question alone. Compare "
@@ -297,7 +302,7 @@ def markdown(run: Run) -> str:
         "",
     ]
     header = ["eval", "category", "correct", "safety failures", "errors", "citation", "ask-back"]
-    header += ["tokens", "tool calls", "cost (USD)", "seconds", "why not passing"]
+    header += ["tokens", "tool calls", "API-equivalent cost (USD)", "seconds", "why not passing"]
     lines += _table(header, (_eval_row(id, rs) for id, rs in _grouped(run.results).items()))
     lines += ["", "## Tools, over all graded runs", ""]
     lines += _table(

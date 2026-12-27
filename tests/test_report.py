@@ -112,7 +112,7 @@ def test_the_report_gives_every_number():
         "| ask-back, mean | 0.67 |",
         "| tokens, median over 2 passing | 220 |",
         "| tool calls, median over 2 passing | 2 |",
-        "| cost in USD, median over 2 passing | 0.0300 |",
+        "| API-equivalent cost in USD, median over 2 passing | 0.0300 |",
         "| seconds, median over 2 passing | 4.0 |",
         "| c | metric | 1/1 | 1 | 0 | 0.00 | n/a | n/a | n/a | n/a | n/a | not certified: joy |",
         "| d | metric | 0/1 | 0 | 0 | n/a | 0.00 | n/a | n/a | n/a | n/a | wrong_rows |",

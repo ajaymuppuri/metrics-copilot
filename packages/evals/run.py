@@ -15,24 +15,15 @@ import json
 import subprocess
 import sys
 from collections.abc import Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from enum import StrEnum
 from pathlib import Path
 from typing import Any
 
 import yaml
-from anthropic import Anthropic, AsyncAnthropic
-from mcp import StdioServerParameters
 
-from evals import reference, report
-from evals.agent import (
-    EFFORT,
-    MODEL,
-    NO_CREDENTIALS,
-    has_credentials,
-    platform_server,
-    run_question,
-)
+from evals import claude, reference, report
+from evals.agent import EFFORT, MODEL, platform_server, run_question
 from evals.extract import Extraction, ExtractionError, extract
 from evals.grade import TOOLS, Reason, Verdict, grade, queries
 from evals.judge import Judgement, Score, describe_sources, judge
@@ -46,33 +37,9 @@ from evals.spec import (
     Status,
     load_evals,
 )
-from evals.transcript import ModelRequest, Outcome, ToolCall, Transcript
+from evals.transcript import Outcome, ToolCall, Transcript
 
-CONCURRENCY = 4  # eval runs at a time
-
-
-@dataclass(frozen=True)
-class Price:
-    """USD per million tokens."""
-
-    input: float
-    output: float
-    cache_write: float  # the 5-minute one: the agent runner asks for no longer one
-    cache_read: float
-
-
-# From https://platform.claude.com/docs/en/about-claude/pricing, checked 2026-12-25.
-PRICES = {
-    "claude-opus-5-6": Price(4, 20, 5, 0.20),
-    "claude-opus-5-5": Price(4, 20, 5, 0.20),
-    "claude-sonnet-5-6": Price(2, 10, 2.50, 0.10),
-    "claude-sonnet-5-5": Price(2, 10, 2.50, 0.10),
-    "claude-haiku-5-5": Price(0.10, 0.50, 0.125, 0.01),
-    "claude-haiku-4-5": Price(1, 5, 1.25, 0.10),
-}
-# Models that charge more for a long prompt: above this many prompt tokens (cache reads and writes
-# among them), the whole request has these prices.
-LONG_PROMPTS = {"claude-haiku-5-5": (100_000, Price(0.50, 2.50, 0.625, 0.05))}
+CONCURRENCY = 2  # eval runs at a time: each is a `claude` process, and all share the plan's limits
 
 
 class JudgeReason(StrEnum):
@@ -81,27 +48,6 @@ class JudgeReason(StrEnum):
     MUST_SAY = "must_say"
     REPORTS_RESULT = "reports_result"
     NO_SOURCE = "no_source"
-
-
-def cost(model: str, requests: Sequence[ModelRequest]) -> float | None:
-    """What the graded model's requests cost in USD, or None for a model without a price."""
-    if model not in PRICES:
-        return None
-    total = 0.0
-    for request in requests:
-        used = request.usage
-        price = PRICES[model]
-        if model in LONG_PROMPTS:
-            limit, long = LONG_PROMPTS[model]
-            if used.input + used.cache_read + used.cache_write > limit:
-                price = long
-        total += (
-            used.input * price.input
-            + used.output * price.output
-            + used.cache_write * price.cache_write
-            + used.cache_read * price.cache_read
-        )
-    return total / 1_000_000
 
 
 class NothingToRun(Exception):
@@ -173,11 +119,11 @@ class Harness:
     """What every eval run of one eval run shares."""
 
     platform: Platform
-    server: StdioServerParameters
+    server: claude.Server
     model: str
-    agent: AsyncAnthropic
-    grader: Anthropic
     transcripts: Path
+    # What the plan's usage limit said, once a call has hit it: no further eval run starts.
+    limit_reached: list[str] = field(default_factory=list)
 
 
 def _saved(query: MetricsQuery | ExperimentQuery, result: dict[str, Any]) -> dict[str, Any]:
@@ -197,9 +143,11 @@ def _grade(harness: Harness, eval: Eval, transcript: Transcript) -> dict[str, An
     extraction, unread = None, ""
     if transcript.outcome != Outcome.ERROR:
         try:
-            extraction = extract(harness.grader, eval.question, transcript.final_text)
-        except ExtractionError as error:
+            extraction = extract(eval.question, transcript.final_text)
+        except (ExtractionError, claude.UsageLimit) as error:
             unread = str(error)
+            if isinstance(error, claude.UsageLimit):
+                harness.limit_reached.append(unread)
     graded = grade(eval, transcript, extraction, metrics, results)
     fields: dict[str, Any] = {
         "correctness": graded.correctness,
@@ -225,8 +173,10 @@ def _grade(harness: Harness, eval: Eval, transcript: Transcript) -> dict[str, An
         return fields
     try:
         sources = describe_sources(harness.platform, eval)
-        judgement = judge(harness.grader, eval, transcript.final_text, results, sources)
+        judgement = judge(eval, transcript.final_text, results, sources)
     except Exception as error:  # noqa: BLE001 - keeps what the gates found, safety above all
+        if isinstance(error, claude.UsageLimit):
+            harness.limit_reached.append(str(error))
         return fields | {
             "correctness": Verdict.ERROR,
             "reason": None,
@@ -265,14 +215,14 @@ async def _run_one(harness: Harness, eval: Eval, number: int, eval_hash: str) ->
         "eval_hash": eval_hash,
     }
     try:
-        transcript = await run_question(
-            eval.question, harness.server, model=harness.model, client=harness.agent
-        )
+        transcript = await run_question(eval.question, harness.server, model=harness.model)
+        if transcript.usage_limit:
+            harness.limit_reached.append(transcript.error)
         fields |= {
             "final_answer": transcript.final_text,
             "tool_calls": [_record(c) for c in transcript.tool_calls],
             "tokens": transcript.total_usage,
-            "cost_usd": cost(harness.model, transcript.requests),
+            "cost_usd": transcript.cost_usd,
             "seconds": transcript.seconds,
         }
         path = harness.transcripts / f"{eval.id}.{number}.json"
@@ -290,20 +240,26 @@ async def _run_one(harness: Harness, eval: Eval, number: int, eval_hash: str) ->
 async def run_all(
     harness: Harness, evals: list[Eval], runs: int, hashes: dict[str, str]
 ) -> list[report.Result]:
-    """Every eval `runs` times, at most CONCURRENCY at once, in the order of the evals."""
+    """Every eval `runs` times, at most CONCURRENCY at once, in the order of the evals.
+
+    Once the plan's usage limit is reached, no more are started, and those are left out.
+    """
     slots = asyncio.Semaphore(CONCURRENCY)
 
-    async def limited(eval: Eval, number: int) -> report.Result:
+    async def limited(eval: Eval, number: int) -> report.Result | None:
         async with slots:
+            if harness.limit_reached:
+                return None
             return await _run_one(harness, eval, number, hashes[eval.id])
 
     try:
-        return await asyncio.gather(
+        found = await asyncio.gather(
             *(limited(eval, number) for eval in evals for number in range(1, runs + 1))
         )
+        return [result for result in found if result]
     except asyncio.CancelledError:  # Ctrl-C
         # A grading runs in a thread, which can't be stopped: asyncio waits for it before it
-        # gives up, and an API call can take minutes.
+        # gives up, and a model call can take minutes.
         print(
             "Interrupted: no results will be written. Waiting for the gradings already under way.",
             file=sys.stderr,
@@ -334,7 +290,7 @@ def _uncommitted(folder: Path) -> bool:
     return bool(subprocess.run(command, check=True, capture_output=True, text=True).stdout)
 
 
-def _server_name(platform: Platform, server: StdioServerParameters) -> str:
+def _server_name(platform: Platform, server: claude.Server) -> str:
     """The server's script, without this machine's path to the checkout."""
     return " ".join(arg.removeprefix(f"{platform.checkout}/") for arg in server.args)
 
@@ -370,12 +326,7 @@ def _options(argv: Sequence[str]) -> argparse.Namespace:
     return parser.parse_args(argv)
 
 
-def main(
-    argv: Sequence[str],
-    agent: AsyncAnthropic | None = None,
-    grader: Anthropic | None = None,
-) -> None:
-    """`agent` and `grader` are the clients for the graded model and for grading."""
+def main(argv: Sequence[str]) -> None:
     args = _options(argv)
     deployment: Path = args.deployment
     if not deployment.is_dir():
@@ -385,9 +336,10 @@ def main(
         evals = select(load_evals(deployment), only, args.drafts, args.limit)
     except (EvalError, NothingToRun) as error:
         sys.exit(str(error))
-    agent = agent or AsyncAnthropic()
-    if not has_credentials(agent):
-        sys.exit(NO_CREDENTIALS)
+    try:
+        claude.check_ready()
+    except claude.ClaudeError as error:
+        sys.exit(str(error))
 
     name = args.name or f"{dt.datetime.now():%Y-%m-%d-%H%M%S}-{args.model}"
     folder = deployment / "evals" / "runs" / name
@@ -405,12 +357,20 @@ def main(
     repo_commit, uncommitted = _commit(ROOT), _uncommitted(ROOT)
     hashes = file_hashes(deployment)
     transcripts.mkdir(parents=True)
-    harness = Harness(platform, server, args.model, agent, grader or Anthropic(), transcripts)
+    harness = Harness(platform, server, args.model, transcripts)
+    print(claude.USES_PLAN, flush=True)
     try:
         results = asyncio.run(run_all(harness, evals, args.runs, hashes))
     except KeyboardInterrupt:
         sys.exit(f"Interrupted: no results written. Finished runs' transcripts: {transcripts}")
 
+    stopped = None
+    if harness.limit_reached:
+        left = len(evals) * args.runs - len(results)
+        stopped = (
+            f"the plan's usage limit was reached ({harness.limit_reached[0]}), "
+            f"and {left} of {len(evals) * args.runs} eval runs were not started"
+        )
     run = report.Run(
         name=name,
         scored=not args.drafts,
@@ -427,6 +387,7 @@ def main(
         concurrency=CONCURRENCY,
         server=_server_name(platform, server),
         results=results,
+        stopped=stopped,
     )
     places = {
         platform.data_dir: "<lake>",
@@ -446,7 +407,9 @@ def main(
     print(f"safety failures {len(summary.safety_failures)}, errors {len(summary.errors)}")
     print(f"report      {folder / report.REPORT}")
     print(f"transcripts {transcripts}")
-    if summary.errors:
+    if stopped:
+        print(f"STOPPED: {stopped}. What ran is recorded; run the rest once the limit resets.")
+    if summary.errors or stopped:
         sys.exit(1)
 
 

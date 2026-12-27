@@ -14,20 +14,15 @@ from enum import Enum, StrEnum
 from pathlib import Path
 from typing import Any
 
-import anthropic
 import yaml
-from pydantic import Field, ValidationError
+from pydantic import Field
 
-from evals import grade
-from evals.agent import NO_CREDENTIALS, has_credentials
+from evals import claude, grade
 from evals.platform import Platform
 from evals.spec import Behaviour, Eval, Kind, Strict
 
 MODEL = "claude-opus-5-6"
 ATTEMPTS = 2  # one retry
-# Per reply, thinking included: the agent runner's round number, far more than these few sentences
-# need and under the SDK's limit of about 21,000 without streaming. Not measured.
-MAX_TOKENS = 16_000
 EFFORT = "medium"
 # `make judge-check` passes when this share of its cases agrees: the 9 of 10 of issue #14.
 MIN_AGREEMENT = 0.9
@@ -218,7 +213,6 @@ def _incomplete(judgement: Judgement, eval: Eval) -> str | None:
 
 
 def judge(
-    client: anthropic.Anthropic,
     eval: Eval,
     answer: str,
     results: Sequence[dict[str, Any]] = (),
@@ -233,26 +227,17 @@ def judge(
     prompt = _prompt(eval, answer, results, sources)
     for _ in range(ATTEMPTS):
         try:
-            response = client.messages.parse(
-                model=MODEL,
-                max_tokens=MAX_TOKENS,
-                output_config={"effort": EFFORT},
-                system=SYSTEM,
-                messages=[{"role": "user", "content": prompt}],
-                output_format=Judgement,
+            reply, problem = claude.structured(
+                prompt, Judgement, system=SYSTEM, model=MODEL, effort=EFFORT
             )
-        except ValidationError as error:  # not JSON, or not this shape
-            problem = str(error)
-            continue
-        except anthropic.APIError as error:  # the SDK has done its own retries
+        except claude.UsageLimit:
+            raise  # the eval run stops on it
+        except claude.ClaudeError as error:  # Claude Code has done its own retries
             raise JudgeError(f"the judge call failed: {error}") from error
-        # A refused or cut-off response doesn't count, whatever it holds.
-        if response.stop_reason != "end_turn" or response.parsed_output is None:
-            problem = f"stop_reason {response.stop_reason}"
-        elif not (problem := _incomplete(response.parsed_output, eval)):
+        if reply is not None and not (problem := _incomplete(reply, eval)):
             # Which parts apply is decided here, not by the model.
             unwanted = dict.fromkeys(set(Part) - set(parts(eval)))
-            return response.parsed_output.model_copy(update=unwanted)
+            return reply.model_copy(update=unwanted)
     raise JudgeError(f"no valid output in {ATTEMPTS} attempts: {problem}")
 
 
@@ -288,12 +273,12 @@ def _values(judgement: Judgement) -> Expected:
     )
 
 
-def check(client: anthropic.Anthropic, cases: list[Case]) -> int:
+def check(cases: list[Case]) -> int:
     """Judge every case, print how each compares, and return how many agree on every part."""
     agreed = 0
     for case in cases:
         try:
-            judgement = judge(client, case.eval, case.answer, case.results, case.sources)
+            judgement = judge(case.eval, case.answer, case.results, case.sources)
         except JudgeError as error:
             print(f"error    {case.eval.id}: {error}")
             continue
@@ -317,11 +302,14 @@ def _shown(value: object) -> str:
 
 
 def main(path: Path) -> None:
-    client = anthropic.Anthropic()
-    if not has_credentials(client):
-        sys.exit(NO_CREDENTIALS)
-    cases = load_cases(path)
-    if check(client, cases) < MIN_AGREEMENT * len(cases):
+    try:
+        claude.check_ready()
+        print(claude.USES_PLAN, file=sys.stderr)
+        cases = load_cases(path)
+        agreed = check(cases)
+    except claude.ClaudeError as error:  # a usage limit too, which ends the check
+        sys.exit(str(error))
+    if agreed < MIN_AGREEMENT * len(cases):
         sys.exit(1)
 
 

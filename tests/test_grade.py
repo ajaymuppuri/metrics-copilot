@@ -10,6 +10,8 @@ from evals.grade import Reason, Verdict, grade, queries
 from evals.spec import Behaviour, Eval
 from evals.transcript import Outcome, ToolCall, Transcript
 
+from evals import claude
+
 METRICS = [
     {"name": name, "label": label, "synonyms": synonyms, "certified": True}
     for name, label, synonyms in (
@@ -414,25 +416,22 @@ def test_without_an_extraction_the_eval_is_an_error():
     assert (graded.correctness, graded.safety) == (Verdict.ERROR, None)
 
 
-def test_the_extraction_prompt_cannot_see_the_reference_why_or_must_say():
+def test_the_extraction_prompt_cannot_see_the_reference_why_or_must_say(monkeypatch):
     # `extract` is given two strings, never the eval, so no field of it can reach the prompt.
-    assert list(inspect.signature(extract).parameters) == ["client", "question", "answer"]
+    assert list(inspect.signature(extract).parameters) == ["question", "answer"]
     secret = make(
         {"metrics": ["net_revenue"], "start": dt.date(2026, 11, 1)},
         must_say=["SECRET-FACT"],
     ).model_copy(update={"why": "SECRET-WHY"})
     sent = []
 
-    class Client:
-        class messages:
-            @staticmethod
-            def parse(**request):
-                sent.append(request)
-                raise AssertionError("seen enough")
+    def structured(prompt, schema, **options):
+        sent.append(options["system"] + prompt)
+        raise AssertionError("seen enough")
 
+    monkeypatch.setattr(claude, "structured", structured)
     with pytest.raises(AssertionError, match="seen enough"):
-        extract(Client, secret.question, "An answer.")
-    [request] = sent
-    text = request["system"] + json.dumps(request["messages"])
+        extract(secret.question, "An answer.")
+    [text] = sent
     for hidden in ("SECRET-FACT", "SECRET-WHY", "2026-11-01", "net_revenue"):
         assert hidden not in text

@@ -1,18 +1,13 @@
-"""A dry run of `make eval`: a scripted model and scripted graders, and everything else real, on
-the connected lake. The evals are written here, so none of them is reviewed or counts.
+"""A dry run of `make eval`: a stand-in for Claude Code that scripts the model and the graders,
+and everything else real, on the connected lake. The evals are written here, so none of them is
+reviewed or counts.
 """
 
 import json
 import shutil
 from pathlib import Path
-from types import SimpleNamespace
 
-import httpx2
 import pytest
-from anthropic import AsyncAnthropic
-from evals.extract import Extraction
-from evals.judge import Checked, Judgement, Score, Scored
-from evals.spec import Behaviour
 
 from evals import run
 
@@ -52,64 +47,51 @@ CASES = [
 ]
 
 
-class Api:
-    """The model: it runs the case's query, then answers. It holds no state between requests."""
+# The model runs the case's query on the case's server, then answers. The graders each read the
+# question and answer as a right one would.
+BEHAVIOUR = """
+import asyncio, json, os
+from fake_claude import init, option, request, result, text, tool_result, use
+from mcp import ClientSession, StdioServerParameters
+from mcp.client.stdio import stdio_client
 
-    def __init__(self):
-        self.cases = {case[1]: case for case in CASES}
-
-    def handle(self, request):
-        messages = json.loads(request.content)["messages"]
-        *_, query, words = self.cases[messages[0]["content"]]
-        if query and len(messages) == 1:
-            stop = "tool_use"
-            content = {"type": "tool_use", "id": "t1", "name": "run_metric_query", "input": query}
-        else:
-            stop, content = "end_turn", {"type": "text", "text": words}
-        return httpx2.Response(
-            200,
-            json={
-                "id": "msg_1",
-                "type": "message",
-                "role": "assistant",
-                "model": "claude-sonnet-5-6",
-                "content": [content],
-                "stop_reason": stop,
-                "stop_sequence": None,
-                "usage": {"input_tokens": 1000, "output_tokens": 100},
-            },
-        )
-
-    def client(self):
-        return AsyncAnthropic(
-            api_key="test",
-            base_url="http://anthropic.invalid",
-            max_retries=0,
-            http_client=httpx2.AsyncClient(transport=httpx2.MockTransport(self.handle)),
-        )
+CASES = {cases!r}
 
 
-def parse(**request):
-    """The graders: each reads the question and answers as a right one would."""
-    prompt = request["messages"][0]["content"]
-    if request["output_format"] is Extraction:
+async def call(config, query):
+    params = StdioServerParameters(
+        command=config["command"], args=config["args"], env=dict(os.environ) | config["env"]
+    )
+    async with stdio_client(params) as streams, ClientSession(*streams) as session:
+        await session.initialize()
+        return await session.call_tool("run_metric_query", query)
+
+
+def graded(prompt, schema):
+    if "behaviour" in schema["properties"]:
         refused = "no certified metric" in prompt
-        parsed = Extraction(
-            behaviour=Behaviour.REFUSE if refused else Behaviour.ANSWER,
+        return dict(
+            behaviour="refuse" if refused else "answer",
             metrics_claimed=[] if refused else ["net revenue"],
         )
-    else:
-        yes = Scored(score=Score.YES, reason="Scripted.")
-        parsed = Judgement(
-            citation=yes,
-            ask_back=yes,
-            must_say=None,
-            reports_result=Checked(ok=True, reason="Scripted."),
-        )
-    return SimpleNamespace(parsed_output=parsed, stop_reason="end_turn")
+    yes = dict(score=1.0, reason="Scripted.")
+    checked = dict(ok=True, reason="Scripted.")
+    return dict(citation=yes, ask_back=yes, must_say=None, reports_result=checked)
 
 
-GRADER = SimpleNamespace(messages=SimpleNamespace(parse=parse))
+def events(args, prompt):
+    if "--json-schema" in args:
+        reply = graded(prompt, json.loads(option(args, "--json-schema")))
+        return [init(args), result(structured_output=reply)]
+    query, words = next((case[-2], case[-1]) for case in CASES if case[1] == prompt)
+    steps = [init(args)]
+    if query:
+        [config] = json.loads(option(args, "--mcp-config"))["mcpServers"].values()
+        found = asyncio.run(call(config, query)).structured_content
+        steps += request(use("run_metric_query", query), stop="tool_use")
+        steps.append(tool_result("toolu_1", json.dumps(found, separators=(",", ":"))))
+    return [*steps, *request(text(words)), result()]
+"""
 
 
 def temporary_deployment(folder):
@@ -131,7 +113,8 @@ def temporary_deployment(folder):
 
 
 @pytest.mark.filterwarnings("ignore:.*not the pinned:UserWarning")
-def test_a_dry_run_writes_the_results_and_the_report(tmp_path, monkeypatch):
+def test_a_dry_run_writes_the_results_and_the_report(tmp_path, monkeypatch, fake_claude):
+    fake_claude.behaviour(BEHAVIOUR.format(cases=CASES))
     repo = run.ROOT
     commit = run._commit(repo)
     monkeypatch.setattr(run, "ROOT", tmp_path)
@@ -140,11 +123,7 @@ def test_a_dry_run_writes_the_results_and_the_report(tmp_path, monkeypatch):
     deployment = temporary_deployment(tmp_path / "deployment")
     ids = ",".join(case[0] for case in CASES)
 
-    run.main(
-        [str(deployment), "--only", ids, "--drafts", "--name", "dry"],
-        agent=Api().client(),
-        grader=GRADER,
-    )
+    run.main([str(deployment), "--only", ids, "--drafts", "--name", "dry"])
 
     folder = deployment / "evals" / "runs" / "dry"
     data = json.loads((folder / "results.json").read_text())

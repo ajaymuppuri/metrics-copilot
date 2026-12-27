@@ -39,16 +39,16 @@ platform-diff: ## Report what changed in the data platform since the pinned comm
 	@PYTHONPATH=packages $(UV) run --frozen python -m evals.platform_diff $(DEPLOYMENT_DIR) --to "$$TO"
 
 .PHONY: references-check
-references-check: ## Check every eval's reference on the connected lake (no Claude, no API key)
+references-check: ## Check every eval's reference on the connected lake (no Claude)
 	@PYTHONPATH=packages $(UV) run --frozen python -m evals.reference_check $(DEPLOYMENT_DIR)
 
-ask: ## Ask Claude one question with the platform's MCP tools (Q="..."; needs Anthropic credentials)
+ask: ## Ask Claude one question with the platform's MCP tools (Q="..."; uses your Claude plan)
 	@PYTHONPATH=packages $(UV) run --frozen python -m evals.agent $(DEPLOYMENT_DIR) "$$Q"
 
 evals-check: ## Validate every eval file and count them by category and status
 	PYTHONPATH=packages $(UV) run --frozen python -m evals.spec $(DEPLOYMENT_DIR)
 
-judge-check: ## Run the real judge on tests/judge_cases.yaml (costs money; needs Anthropic credentials)
+judge-check: ## Run the real judge on tests/judge_cases.yaml (uses your Claude plan)
 	@PYTHONPATH=packages $(UV) run --frozen python -m evals.judge tests/judge_cases.yaml
 
 # The options of `make eval` and `make eval-compare`. `:=`, so that a variable of the same name in
@@ -73,7 +73,7 @@ override B := $(value B)
 export MODEL RUNS LIMIT ONLY DRAFTS NAME A B
 .PHONY: eval eval-compare
 
-eval: ## Run the approved evals and write a report ([MODEL= RUNS= LIMIT= ONLY=id,.. DRAFTS=1 NAME=]; costs money)
+eval: ## Run the approved evals and write a report ([MODEL= RUNS= LIMIT= ONLY=id,.. DRAFTS=1 NAME=]; uses your Claude plan)
 	@PYTHONPATH=packages $(UV) run --frozen python -m evals.run $(DEPLOYMENT_DIR) --runs "$$RUNS" \
 		$(if $(MODEL),--model "$$MODEL") $(if $(LIMIT),--limit "$$LIMIT") $(if $(ONLY),--only "$$ONLY") \
 		--drafts "$$DRAFTS" $(if $(NAME),--name "$$NAME")
