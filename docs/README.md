@@ -12,7 +12,7 @@ Outside `docs/`: `packages/` holds the code (the eval harness is `packages/evals
 
 ## Adding a glossary term
 
-A deployment's `glossary.yaml` lists the words that can mean more than one thing ([ADR-0027](decisions/0027-glossary.md)). Add one entry per term:
+A deployment's `glossary.yaml` lists the words that can mean more than one thing ([ADR-0026](decisions/0026-glossary.md)). Add one entry per term:
 
 - `term`: the word, and `also`: other words for it.
 - `readings`: two or more, each with a `meaning` in plain words and `points_to`, the name of one certified metric or dimension. `default: true` marks the one to assume; at most one has it.

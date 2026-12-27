@@ -76,6 +76,14 @@ def test_no_match_names_every_certified_metric(graph, question):
     assert result["message"]
 
 
+def test_a_dimension_alone_is_not_covered_by_a_metric(graph):
+    result = get_context("What is churn by plan tier?", graph)
+
+    assert ids(result["matches"]) == ["dimension:revenue__plan_tier"]
+    assert len(result["certified_metrics"]) == METRICS
+    assert result["message"]
+
+
 def test_naming_every_metric_stays_small_and_the_same(graph):
     question = " ".join(get_context("", graph)["certified_metrics"])
     result = get_context(question, graph)

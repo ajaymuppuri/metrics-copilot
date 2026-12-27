@@ -41,7 +41,8 @@ class GraphError(Exception):
 def build(
     platform: Platform, path: Path = GRAPH, terms: Path | None = None
 ) -> tuple[Counter, Counter]:
-    """Write the graph of `platform` and the glossary `terms` to `path` and return its node and edge counts by kind.
+    """Write the graph of `platform` and the glossary `terms` to `path` and return its node and
+    edge counts by kind.
 
     It is written to a temporary file first, so a failed build leaves `path` as it was.
     """

@@ -13,7 +13,7 @@ from copilot.graph import GRAPH
 MATCHES = 5
 NODES = 20  # matches and related together
 NO_MATCH = (
-    "Nothing certified covers this question: it names no metric, dimension or glossary term. "
+    "Nothing certified covers this question: it names no metric or glossary term. "
     "`certified_metrics` lists every metric there is."
 )
 
@@ -86,7 +86,7 @@ def _neighbours(node_id: str, edges: dict) -> list[str]:
 
 def _excerpt(record: str, names: list[str]) -> str:
     """The paragraphs and list items of a decision record that mention one of `names`. A whole
-    record is thousands of characters (ADR-0028).
+    record is thousands of characters (ADR-0027).
     """
     blocks = re.split(r"\n(?=\s*\n|\s*[-*] |#|\|)", record)
     phrases = [_words(name) for name in names]
@@ -111,9 +111,13 @@ def get_context(question: str, path: Path | None = None) -> dict:
             edges.setdefault((src, kind), []).append(dst)
 
     named = _matches(question, nodes)
-    if not named:
+    # "Churn by region" names a dimension, but still no metric.
+    uncovered = {}
+    if not any(nodes[node_id][0] in ("metric", "term") for node_id in named):
         metrics = [name for kind, name, _, _ in nodes.values() if kind == "metric"]
-        return {"matches": [], "certified_metrics": metrics, "message": NO_MATCH}
+        uncovered = {"certified_metrics": metrics, "message": NO_MATCH}
+    if not named:
+        return {"matches": [], **uncovered}
 
     matches = named[:MATCHES]
     truncated = len(named) > MATCHES
@@ -155,4 +159,4 @@ def get_context(question: str, path: Path | None = None) -> dict:
         "glossary": glossary,
         "truncated": truncated,
     }
-    return {key: value for key, value in result.items() if value}
+    return {key: value for key, value in result.items() if value} | uncovered

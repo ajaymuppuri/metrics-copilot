@@ -1,4 +1,4 @@
-# ADR-0028: `get_context` gives only the lines of a decision record that mention the match
+# ADR-0027: `get_context` gives only the lines of a decision record that mention the match
 
 - **Status:** Accepted
 - **Date:** 2026-12-27

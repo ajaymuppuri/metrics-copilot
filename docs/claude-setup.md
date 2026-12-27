@@ -23,7 +23,7 @@ The checkout needs its `make install` and `make lake`. It is `../metrics-platfor
 | `compile_metric_query` | The SQL of a metric query, without running it | the platform |
 | `run_metric_query` | Runs a metric query | the platform |
 | `get_experiment_results` | Results of an A/B test | the platform |
-| `get_context` | What a question names: metrics, dimensions and glossary terms, with their direct neighbours ([ADR-0028](decisions/0028-what-get-context-returns.md)). Reads the graph only | the copilot |
+| `get_context` | What a question names: metrics, dimensions and glossary terms, with their direct neighbours ([ADR-0027](decisions/0027-what-get-context-returns.md)). Reads the graph only | the copilot |
 
 ## Claude Desktop
 

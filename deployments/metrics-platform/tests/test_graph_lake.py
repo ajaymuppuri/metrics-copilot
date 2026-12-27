@@ -3,6 +3,7 @@
 The counts are worked out by hand from metrics-platform's dbt YAML at the pinned commit.
 """
 
+import json
 from collections import Counter
 from pathlib import Path
 
@@ -106,8 +107,13 @@ def test_there_is_no_raw_or_base_node(graph):
 
 
 def test_the_glossary_terms(graph):
-    terms = {node[0] for node in graph[0] if node[2] == "term"}
-    assert terms == {"term:revenue", "term:conversion", "term:org"}
+    terms = {node[0]: json.loads(node[5]) for node in graph[0] if node[2] == "term"}
+    assert set(terms) == {"term:revenue", "term:conversion", "term:org"}
+    # What `get_context` needs of a term: its other words, whether to ask, and the default reading.
+    assert terms["term:org"]["also"] == ["orgs", "organisation", "organization"]
+    assert {term for term, held in terms.items() if held["ask_back"]} == {"term:revenue"}
+    defaults = [r["points_to"] for held in terms.values() for r in held["readings"] if r["default"]]
+    assert defaults == ["revenue__org_id"]
     means = {(src, dst) for src, dst, kind, _ in graph[1] if kind == "can_mean"}
     assert means == {
         ("term:revenue", "metric:net_revenue"),
