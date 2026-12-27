@@ -11,7 +11,7 @@ from pathlib import Path
 import duckdb
 from evals.platform import Platform, PlatformError, find
 
-from copilot.ingest import dbt, glossary
+from copilot.ingest import adr, dbt, glossary
 
 GRAPH = Path(__file__).resolve().parents[2] / "data" / "context.duckdb"
 
@@ -46,6 +46,9 @@ def build(
     It is written to a temporary file first, so a failed build leaves `path` as it was.
     """
     nodes, edges = dbt.ingest(platform.checkout, platform.tables)
+    adr_nodes, adr_edges = adr.ingest(platform.checkout, nodes)
+    nodes += adr_nodes
+    edges |= adr_edges
     if terms:
         more, links = glossary.ingest(terms, {node[0] for node in nodes})
         nodes, edges = nodes + more, edges | links
