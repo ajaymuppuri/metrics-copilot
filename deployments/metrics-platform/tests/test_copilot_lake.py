@@ -80,8 +80,10 @@ def test_the_copilot_adds_its_rules_and_the_source_to_the_platform_server(platfo
     passed_on = asyncio.run(_ask(server))
 
     own_instructions, own_tools, own_results = own
-    instructions, (*tools, added), results = passed_on
-    assert instructions == copilot.INSTRUCTIONS != own_instructions
+    instructions, (*tools, sql, added), results = passed_on
+    assert instructions == f"{copilot.INSTRUCTIONS}\n{copilot.UNCERTIFIED}\n" != own_instructions
+    assert sql["name"] == "run_sql"
+    assert sql["annotations"]["read_only_hint"] is True
     assert added["name"] == "get_context"
     assert added["annotations"]["read_only_hint"] is True
     assert [tool["name"] for tool in tools] == list(copilot.TOOLS)
@@ -135,7 +137,7 @@ def test_without_a_team_the_platform_tools_work_and_none_takes_one(platform, gra
         # CALLS also has a metric and a tool that don't exist.
         if name not in ("describe_metric", "no_such_tool"):
             assert not result["is_error"], result
-    assert [tool["name"] for tool in tools] == [*copilot.TOOLS, "get_context"]
+    assert [tool["name"] for tool in tools] == [*copilot.TOOLS, "run_sql", "get_context"]
     for tool in tools:
         for parameter in tool["input_schema"].get("properties", {}):
             assert "user" not in parameter and "team" not in parameter

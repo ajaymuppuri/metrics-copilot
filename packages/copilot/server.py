@@ -8,6 +8,8 @@ platform's server. The platform's tools are passed on with the copilot's rules a
 - a query for a name that isn't a certified metric is refused here;
 - a result with numbers gets `source`, the metrics and tables it comes from, and `data_up_to`, the
   latest day of each table (ADR-0030);
+- `run_sql` reads rows of the platform's `tables`, for what no certified metric answers. It is the
+  copilot's own (`copilot.sql_tool`), checked and labelled uncertified (ADR-0033);
 - the queries and results need the graph: without it they answer `graph_unavailable`.
 
 Who is asking is settled at startup (`copilot.profile`), never by a tool's parameter. `get_context`
@@ -22,6 +24,7 @@ stdout carries the MCP protocol: logs go to stderr.
 import asyncio
 import difflib
 import json
+import os
 import sys
 from contextlib import AsyncExitStack
 from pathlib import Path
@@ -36,10 +39,14 @@ from mcp.client.stdio import stdio_client
 from mcp.server.lowlevel import Server
 from mcp.server.stdio import stdio_server
 
-from copilot.context import ContextError, certified_metrics, get_context
+from copilot import sql_guard
+from copilot.context import ContextError, certified_metrics, described_tables, get_context
 from copilot.profile import VARIABLE, Profile, ProfileError, resolve_profile
+from copilot.sql_tool import ROWS, run_sql
 
 NAME = "metrics-copilot"
+# Whether Claude gets `run_sql`: it does if this isn't set, or is "on". Any other value turns it off.
+SQL_VARIABLE = "COPILOT_SQL"
 # The error code of a call that never got an answer from the platform's server.
 UNAVAILABLE = "platform_unavailable"
 # How long the platform's server gets to answer one request, at startup and for a tool. Shorter than
@@ -91,9 +98,20 @@ TEAMS = (
     "team's definition, use that reading and name the team. Never add up or average two teams' "
     "definitions."
 )
+# Said where Claude is told that no certified metric fits, if it has `run_sql`.
+ROWS_ONLY = (
+    "Only if the question asks for no metric, but for single rows, how many there are, or a plain "
+    "sum or average of them, run_sql may answer it."
+)
+UNCERTIFIED = (
+    "Use run_sql only when no certified metric answers the question: a certified metric always comes "
+    "first. If the user asks for a metric that isn't certified, such as MRR, churn or active "
+    "customers, say that none covers it: don't work it out with run_sql, also not by counting the "
+    "rows of a list. In the answer, say that the result is uncertified, name the table, and say what "
+    "was added up, averaged or counted and for which rows. Don't call it by a metric's name."
+)
 INSTRUCTIONS = f"""\
-Answers questions about business metrics from certified metric definitions. Queries are read-only
-and there is no free-form SQL.
+Answers questions about business metrics from certified metric definitions. Queries are read-only.
 
 {FIRST}
 {NEVER}
@@ -113,6 +131,9 @@ NOTES = {
     "get_experiment_results": f"{CITE} {UP_TO}",
 }
 
+READ_ONLY = types.ToolAnnotations(
+    read_only_hint=True, destructive_hint=False, open_world_hint=False
+)
 CONTEXT_TOOL = types.Tool(
     name="get_context",
     description=(
@@ -127,9 +148,21 @@ CONTEXT_TOOL = types.Tool(
         "properties": {"question": {"type": "string"}},
         "required": ["question"],
     },
-    annotations=types.ToolAnnotations(
-        read_only_hint=True, destructive_hint=False, open_world_hint=False
+    annotations=READ_ONLY,
+)
+SQL_TOOL = types.Tool(
+    name="run_sql",
+    description=(
+        f"Reads rows of one table with a DuckDB SELECT, at most {ROWS}. {FIRST} {UNCERTIFIED} "
+        f"{CITE} {UP_TO} `definitions` says what the columns it read hold.\n\n"
+        f"{sql_guard.SHAPE} {sql_guard.CALCULATION}"
     ),
+    input_schema={
+        "type": "object",
+        "properties": {"sql": {"type": "string"}},
+        "required": ["sql"],
+    },
+    annotations=READ_ONLY,
 )
 
 
@@ -146,12 +179,42 @@ def _no_graph(error: Exception) -> types.CallToolResult:
     return _error(NO_GRAPH, f"{error}\nRun `make graph` in {ROOT}.")
 
 
-def context_result(arguments: dict | None, team: str | None = None) -> types.CallToolResult:
+def context_result(
+    arguments: dict | None, team: str | None = None, sql: bool = False
+) -> types.CallToolResult:
     question = str((arguments or {}).get("question", ""))
     try:
-        return _result(get_context(question, team=team))
+        context = get_context(question, team=team)
     except (ContextError, duckdb.Error) as error:
         return _no_graph(error)
+    # Not when the question names a metric that isn't certified.
+    if sql and "message" in context and "not_certified" not in context:
+        context["message"] += f" {ROWS_ONLY}"
+    return _result(context)
+
+
+def sql_result(arguments: dict | None, platform: Platform) -> types.CallToolResult:
+    sql = str((arguments or {}).get("sql", ""))
+    try:
+        return _result(run_sql(sql, platform.data_dir, described_tables(platform.tables)))
+    except sql_guard.SqlError as error:
+        return _error(error.code, str(error))
+    except (ContextError, duckdb.Error) as error:
+        return _no_graph(error)
+
+
+def sql_tool(platform: Platform) -> types.Tool:
+    """`run_sql`, with the tables it reads as the graph describes them now."""
+    try:
+        tables = described_tables(platform.tables)
+    except (ContextError, duckdb.Error):
+        return SQL_TOOL  # a call says what is wrong
+    lines = [
+        f"{name}: {table['description']} Columns: {', '.join(table['columns'])}."
+        for name, table in tables.items()
+    ]
+    description = "\n\n".join([SQL_TOOL.description, *lines])
+    return SQL_TOOL.model_copy(update={"description": description})
 
 
 def _unknown(asked: object, certified: dict) -> types.CallToolResult | None:
@@ -211,7 +274,7 @@ async def _up_to(session: ClientSession, tables: list[str], certified: dict) -> 
 
 
 async def forward(
-    session: ClientSession, name: str, arguments: dict | None
+    session: ClientSession, name: str, arguments: dict | None, sql: bool = False
 ) -> types.CallToolResult:
     """One call of a platform tool, checked before and added to after."""
     certified = {}
@@ -244,7 +307,8 @@ async def forward(
     if name == "list_metrics":
         if payload["metrics"]:
             return result
-        return _with(result, payload | {"message": f"No metric matches this search. {NOT_COVERED}"})
+        message = f"No metric matches this search. {NOT_COVERED}" + (f" {ROWS_ONLY}" if sql else "")
+        return _with(result, payload | {"message": message})
     # First, so that a result that is cut off still has them.
     return _with(result, added | payload)
 
@@ -286,6 +350,7 @@ async def serve(deployment: Path, profile: Profile) -> None:
         print(f"Asking as {profile.user}, team {profile.team}.", file=sys.stderr, flush=True)
     async with AsyncExitStack() as stack:
         session, why = None, ""
+        with_sql = os.environ.get(SQL_VARIABLE, "on") in ("", "on")
         try:
             platform = find(deployment)
             params = StdioServerParameters(
@@ -298,7 +363,7 @@ async def serve(deployment: Path, profile: Profile) -> None:
             )
             session = await stack.enter_async_context(client)
             await session.initialize()
-            instructions = INSTRUCTIONS
+            instructions = INSTRUCTIONS + (f"\n{UNCERTIFIED}\n" if with_sql else "")
             tools = [_described(tool) for tool in (await session.list_tools()).tools]
         except Exception as error:  # noqa: BLE001 - whatever it is, the tools say it
             session, why = None, _why(error)
@@ -307,15 +372,20 @@ async def serve(deployment: Path, profile: Profile) -> None:
             print(instructions, file=sys.stderr, flush=True)
 
         async def list_tools(_context, _params) -> types.ListToolsResult:
-            return types.ListToolsResult(tools=[*tools, CONTEXT_TOOL])
+            sql_tools = []
+            if with_sql:
+                sql_tools = [sql_tool(platform) if session else SQL_TOOL]
+            return types.ListToolsResult(tools=[*tools, *sql_tools, CONTEXT_TOOL])
 
         async def call_tool(_context, params) -> types.CallToolResult:
             if params.name == CONTEXT_TOOL.name:
-                return context_result(params.arguments, profile.team)
+                return context_result(params.arguments, profile.team, with_sql)
             reason = why
+            if session and with_sql and params.name == SQL_TOOL.name:
+                return await asyncio.to_thread(sql_result, params.arguments, platform)
             if session:
                 try:
-                    return await forward(session, params.name, params.arguments)
+                    return await forward(session, params.name, params.arguments, with_sql)
                 except MCPError as error:
                     if error.code == types.REQUEST_TIMEOUT:
                         return _too_slow(params.name)

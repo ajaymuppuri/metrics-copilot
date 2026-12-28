@@ -46,16 +46,17 @@ class SqlError(Exception):
         self.code = code
 
 
-def check(sql: str, tables: Mapping[str, Collection[str]]) -> str:
-    """The one of `tables` (schema.table, each with its columns) that `sql` reads. Raises SqlError
-    if the query may not run.
+def check(sql: str, tables: Mapping[str, Collection[str]]) -> tuple[str, set[str]]:
+    """The one of `tables` (schema.table, each with its columns) that `sql` reads, and which of its
+    columns. Raises SqlError if the query may not run.
     """
     with duckdb.connect() as con:
         parsed = con.execute("SELECT json_serialize_sql(?)", [sql]).fetchone()[0]
     try:
-        return _query(json.loads(parsed), tables).table
+        query = _query(json.loads(parsed), tables)
     except RecursionError:
         raise SqlError("shape_not_allowed", "The query is nested too deeply.") from None
+    return query.table, query.read
 
 
 def _query(parsed: dict, tables: Mapping[str, Collection[str]]) -> "_Query":
@@ -88,11 +89,13 @@ class _Query:
             raise SqlError("shape_not_allowed", SHAPE)
         self.table, self.prefixes = _table(node["from_table"], tables)
         self.columns = {column.lower() for column in tables[self.table]}
+        self.read: set[str] = set()
         self.aliases = {item["alias"].lower() for item in node["select_list"]} - {""}
 
         for item in node["select_list"]:
             if item["class"] == "STAR":
                 _rest(item, "alias", "relation_name")
+                self.read = set(self.columns)
             elif _constant(item):
                 raise SqlError("calculation_not_allowed", CALCULATION)
             else:
@@ -202,6 +205,7 @@ class _Query:
         if name not in names or (prefix and ".".join(prefix) not in self.prefixes):
             message = f"{'.'.join(node['column_names'])} isn't a column of {self.table}. "
             raise SqlError("column_not_found", message + f"It has {', '.join(sorted(names))}.")
+        self.read |= {name} & self.columns
 
 
 def _table(node: dict, tables: Mapping[str, Collection[str]]) -> tuple[str, set[str]]:

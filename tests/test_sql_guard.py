@@ -43,8 +43,24 @@ def con():
 
 @pytest.mark.parametrize("sql", ACCEPTED)
 def test_an_allowed_query_passes_and_runs(con, sql):
-    assert sql_guard.check(sql, TABLES) == ("shop.visits" if "shop.visits" in sql else "shop.sales")
+    table, _ = sql_guard.check(sql, TABLES)
+    assert table == ("shop.visits" if "shop.visits" in sql else "shop.sales")
     con.execute(sql).fetchall()
+
+
+@pytest.mark.parametrize(
+    ("sql", "columns"),
+    [
+        (f"SELECT * {S}", set(TABLES["shop.sales"])),
+        (f"SELECT count(*) {S}", set()),
+        (f"SELECT sum(AMOUNT) AS n {S} WHERE paid GROUP BY country ORDER BY n", None),
+        (f"SELECT date_trunc('day', day) {S} HAVING max(account) > 'a'", {"day", "account"}),
+    ],
+)
+def test_the_columns_a_query_reads(sql, columns):
+    assert sql_guard.check(sql, TABLES)[1] == (
+        {"amount", "paid", "country"} if columns is None else columns
+    )
 
 
 def _code(sql: str) -> str:
