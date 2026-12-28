@@ -15,7 +15,6 @@ reference:
       AND event_date >= DATE '2026-11-01' AND event_date <= DATE '2026-11-07'
   - sql: >
       SELECT account_id,
-      count(*) FILTER (WHERE event_type = 'chargeback_opened'),
       count(*) FILTER (WHERE event_type = 'chargeback_won'),
       count(*) FILTER (WHERE event_type = 'chargeback_lost')
       FROM core_metrics.revenue_events
