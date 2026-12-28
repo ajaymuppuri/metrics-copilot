@@ -37,7 +37,7 @@ def test_every_tool_says_what_to_run_when_the_platform_is_not_there(tmp_path):
     (tmp_path / "source.yaml").write_text(source)
     instructions, names, answers = asyncio.run(_ask(tmp_path, tmp_path / "nowhere"))
 
-    assert names == [*copilot.TOOLS, "get_context"]
+    assert names == [*copilot.TOOLS, "run_sql", "get_context"]
     assert "make connect" in instructions
     for answer in answers[:-1]:  # get_context needs only the graph
         assert answer.is_error

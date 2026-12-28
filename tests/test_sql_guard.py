@@ -44,8 +44,24 @@ def con():
 
 @pytest.mark.parametrize("sql", ACCEPTED)
 def test_an_allowed_query_passes_and_runs(con, sql):
-    assert sql_guard.check(sql, TABLES) == ("shop.visits" if "shop.visits" in sql else "shop.sales")
+    table, _ = sql_guard.check(sql, TABLES)
+    assert table == ("shop.visits" if "shop.visits" in sql else "shop.sales")
     con.execute(sql).fetchall()
+
+
+@pytest.mark.parametrize(
+    ("sql", "columns"),
+    [
+        (f"SELECT * {S}", set(TABLES["shop.sales"])),
+        (f"SELECT count(*) {S}", set()),
+        (f"SELECT sum(AMOUNT) AS n {S} WHERE paid GROUP BY country ORDER BY n", None),
+        (f"SELECT date_trunc('day', day) {S} HAVING max(account) > 'a'", {"day", "account"}),
+    ],
+)
+def test_the_columns_a_query_reads(sql, columns):
+    assert sql_guard.check(sql, TABLES)[1] == (
+        {"amount", "paid", "country"} if columns is None else columns
+    )
 
 
 def _code(sql: str) -> str:
@@ -205,6 +221,15 @@ def test_an_alias_opens_no_hidden_column(sql, name):
     # DuckDB has columns that no list shows, and reads them before an alias of the same name.
     sql = sql if "FROM" in sql else f"{sql} {S}"
     assert _code(sql.format(name=name)) == "column_not_found"
+
+
+def test_an_alias_out_of_place_is_told_from_an_unknown_column():
+    for sql in (
+        f"SELECT amount AS n {S} WHERE n > 1",
+        f"SELECT day AS d {S} GROUP BY d HAVING d > 'a'",
+    ):
+        with pytest.raises(sql_guard.SqlError, match="is an alias.*WHERE"):
+            sql_guard.check(sql, TABLES)
 
 
 def test_a_very_long_query_is_refused():

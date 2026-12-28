@@ -143,7 +143,7 @@ METRICS_PLATFORM_DIR=data/platform make ask Q="What was net revenue in November 
 METRICS_PLATFORM_DIR=data/platform make test
 ```
 
-Nothing to start: there are no services. The MCP server is started by its client: `test_copilot_lake.py` does that over real stdio, and `METRICS_PLATFORM_DIR=data/platform make mcp-config` prints how Claude Desktop would. Later issues extend this section.
+Nothing to start: there are no services. The MCP server is started by its client: `test_copilot_lake.py` does that over real stdio, `test_sql_lake.py` runs `run_sql` on the lake, with and without the check before it, and `METRICS_PLATFORM_DIR=data/platform make mcp-config` prints how Claude Desktop would. Later issues extend this section.
 
 ## The agents' memory
 

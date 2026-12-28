@@ -4,6 +4,7 @@ matched as text, and the certified metrics with the tables behind them.
 
 import json
 import re
+from collections.abc import Collection
 from pathlib import Path
 
 import duckdb
@@ -184,6 +185,22 @@ def certified_metrics(path: Path | None = None) -> dict[str, dict]:
         }
         for node_id, (kind, name, _, properties) in nodes.items()
         if kind == "metric" and properties.get("meta", {}).get("certified")
+    }
+
+
+def described_tables(names: Collection[str], path: Path | None = None) -> dict[str, dict]:
+    """By name, the description of each of the tables `names`, and its columns with theirs."""
+    nodes, edges, _ = _load(path)
+    return {
+        name: {
+            "description": nodes[f"table:{name}"][2],
+            "columns": {
+                nodes[column][1]: nodes[column][2]
+                for column in _to(edges, f"table:{name}", "has_column")
+            },
+        }
+        for name in names
+        if f"table:{name}" in nodes
     }
 
 
