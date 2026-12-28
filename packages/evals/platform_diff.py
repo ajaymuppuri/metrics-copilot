@@ -54,6 +54,8 @@ class Definitions:
     dimensions: set[str]
     teams: set[str]
     columns: set[str]  # of the tables Claude may read
+    # Of those tables, their columns and the dimensions, by kind and name. A metric's is a field.
+    descriptions: dict[tuple[str, str], str]
 
 
 def _pruned(value: Any) -> Any:
@@ -85,7 +87,7 @@ def definitions(target: Path, columns: set[str]) -> Definitions:
     semantic = json.loads((target / "semantic_manifest.json").read_text())
     manifest = json.loads((target / "manifest.json").read_text())
 
-    measures, dimensions = {}, set()
+    measures, dimensions, descriptions = {}, set(), {}
     for model in semantic["semantic_models"]:
         relation = model.get("node_relation") or {}
         date = (model.get("defaults") or {}).get("agg_time_dimension")
@@ -99,7 +101,10 @@ def definitions(target: Path, columns: set[str]) -> Definitions:
             (e["name"] for e in model.get("entities") or [] if e["type"] == "primary"),
             model["name"],
         )
-        dimensions |= {f"{entity}__{d['name']}" for d in model.get("dimensions") or []}
+        for dimension in model.get("dimensions") or []:
+            name = f"{entity}__{dimension['name']}"
+            dimensions.add(name)
+            descriptions["dimension", name] = dimension.get("description")
 
     metrics, names = {}, {}
     for metric in semantic["metrics"]:
@@ -112,7 +117,15 @@ def definitions(target: Path, columns: set[str]) -> Definitions:
         names[name] = {name, metric.get("label") or name, *synonyms}
 
     teams = {group["name"] for group in (manifest.get("groups") or {}).values()}
-    return Definitions(metrics, names, dimensions, teams, columns)
+    tables = {column.rsplit(".", 1)[0] for column in columns}
+    for model in (manifest.get("nodes") or {}).values():
+        table = f"{model.get('schema')}.{model.get('alias')}"
+        if model["resource_type"] == "model" and table in tables:
+            descriptions["table", table] = model.get("description")
+            for name, column in model["columns"].items():
+                descriptions["column", f"{table}.{name}"] = column.get("description")
+    descriptions = {key: text.strip() for key, text in descriptions.items() if text}
+    return Definitions(metrics, names, dimensions, teams, columns, descriptions)
 
 
 def _code(text: str, paths: dict[str, str] | None = None) -> str:
@@ -129,7 +142,7 @@ def _code(text: str, paths: dict[str, str] | None = None) -> str:
     return f"{fence}{pad}{text}{pad}{fence}"
 
 
-def _value(fields: dict[str, Any], field: str) -> str:
+def _value(fields: dict[Any, Any], field: Any) -> str:
     return _code(json.dumps(fields[field])) if field in fields else "none"
 
 
@@ -181,10 +194,18 @@ def describe(old: Definitions, new: Definitions, evals: Sequence[Eval]) -> list[
         others += [f"- {kind} added: {_code(name)}" for name in sorted(after - before)]
         others += [f"- {kind} removed: {_code(name)}" for name in sorted(before - after)]
 
+    before, after = old.descriptions, new.descriptions
+    described = [
+        f"- {key[0]} {_code(key[1])}: {_value(before, key)} -> {_value(after, key)}"
+        for key in sorted(before.keys() | after.keys())
+        if before.get(key) != after.get(key)
+    ]
+
     return [
         *_section("Evals to read again by hand", by_hand),
         *_section("Metrics", metrics),
         *_section("Dimensions, teams and columns", others),
+        *_section("Descriptions", described),
     ]
 
 

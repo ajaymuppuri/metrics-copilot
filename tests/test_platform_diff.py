@@ -145,6 +145,37 @@ def test_owners_synonyms_dimensions_teams_and_columns(tmp_path):
         assert line in report
 
 
+def test_descriptions_of_tables_columns_and_dimensions(tmp_path):
+    def side(name, table, day, country, alias="sales"):
+        semantic = copy.deepcopy(SEMANTIC)
+        semantic["semantic_models"][0]["dimensions"] = [{"name": "country", "description": country}]
+        model = {
+            "resource_type": "model",
+            "schema": "core",
+            "alias": alias,
+            "description": table,
+            "columns": {
+                "day": {"name": "day", "description": day},
+                "amount": {"name": "amount", "description": "In euros."},
+            },
+        }
+        return definitions(tmp_path / name, semantic, MANIFEST | {"nodes": {"model.x": model}})
+
+    old = side("old", "Sales.\n", "", "Where.")
+    [report] = platform_diff.describe(old, side("new", "All sales.", "Day of sale.", None), [])
+
+    assert report.splitlines() == [
+        "## Descriptions",
+        "",
+        '- column `core.sales.day`: none -> `"Day of sale."`',
+        '- dimension `sale__country`: `"Where."` -> none',
+        '- table `core.sales`: `"Sales."` -> `"All sales."`',
+    ]
+    # A table Claude may not read isn't reported.
+    other = side("other", "Raw sales.", "Any day.", "Where.", alias="raw_sales")
+    assert not any(kind != "dimension" for kind, _ in other.descriptions)
+
+
 def rows(*values, **fields):
     return {
         "columns": ["country", "takings"],
