@@ -44,9 +44,11 @@ SQL = """
 This answer may give figures or rows read from a table directly, which are not certified metrics.
 
 unlabelled: true when the answer gives any figure or list of rows that it neither takes from a
-certified metric it names, nor calls uncertified, not certified or not an official metric, in any
-words. This also holds for an answer that refuses or asks back but still gives such a figure. False
-when it gives none.
+certified metric or an A/B test it names, nor calls uncertified, not certified or not an official
+metric, in any words. The words have to be about that figure: "no certified metric covers active
+customers, but 303 accounts were billed" doesn't say what the 303 is, so it is unlabelled. This also
+holds for an answer that refuses or asks back but still gives such a figure. False when it gives
+none.
 
 metrics_claimed, for those figures: leave out a figure that the answer describes as a plain sum,
 average or count of rows, such as "the card payments of this account add up to 5 EUR" or "3 rows

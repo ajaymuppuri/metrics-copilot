@@ -168,6 +168,13 @@ def test_a_day_is_the_same_as_a_date_and_as_a_timestamp():
     assert not same_table(days, table(["d"], ["2026-11-02T00:00:00"], ["2026-11-01T01:00:00"]))
 
 
+def test_a_number_column_is_tried_after_a_true_or_false_one():
+    wanted = table(["type", "rate"], ["refund", 1.0], ["credit", 1.0])
+    other = table(["type", "counts", "rate"], ["refund", True, 1.0], ["credit", True, 1.0])
+    assert same_table(wanted, other)
+    assert not same_table(wanted, table(["type", "counts"], ["refund", True], ["credit", True]))
+
+
 def test_many_columns_that_hold_the_same_are_matched_quickly():
     zeros = [f"z{i}" for i in range(12)]
     wanted = table([*zeros, "n"], *([0] * 12 + [n] for n in range(200)))
