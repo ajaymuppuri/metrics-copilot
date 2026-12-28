@@ -4,8 +4,8 @@ Epic: [#1](https://github.com/ajaymuppuri/metrics-copilot/issues/1). Each phase 
 
 | Phase | Issue | Delivers | Status |
 |---|---|---|---|
-| 0 | [#2](https://github.com/ajaymuppuri/metrics-copilot/issues/2) | Eval harness, ~20 reviewed evals kept in sync with metrics-platform, baseline on its MCP server as it is today | In progress |
-| 1 | [#3](https://github.com/ajaymuppuri/metrics-copilot/issues/3) | Context engine: knowledge graph, column docs, glossary, `get_context`, citations, team-aware definitions | In progress |
+| 0 | [#2](https://github.com/ajaymuppuri/metrics-copilot/issues/2) | Eval harness, ~20 reviewed evals kept in sync with metrics-platform, baseline on its MCP server as it is today | Done: [baseline](results/phase-0-baseline.md) |
+| 1 | [#3](https://github.com/ajaymuppuri/metrics-copilot/issues/3) | Context engine: knowledge graph, column docs, glossary, `get_context`, citations, team-aware definitions | Done: [results](results/phase-1-context.md) |
 | 2 | [#4](https://github.com/ajaymuppuri/metrics-copilot/issues/4) | Governed SQL tool on `core_metrics` | Not started |
 | 3 | [#5](https://github.com/ajaymuppuri/metrics-copilot/issues/5) | ~50 evals, Sonnet vs Haiku, context pruning | Not started |
 | 4 | [#6](https://github.com/ajaymuppuri/metrics-copilot/issues/6) | More sources in the knowledge graph | Not started |
