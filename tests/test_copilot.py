@@ -74,7 +74,7 @@ from copilot import server
 from copilot.profile import Profile
 from mcp import StdioServerParameters
 
-server.START_SECONDS = server.CALL_SECONDS = 0.5
+server.START_SECONDS, server.CALL_SECONDS = map(float, sys.argv[3:])
 platform = SimpleNamespace(python=sys.executable, server=sys.argv[1], env=dict)
 server.find = lambda deployment: platform
 server.StdioServerParameters = lambda command, args, env: StdioServerParameters(
@@ -84,11 +84,11 @@ asyncio.run(server.serve(Path(), Profile()))
 """
 
 
-async def _ask_twice(tmp_path, hangs_at):
+async def _ask_twice(tmp_path, hangs_at, *limits):
     (tmp_path / "platform.py").write_text(HANGS)
     params = StdioServerParameters(
         command=sys.executable,
-        args=["-c", IN_FRONT, str(tmp_path / "platform.py"), hangs_at],
+        args=["-c", IN_FRONT, str(tmp_path / "platform.py"), hangs_at, *limits],
         env={"PYTHONPATH": str(ROOT / "packages")},
     )
     async with (
@@ -100,14 +100,22 @@ async def _ask_twice(tmp_path, hangs_at):
         return [await session.call_tool("list_metrics", {}) for _ in range(2)]
 
 
-@pytest.mark.parametrize("hangs_at", ["initialize", "tools/list", "tools/call"])
-def test_a_platform_server_that_hangs_is_an_error_not_a_wait(tmp_path, hangs_at):
-    for answer in asyncio.run(_ask_twice(tmp_path, hangs_at)):
+@pytest.mark.parametrize(
+    ("hangs_at", "start", "call", "says"),
+    [
+        ("initialize", "0.5", "30", "isn't available"),
+        ("tools/list", "0.5", "30", "isn't available"),
+        ("tools/call", "30", "0.5", "Try once more"),
+    ],
+)
+def test_a_platform_server_that_hangs_is_an_error_not_a_wait(tmp_path, hangs_at, start, call, says):
+    for answer in asyncio.run(_ask_twice(tmp_path, hangs_at, start, call)):
         assert answer.is_error
         [content] = answer.content
         error = json.loads(content.text)["error"]
         assert error["code"] == copilot.UNAVAILABLE
-        assert "didn't answer within 0.5 seconds" in error["message"]
+        assert says in error["message"]
+        assert "within 0.5 seconds" in error["message"]
         assert "make connect" in error["message"]
 
 

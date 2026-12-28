@@ -62,7 +62,8 @@ Replace the entry with the new one, then quit the app and open it again. It need
 
 | Symptom | Fix |
 |---|---|
-| Every tool answers `platform_unavailable` | The platform's server didn't start, died, or didn't answer in time (20 seconds at startup, 50 for a tool). The message says why. Run `make connect`, then quit the app and open it again. |
+| Every tool answers `platform_unavailable` | The platform's server didn't start, died, or didn't answer within 20 seconds at startup. The message says why. Run `make connect`, then quit the app and open it again. |
+| One call answers `platform_unavailable`, others work | It took longer than 50 seconds. Ask for a shorter period or fewer dimensions. |
 | A tool answers `graph_unavailable` | Run `make graph` here. No restart is needed. |
 | With `COPILOT_USER` set, the server stops at startup | No graph, or a team in `users.yaml` that the graph doesn't have. The log says which: correct the file, or run `make graph` if the graph is missing or old, then quit the app and open it again. |
 | `unknown_metric` for a metric the platform has | The graph is older than the platform: run `make graph`. |

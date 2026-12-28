@@ -207,9 +207,20 @@ def _described(tool: types.Tool) -> types.Tool:
     return tool.model_copy(update={"description": description})
 
 
-def _why(error: Exception, seconds: float) -> str:
+def _too_slow(name: str) -> types.CallToolResult:
+    """The platform's server may still be fine: other calls can work."""
+    return _error(
+        UNAVAILABLE,
+        f"The data platform didn't answer {name} within {CALL_SECONDS:g} seconds. Try once more, "
+        "with a shorter period or fewer dimensions if it was a query. If that fails too, run "
+        f"`make connect` in {ROOT} to see what is wrong, then restart this server (in Claude "
+        "Desktop, quit the app and open it again).",
+    )
+
+
+def _why(error: Exception) -> str:
     if isinstance(error, MCPError) and error.code == types.REQUEST_TIMEOUT:
-        return f"it didn't answer within {seconds:g} seconds."
+        return f"it didn't answer within {START_SECONDS:g} seconds."
     return str(error)
 
 
@@ -242,7 +253,7 @@ async def serve(deployment: Path, profile: Profile) -> None:
             instructions = INSTRUCTIONS
             tools = [_described(tool) for tool in (await session.list_tools()).tools]
         except Exception as error:  # noqa: BLE001 - whatever it is, the tools say it
-            session, why = None, _why(error, START_SECONDS)
+            session, why = None, _why(error)
             instructions = _unavailable(why)
             tools = [types.Tool(name=name, input_schema={"type": "object"}) for name in TOOLS]
             print(instructions, file=sys.stderr, flush=True)
@@ -258,9 +269,11 @@ async def serve(deployment: Path, profile: Profile) -> None:
                 try:
                     return await forward(session, params.name, params.arguments)
                 except MCPError as error:
-                    if error.code not in (types.CONNECTION_CLOSED, types.REQUEST_TIMEOUT):
+                    if error.code == types.REQUEST_TIMEOUT:
+                        return _too_slow(params.name)
+                    if error.code != types.CONNECTION_CLOSED:
                         raise
-                    reason = _why(error, CALL_SECONDS)
+                    reason = str(error)
             text = types.TextContent(text=_unavailable(reason))
             return types.CallToolResult(content=[text], is_error=True)
 
