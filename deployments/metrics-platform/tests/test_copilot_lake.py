@@ -31,6 +31,11 @@ CALLS = [
     ("get_experiment_results", {"experiment": "pricing_button_text"}),
     ("no_such_tool", {}),
 ]
+# The last day that has a value of the metric, from all its days.
+LAST_DAY = """
+query = MetricQuery(metrics=(sys.argv[1],), group_by=("metric_time__day",))
+result = max(day for day, value in service.run(query).rows if value is not None)[:10]
+"""
 # Starts the copilot's server on a graph of the test's own, not the checkout's data/.
 ON_GRAPH = (
     "import sys; from pathlib import Path; sys.path.insert(0, sys.argv.pop(1));"
@@ -85,12 +90,13 @@ def test_the_copilot_adds_its_rules_and_the_source_to_the_platform_server(platfo
         assert copilot.FIRST in tool["description"]
         assert tool | {"description": None} == before | {"description": None}
 
-    sources = {}
+    sources, up_to = {}, {}
     for (name, _), result, before in zip(CALLS, results, own_results, strict=True):
         if name in copilot.NUMBERS:
             payload = json.loads(result["content"][0]["text"])
             assert result["structured_content"] == payload
             sources[name] = payload.pop("source")
+            up_to[name] = payload.pop("data_up_to")
             assert payload == before["structured_content"]
         else:
             assert result == before
@@ -101,6 +107,11 @@ def test_the_copilot_adds_its_rules_and_the_source_to_the_platform_server(platfo
     }
     assert sources["get_experiment_results"]["tables"] == ["core_metrics.experiment_visitors"]
     assert "experiment_conversion_rate" in sources["get_experiment_results"]["metrics"]
+    # Each has the last day of its own table: here the experiment ends long before the revenue.
+    assert up_to == {
+        "run_metric_query": platform.run(LAST_DAY, "net_revenue"),
+        "get_experiment_results": platform.run(LAST_DAY, "experiment_visitors"),
+    }
     by_name = dict(zip((name for name, _ in CALLS), results, strict=True))
     assert "unknown_metric" in by_name["describe_metric"]["content"][0]["text"]
     assert by_name["run_metric_query"]["structured_content"]["rows"]

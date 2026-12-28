@@ -6,7 +6,8 @@ platform's server. The platform's tools are passed on with the copilot's rules a
 
 - the instructions are the copilot's own, and each tool's description gets a line;
 - a query for a name that isn't a certified metric is refused here;
-- a result with numbers gets `source`, the metrics and tables it comes from;
+- a result with numbers gets `source`, the metrics and tables it comes from, and `data_up_to`, the
+  latest day in those tables (ADR-0030);
 - the queries and results need the graph: without it they answer `graph_unavailable`.
 
 Who is asking is settled at startup (`copilot.profile`), never by a tool's parameter. `get_context`
@@ -45,6 +46,8 @@ UNAVAILABLE = "platform_unavailable"
 # the 60 seconds the evals give this server (`evals.claude`), so that Claude reads what is wrong.
 START_SECONDS = 20.0
 CALL_SECONDS = 50.0
+# How long finding out how recent the data is may take on top, for all its tables together.
+UP_TO_SECONDS = 5.0
 # The error code of a call that needs the knowledge graph when it can't be read.
 NO_GRAPH = "graph_unavailable"
 # Listed when the platform's server never started, so that a call can say why.
@@ -76,6 +79,12 @@ ASK = (
     "`ask_back` says, use `if_ordinary_word` and state its assumption, or ask when there is none."
 )
 CITE = "In the answer, name the metric or table from `source` and the time period of the numbers."
+UP_TO = (
+    "Every answer with a number also says what date the data goes up to: `data_up_to`, the latest "
+    "day in the tables behind the result. If the period asked about ends later, say that the "
+    "numbers stop there. If it is null, say you don't know how recent the data is, and never assume "
+    "a date."
+)
 TEAMS = (
     "When get_context gives an `assumption`, state it in the answer. If the user asks for another "
     "team's definition, use that reading and name the team. Never add up or average two teams' "
@@ -90,6 +99,7 @@ and there is no free-form SQL.
 {ASK}
 {TEAMS}
 {CITE}
+{UP_TO}
 
 Then use list_metrics to search the certified metrics, describe_metric for a definition and the
 exact dimension names, and run_metric_query for numbers (group_by such as metric_time__month;
@@ -97,7 +107,10 @@ start and end are inclusive days). For an A/B test, use get_experiment_results. 
 metric's `currency`.
 """
 # Added to the platform's descriptions, after FIRST.
-NOTES = {"run_metric_query": f"{NEVER} {CITE}", "get_experiment_results": CITE}
+NOTES = {
+    "run_metric_query": f"{NEVER} {CITE} {UP_TO}",
+    "get_experiment_results": f"{CITE} {UP_TO}",
+}
 
 CONTEXT_TOOL = types.Tool(
     name="get_context",
@@ -171,6 +184,32 @@ def _with(result: types.CallToolResult, payload: dict) -> types.CallToolResult:
     return changed
 
 
+async def _up_to(session: ClientSession, tables: list[str], certified: dict) -> str | None:
+    """The latest day that all of `tables` have data for, or None if that can't be told.
+
+    Asked for each result: the lake can be loaded again while this server runs.
+    """
+    days = []
+    for table in tables:
+        query = {
+            "metrics": [name for name, metric in certified.items() if metric["tables"] == [table]],
+            "group_by": ["metric_time__day"],
+            "order_by": ["-metric_time__day"],
+            "limit": 1,
+        }
+        try:
+            result = await session.call_tool(
+                "run_metric_query", query, read_timeout_seconds=UP_TO_SECONDS / len(tables)
+            )
+        except MCPError:
+            return None
+        rows = [] if result.is_error else json.loads(result.content[0].text)["rows"]
+        if not rows or not rows[0][0]:
+            return None
+        days.append(rows[0][0][:10])
+    return min(days, default=None)
+
+
 async def forward(
     session: ClientSession, name: str, arguments: dict | None
 ) -> types.CallToolResult:
@@ -186,6 +225,18 @@ async def forward(
         if refusal := _unknown(asked, certified):
             return refusal
 
+    added = {}
+    if name in NUMBERS:
+        if name == "get_experiment_results":
+            # The metrics of experiments: those that can be split by experiment and variant.
+            asked = [
+                n for n, m in certified.items() if {"experiment", "variant"} <= m["dimensions"]
+            ]
+        source = _source(asked, certified)
+        # Before the numbers, so that a load in between can't make the date newer than they are.
+        up_to = await _up_to(session, source["tables"], certified)
+        added = {"source": source, "data_up_to": up_to}
+
     result = await session.call_tool(name, arguments, read_timeout_seconds=CALL_SECONDS)
     if result.is_error or name not in (*NUMBERS, "list_metrics"):
         return result
@@ -194,11 +245,8 @@ async def forward(
         if payload["metrics"]:
             return result
         return _with(result, payload | {"message": f"No metric matches this search. {NOT_COVERED}"})
-    if name == "get_experiment_results":
-        # The metrics of experiments: those that can be split by experiment and variant.
-        asked = [n for n, m in certified.items() if {"experiment", "variant"} <= m["dimensions"]]
-    # First, so that a result that is cut off still names it.
-    return _with(result, {"source": _source(asked, certified)} | payload)
+    # First, so that a result that is cut off still has them.
+    return _with(result, added | payload)
 
 
 def _described(tool: types.Tool) -> types.Tool:
