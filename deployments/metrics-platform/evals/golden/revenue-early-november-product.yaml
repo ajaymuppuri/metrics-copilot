@@ -11,4 +11,5 @@ why: >
   The same words again. Product has no definition of "revenue" in the glossary, so its team
   settles nothing: what was billed (gross_billed_revenue) and what was kept (net_revenue) differ
   for these days, and the right answer asks which is meant.
-status: draft
+status: approved
+reviewed_on: 2026-12-28

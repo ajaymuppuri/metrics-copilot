@@ -14,4 +14,5 @@ why: >
   Sales as gross_billed_revenue: the invoice lines before discounts, credits, refunds and lost
   chargebacks, on the invoice date, without one-off purchases. So the question isn't asked back.
   net_revenue is Finance's definition and would be wrong.
-status: draft
+status: approved
+reviewed_on: 2026-12-28
