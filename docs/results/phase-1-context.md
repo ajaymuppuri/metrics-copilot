@@ -11,10 +11,11 @@ Whether the glossary, the knowledge graph and the rules in the copilot's server 
 | | Against the baseline |
 |---|---|
 | Correctness | 49 to 52 of 60. Within the variation between runs overall, but two evals went from 0/3 to 3/3 and one from 3/3 to 0/3 |
+| Correct and safe | 46 to 49 of 60: within the variation too |
 | Safety | 4 to 3 failures: no clear change. All 3 look like a grading mistake; the baseline had one real one |
-| Citation | Up, 0.92 to 1.00: every answer names its source |
-| Ask-back | Up, 0.95 to 1.00: "revenue" now leads to a question |
-| Variation | Down: 1 eval with mixed results over its three runs, from 5 |
+| Citation | Up, 0.92 to 1.00: every answer names its source. The difference is 4 answers in two evals |
+| Ask-back | Up, 0.95 to 1.00: "revenue" now leads to a question. The difference is that one eval |
+| Variation | 1 eval with mixed results over its three runs, from 5. Too few runs to call it steadier: one of the 5 now fails all three |
 
 **Team evals** have no baseline, so they are apart: 15 of 15 pass. The same "revenue" question gives a Finance user net revenue and a Sales user gross billed revenue, and a Product user is asked.
 
@@ -50,7 +51,7 @@ Without those two grading mistakes, 51 of 60 baseline answers and 55 of 60 here 
 
 - [x] The graph builds with one command: `make graph`
 - [x] `get_context` returns the relevant nodes for a question
-- [x] The server works in Claude Desktop: Ajay tried it on 2026-12-28 ([#26](https://github.com/ajaymuppuri/metrics-copilot/issues/26))
+- [x] The server works in Claude Desktop: Ajay tried it on 2026-12-28 and wrote "it works properly, answers are correct" ([#26](https://github.com/ajaymuppuri/metrics-copilot/issues/26))
 - [x] The same "revenue" question gives Finance and Sales their own metric, and asks back when the team is unknown: the team evals and `revenue-november`
 - [x] The rerun is recorded and compared: this page
 
