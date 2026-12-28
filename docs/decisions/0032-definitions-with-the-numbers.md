@@ -5,7 +5,7 @@
 
 ## Context
 
-In the Phase 1 eval run, two of three answers about the chargebacks opened in November failed. One said 4, and not that they count on the date of the card payment. Claude had never read the definition: `get_context` knows metrics by name and synonym only, "chargebacks were opened" is neither, and Claude went from the list of names straight to the query. The other had read it and explained it, but then said it couldn't give the figure. In another eval Claude had read that the amounts are in EUR and said so, but not that there is no amount in the dollars it was asked about.
+In the Phase 1 eval run, two of three answers about the chargebacks opened in November failed. One said 4, and not that they count on the date of the card payment. Claude had never read the definition: `get_context` knows metrics by name and synonym only, "chargebacks were opened" is neither, and Claude went from the list of names straight to the query. The other had read it and explained it, but then said it couldn't give the figure. In another eval Claude had read that the amounts are in EUR and said so, but not that the metric has no figure in the dollars it was asked about.
 
 ## Decision
 
