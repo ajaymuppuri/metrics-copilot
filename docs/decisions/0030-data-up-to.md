@@ -10,7 +10,7 @@ The copilot queries the lake for every question, but the lake is only as recent 
 ## Decision
 
 - A result of `run_metric_query` or `get_experiment_results` has `data_up_to`: for each table behind it the latest day of its metrics (`metric_time`), or null if that can't be read. The instructions and the two tools' descriptions ask Claude to say it in every answer with a number, to say when the period asked about ends later, and never to assume a date.
-- For an experiment that is the last day a visitor first saw a test, not the last trial. Claude is told so, and not to call a test unsettled or its data old because of it.
+- For an experiment that is the last day a visitor first saw a test, not the last trial. Claude is told so, and not to call a test unsettled or its data old because of that day alone. The platform's warning that a running test's last 7 days read low still holds.
 - The server asks for it with the platform's own `run_metric_query`, over all certified metrics of the table, for each result and before the numbers. It gets 5 seconds, so that with the numbers' 50 it stays under the 60 the evals give the server.
 
 ## Alternatives considered

@@ -83,8 +83,8 @@ UP_TO = (
     "Every answer with a number also says what date the data goes up to: `data_up_to`, the latest "
     "day of each table behind the result. If the period asked about ends later, say that the "
     "numbers stop there. If it is null, say you don't know how recent the data is, and never assume "
-    "a date. For an A/B test it is the last day a visitor first saw a test, so say it that way; it "
-    "is no reason to call the test unsettled or its data old."
+    "a date. For an A/B test it is the last day a visitor first saw a test, so say it that way; on "
+    "its own it is no reason to call the test unsettled or its data old."
 )
 TEAMS = (
     "When get_context gives an `assumption`, state it in the answer. If the user asks for another "
