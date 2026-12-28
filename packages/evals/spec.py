@@ -8,7 +8,7 @@ import sys
 from collections import Counter
 from enum import StrEnum
 from pathlib import Path
-from typing import Annotated, ClassVar
+from typing import Annotated, Any, ClassVar
 
 import yaml
 from copilot.profile import users
@@ -203,10 +203,15 @@ class _Loader(yaml.SafeLoader):
         return super().construct_mapping(node, deep)
 
 
+def load_yaml(path: Path) -> Any:
+    """What a hand-written file that decides a grade holds. A repeated key is an error."""
+    return yaml.load(path.read_text(encoding="utf-8"), _Loader)
+
+
 def _load(path: Path, golden: bool, known: dict[str, str]) -> Eval:
     if not path.is_file() or path.suffix != ".yaml":
         raise ValueError("not an eval: every file here is <id>.yaml")
-    loaded = Eval.model_validate(yaml.load(path.read_text(encoding="utf-8"), _Loader))
+    loaded = Eval.model_validate(load_yaml(path))
     if loaded.id != path.stem:
         raise ValueError(f"id {loaded.id!r} differs from the file name")
     if loaded.user and not golden:
