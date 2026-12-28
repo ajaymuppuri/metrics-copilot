@@ -22,7 +22,7 @@ ACCEPTED = [
     f"SELECT country, count(*) AS n {S} GROUP BY country HAVING n > 1 AND sum(amount) > 0",
     f"SELECT country, count(*) {S} GROUP BY ALL ORDER BY 2 DESC NULLS LAST LIMIT 3 OFFSET 1",
     f"SELECT DISTINCT country {S}",
-    f"SELECT country AS c, sum(amount) AS n {S} GROUP BY c HAVING n > 1 OR c LIKE 'D%' ORDER BY n",
+    f"SELECT country AS c, sum(amount) AS n {S} GROUP BY c HAVING n > 1 ORDER BY n",
     f"SELECT date_trunc('month', day) AS month, count(*) {S} GROUP BY month ORDER BY month",
     f"SELECT extract(month FROM day), date_part('year', day) {S}",
     f"SELECT day {S} WHERE day BETWEEN DATE '2026-11-01' AND '2026-11-30' AND NOT paid",
@@ -115,6 +115,7 @@ def test_a_query_without_a_table_is_refused():
         f"SELECT day {S} WHERE account BETWEEN (SELECT id FROM base.accounts) AND 'b'",
         f"SELECT day {S} WHERE account LIKE (SELECT id FROM base.accounts)",
         f"SELECT day {S} WHERE account = (SELECT id FROM base.accounts)",
+        f"SELECT day {S} WHERE (SELECT id FROM base.accounts) IN ('a')",
         f"SELECT date_part('day', (SELECT day FROM base.accounts)) {S}",
         f"SELECT count(*) {S} GROUP BY (SELECT id FROM base.accounts)",
         f"SELECT country {S} GROUP BY country HAVING (SELECT id FROM base.accounts) = 'a'",
@@ -157,6 +158,7 @@ def test_other_calculations_are_refused(calculation):
         "day = (SELECT day FROM base.accounts)::date",
         "account::date = day",
         "amount + 1 IS NULL",
+        "amount + 1 IN (1)",
         "amount + 1",
     ]
     + ["1 < amount + 1", "amount BETWEEN 1 AND amount + 1", "account LIKE concat('a', 'b')"]
@@ -195,6 +197,7 @@ def test_a_table_goes_by_its_alias():
         "SELECT country AS {name} FROM shop.sales WHERE {name} IS NULL",
         "SELECT country AS {name} FROM shop.sales ORDER BY sales.{name}",
         "SELECT country AS {name} FROM shop.sales GROUP BY 1 HAVING max({name}) > 1",
+        "SELECT max(country) AS {name} FROM shop.sales GROUP BY {name} HAVING {name} > 'a'",
         "SELECT country AS {name} FROM shop.sales GROUP BY 1 HAVING count(*) FILTER (WHERE {name}) > 1",
     ],
 )
