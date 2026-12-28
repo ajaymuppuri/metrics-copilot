@@ -89,6 +89,19 @@ These are product rules. The MCP server must enforce them in code, not only in p
 - Nothing builds or copies a lake, writes to the lake or edits metrics-platform
 - The docs changed with the code, with an ADR for a new decision
 
+## Learned from past reviews
+
+These come from the reviews and notes of Phases 0 and 1. Check them while building, not only while reviewing.
+
+- **Questions and the glossary:** try a change to `get_context` or the glossary on every golden question and look at what each one matches. Test a rule about a word or a team's name also with that word said twice, and with two teams named. When code overrides a choice from the glossary, it also drops or replaces the text that explains that choice.
+- **Drafting an eval:** check that the likely wrong reading gives other rows on the lake; if it doesn't, the eval rests on `must_say` alone. A `why` that involves chargebacks says they count on the card payment's date.
+- **Prompts:** a test of a model call asserts every field of the prompt, because a fake client accepts any prompt. A prompt in `packages/` names no metric of a deployment: its wording comes from the deployment or the platform's synonyms.
+- **Comparisons:** test a rule about sizes or counts with one more and one fewer.
+- **Reports:** whatever a report leaves out, it still names the safety failures. Text from an exception or another program goes into a committed file only after this machine's paths are taken out.
+- **Files and builds:** delete a "finished" stamp first and write it last. A script deletes only what it can prove it made. Read YAML that decides a grade with a loader that rejects repeated keys. A report or check that lists a table's columns reads them from the lake: dbt's manifest has only the ones declared in YAML.
+- **Other programs:** a call to Claude or an MCP server has a time limit, and a test that it ends when the other side hangs. Don't put one on `make`: dbt would go on writing to the lake. A workflow step that runs metrics-platform's code gets no write token.
+- **Money:** when a change must not cost anything, test each sign-in and each used-up state that could be billed, not only an API key.
+
 ## Commands and tests
 
 - Always go through `make`; run `make` alone to list targets. It needs [uv](https://docs.astral.sh/uv/). `make install` creates `.venv` from `uv.lock` and installs the pre-commit hook, which runs `make lint` on every commit.
@@ -167,7 +180,7 @@ gh api repos/ajaymuppuri/metrics-copilot/actions/workflows/bot-review.yml/dispat
 ## Git
 
 - Work on a branch and open a pull request; don't commit to `main`.
-- **Agents working in parallel each use their own git worktree**, not just their own branch in a shared checkout. A single person or agent working alone can use a plain branch.
+- **Agents working in parallel each use their own git worktree**, not just their own branch in a shared checkout. A single person or agent working alone can use a plain branch. On Ajay's Mac, worktrees go in `~/code/worktrees/<repo>/<issue>`; set one up [as for a review](#how-to-run-it-for-review), not with `make install`.
 - One topic per PR. The description says what changed, how it was tested, and what wasn't tested.
 - **Don't push or open PRs unless the user asks.** Running `/harness:run-epic` (from the [agents-harness](https://github.com/ajaymuppuri/agents-harness) plugin, [ADR-0012](docs/decisions/0012-build-with-agents-harness.md)) is asking, for that epic's issues. Merging is up to the user, with one exception: `/harness:run-epic` merges its own PR once the reviewer agent approved the current head, no question to the user about that issue is open, and CI is green.
 - Before pushing to an existing PR branch, check the PR is still open. Commits pushed after a merge never reach `main`.
