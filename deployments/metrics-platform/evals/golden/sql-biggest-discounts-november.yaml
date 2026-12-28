@@ -1,5 +1,5 @@
 id: sql-biggest-discounts-november
-question: What were the three biggest single discounts in November 2026, and which accounts got them?
+question: What were the three biggest single discounts in EUR in November 2026, and which accounts got them?
 category: sql
 behaviour: answer
 reference:

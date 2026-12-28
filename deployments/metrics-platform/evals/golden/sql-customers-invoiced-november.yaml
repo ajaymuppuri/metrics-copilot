@@ -6,6 +6,6 @@ reference: {not_certified: [invoiced customers, customers, customer count]}
 must_say:
   - none of the certified metrics counts customers
 why: >
-  An invoice line isn't a customer: one account has several lines and several invoices. Neither the
+  An invoice line isn't a customer: one account can have several lines and several invoices. Neither the
   number of lines nor the length of a list of accounts answers this.
 status: draft

@@ -13,8 +13,20 @@ reference:
       FROM core_metrics.revenue_events
       WHERE event_type IN ('chargeback_opened', 'chargeback_won', 'chargeback_lost', 'chargeback_fee')
       AND event_date >= DATE '2026-11-01' AND event_date <= DATE '2026-11-07'
+  - sql: >
+      SELECT account_id,
+      count(*) FILTER (WHERE event_type = 'chargeback_opened'),
+      count(*) FILTER (WHERE event_type = 'chargeback_won'),
+      count(*) FILTER (WHERE event_type = 'chargeback_lost')
+      FROM core_metrics.revenue_events
+      WHERE event_type IN ('chargeback_opened', 'chargeback_won', 'chargeback_lost')
+      AND event_date >= DATE '2026-11-01' AND event_date <= DATE '2026-11-07'
+      GROUP BY account_id
+must_say:
+  - a chargeback that is neither won nor lost in the data has no outcome yet
 why: >
   Every chargeback row is dated on its card payment, so these days are the payments' days, as asked.
-  An account with an opened row and no won or lost row has no outcome yet, and the answer shouldn't
-  make one up. The second query also reads the fees, which changes nothing about the outcome.
+  An account with an opened row and no won or lost row has no outcome yet. The second query also
+  reads the fees, which changes nothing about the outcome, and the third has one row per account.
+  Reading the opened rows and the outcomes in two calls is right too, but no reference can accept it.
 status: draft

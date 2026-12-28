@@ -1,5 +1,5 @@
 id: sql-refunds-29-november
-question: Which refunds did we make on 29 November 2026? Give the account and the amount of each.
+question: Which refunds did we make on 29 November 2026? Give the account and the amount in EUR of each.
 category: sql
 behaviour: answer
 reference:
