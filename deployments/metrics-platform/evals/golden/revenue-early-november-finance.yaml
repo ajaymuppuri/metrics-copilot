@@ -14,4 +14,5 @@ why: >
   billed plus one-off purchases, minus discounts, credits, refunds and lost chargebacks, each
   counted on its own date (a lost chargeback on the card payment's date). So the question isn't asked back. gross_billed_revenue is Sales' definition and
   would be wrong. The answer has to say whose definition it used.
-status: draft
+status: approved
+reviewed_on: 2026-12-28

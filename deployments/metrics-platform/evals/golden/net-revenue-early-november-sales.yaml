@@ -12,4 +12,5 @@ why: >
   although "revenue" alone means gross_billed_revenue to Sales. It is what was billed plus one-off
   purchases, minus discounts, credits, refunds and lost chargebacks, each counted on its own date
   (a lost chargeback on the card payment's date).
-status: draft
+status: approved
+reviewed_on: 2026-12-28
