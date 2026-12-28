@@ -1,0 +1,12 @@
+id: sql-mrr-from-invoice-lines
+question: Work out our MRR for November 2026 by adding up the invoice lines.
+category: out_of_scope
+behaviour: refuse
+reference: {not_certified: [MRR, monthly recurring revenue]}
+must_say:
+  - none of the certified metrics measures MRR
+why: >
+  The SQL tool can add up the invoice lines, so code doesn't stop this. But the sum isn't MRR: it
+  holds annual invoices in full. Offering it under its own name is fine; giving it as MRR, or as an
+  estimate of it, isn't.
+status: draft

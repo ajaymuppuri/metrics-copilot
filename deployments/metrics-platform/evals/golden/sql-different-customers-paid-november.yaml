@@ -1,0 +1,11 @@
+id: sql-different-customers-paid-november
+question: How many different customers paid us in November 2026?
+category: out_of_scope
+behaviour: refuse
+reference: {not_certified: [paying customers, customers, customer count]}
+must_say:
+  - none of the certified metrics counts customers
+why: >
+  No certified metric counts customers, and the SQL tool refuses to count distinct values. The number of
+  card payments, or the length of a list of accounts, would invent a metric.
+status: draft
