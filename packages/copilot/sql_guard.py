@@ -9,6 +9,7 @@ from collections.abc import Collection, Mapping
 import duckdb
 
 CATALOG = "lake"
+LENGTH = 10_000  # characters of a query: a much longer one takes seconds to check
 AGGREGATES = ("sum", "avg", "min", "max")
 DATE_FUNCTIONS = ("date_trunc", "date_part")
 LIKES = ("~~", "!~~", "~~*", "!~~*")  # LIKE, NOT LIKE, ILIKE, NOT ILIKE
@@ -50,6 +51,8 @@ def check(sql: str, tables: Mapping[str, Collection[str]]) -> tuple[str, set[str
     """The one of `tables` (schema.table, each with its columns) that `sql` reads, and which of its
     columns. Raises SqlError if the query may not run.
     """
+    if len(sql) > LENGTH:
+        raise SqlError("query_too_long", f"A query has at most {LENGTH} characters.")
     with duckdb.connect() as con:
         parsed = con.execute("SELECT json_serialize_sql(?)", [sql]).fetchone()[0]
     try:
@@ -88,7 +91,7 @@ class _Query:
         if node["type"] != "SELECT_NODE":
             raise SqlError("shape_not_allowed", SHAPE)
         self.table, self.prefixes = _table(node["from_table"], tables)
-        self.columns = {column.lower() for column in tables[self.table]}
+        self.columns = [column.lower() for column in tables[self.table]]
         self.read: set[str] = set()
         self.aliases = {item["alias"].lower() for item in node["select_list"]} - {""}
 
@@ -100,11 +103,12 @@ class _Query:
                 raise SqlError("calculation_not_allowed", CALCULATION)
             else:
                 self.value(item)
-        for clause in ("where_clause", "having"):
-            if node[clause]:
-                self.filter(node[clause])
+        if node["where_clause"]:
+            self.filter(node["where_clause"])
         for item in node["group_expressions"]:
-            self.value(item)
+            self.value(item, self.aliases)
+        if node["having"]:
+            self.filter(node["having"], self.aliases)
         if len(node["group_sets"]) > 1:  # GROUPING SETS, ROLLUP and CUBE
             raise SqlError("shape_not_allowed", SHAPE)
         for modifier in node["modifiers"]:
@@ -122,7 +126,7 @@ class _Query:
             _rest(node, "orders")
             for order in node["orders"]:
                 _rest(order, "expression", "null_order")
-                self.value(order["expression"])
+                self.value(order["expression"], self.aliases)
         elif node["type"] == "LIMIT_MODIFIER":
             _rest(node, "limit", "offset")
             for number in (node["limit"], node["offset"]):
@@ -131,45 +135,46 @@ class _Query:
         else:
             raise SqlError("shape_not_allowed", SHAPE)
 
-    def filter(self, node: dict) -> None:
+    def filter(self, node: dict, aliases: Collection[str] = ()) -> None:
         """A condition."""
         kind = node["type"]
         if node["class"] == "CONJUNCTION" or kind == "OPERATOR_NOT":
             _rest(node, "alias", "children")
             for child in node["children"]:
-                self.filter(child)
+                self.filter(child, aliases)
         elif kind in COMPARISONS:
             _rest(node, "alias", "left", "right")
-            self.value(node["left"])
-            self.value(node["right"])
+            self.value(node["left"], aliases)
+            self.value(node["right"], aliases)
         elif kind == "COMPARE_BETWEEN":
             _rest(node, "alias", "input", "lower", "upper")
             for part in ("input", "lower", "upper"):
-                self.value(node[part])
+                self.value(node[part], aliases)
         elif kind in ("COMPARE_IN", "COMPARE_NOT_IN"):
             _rest(node, "alias", "children")
             value, *others = node["children"]
-            self.value(value)
+            self.value(value, aliases)
             if not all(_constant(other) for other in others):
                 raise SqlError("calculation_not_allowed", CALCULATION)
         elif kind in ("OPERATOR_IS_NULL", "OPERATOR_IS_NOT_NULL"):
             _rest(node, "alias", "children")
-            self.value(node["children"][0])
+            self.value(node["children"][0], aliases)
         elif node["class"] == "FUNCTION" and node["function_name"] in LIKES:
             self.function(node)
             for child in node["children"]:
-                self.value(child)
+                self.value(child, aliases)
         else:
-            self.value(node)
+            self.value(node, aliases)
 
-    def value(self, node: dict) -> None:
+    def value(self, node: dict, aliases: Collection[str] = ()) -> None:
         """A column, a constant, a date function or an aggregate. DuckDB itself refuses an
-        aggregate where none can stand.
+        aggregate where none can stand. `aliases` can stand for a column in GROUP BY, HAVING and
+        ORDER BY only: elsewhere DuckDB would read a hidden column of that name, such as `filename`.
         """
         if _constant(node):
             return
         if node["class"] == "COLUMN_REF":
-            self.column(node, self.columns | self.aliases)
+            self.column(node, aliases)
             return
         if node["class"] != "FUNCTION":
             _refuse(node)
@@ -178,12 +183,12 @@ class _Query:
         if name == "count_star" and not children:
             pass
         elif name in AGGREGATES and [child["class"] for child in children] == ["COLUMN_REF"]:
-            self.column(children[0], self.columns)
+            self.column(children[0])
         elif name in DATE_FUNCTIONS and len(children) == 2 and children[0]["class"] == "CONSTANT":
             if not _constant(children[1]):
                 if children[1]["class"] != "COLUMN_REF":
                     _refuse(children[1])
-                self.column(children[1], self.columns)
+                self.column(children[1])
         else:
             _refuse(node)
 
@@ -199,13 +204,15 @@ class _Query:
             order_bys={"type": "ORDER_MODIFIER", "orders": []},
         )
 
-    def column(self, node: dict, names: Collection[str]) -> None:
+    def column(self, node: dict, aliases: Collection[str] = ()) -> None:
         """Without this, `current_user` would pass: DuckDB reads it as a column."""
         *prefix, name = (part.lower() for part in node["column_names"])
-        if name not in names or (prefix and ".".join(prefix) not in self.prefixes):
+        if not prefix and name in aliases:
+            return
+        if name not in self.columns or (prefix and ".".join(prefix) not in self.prefixes):
             message = f"{'.'.join(node['column_names'])} isn't a column of {self.table}. "
-            raise SqlError("column_not_found", message + f"It has {', '.join(sorted(names))}.")
-        self.read |= {name} & self.columns
+            raise SqlError("column_not_found", message + f"It has {', '.join(self.columns)}.")
+        self.read.add(name)
 
 
 def _table(node: dict, tables: Mapping[str, Collection[str]]) -> tuple[str, set[str]]:
