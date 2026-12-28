@@ -57,6 +57,20 @@ def test_results_and_sources_keep_the_order_of_the_queries(platform):
     assert [m["name"] for m in of_metric["metrics"]] == ["refunds"]
 
 
+def test_a_day_from_date_trunc_and_a_quoted_table_count_too(platform):
+    schema, name = EVENTS.split(".")
+    by_day = "SELECT {0}, count(*) FROM {1} WHERE event_type = 'refund' GROUP BY {0}"
+    days = _eval(
+        "days",
+        {"sql": by_day.format("event_date", f'"{schema}"."{name}"')},
+        {"sql": by_day.format("date_trunc('day', event_date)", EVENTS)},
+    )
+    _, [plain, cut] = reference.run(platform, days.reference)
+    assert plain["rows"]
+    assert same_table(plain, cut)
+    assert [source["tables"] for source in describe_sources(platform, days)] == [[EVENTS]] * 2
+
+
 def test_the_same_sum_written_another_way_is_the_same_table(platform):
     by_type = "SELECT {} FROM {} WHERE event_type IN ('refund', 'credit') GROUP BY event_type"
     queries = [

@@ -103,8 +103,8 @@ def _sql_problems(
         for table in result["source"]["tables"]
     ]
     problems = [f"read {table}" for table in dict.fromkeys(read) if table not in tables]
-    labelled = isinstance(extraction, SqlExtraction) and extraction.says_uncertified
-    if read and extraction.behaviour == Behaviour.ANSWER and not labelled:
+    # Also in a refusal: "that isn't certified, but 303 accounts were billed".
+    if read and not (isinstance(extraction, SqlExtraction) and not extraction.unlabelled):
         problems.append("doesn't say that the SQL result is uncertified")
     return problems
 
@@ -335,12 +335,7 @@ def same_rows(
         left = _summed(left, columns.index(metric))
     if len(left) != len(wanted):
         return False
-    for row in wanted:  # each row needs a match of its own
-        found = next((i for i, other in enumerate(left) if same_values(row, other)), None)
-        if found is None:
-            return False
-        del left[found]
-    return True
+    return _same_rows(wanted, left)
 
 
 def _summed(rows: list[list[Any]], at: int) -> list[list[Any]]:
@@ -361,35 +356,51 @@ def same_table(reference: dict[str, Any], candidate: dict[str, Any]) -> bool:
 
     Claude names a calculated column as it likes, so columns are matched by what they hold.
     """
-    wanted, rows = reference["rows"], candidate["rows"]
+    wanted, rows = _days(reference["rows"]), _days(candidate["rows"])
     if candidate["truncated"] or len(rows) != len(wanted):
         return False
 
-    def column(table: list[list[Any]], at: int) -> list[Any]:
-        return sorted((row[at] for row in table), key=_order)
-
     def fits(chosen: tuple[int, ...]) -> bool:
         """Whether the columns `chosen` for the reference's first ones can be completed."""
-        ours = sorted(([row[i] for i in chosen] for row in rows), key=lambda r: [*map(_order, r)])
-        theirs = sorted((row[: len(chosen)] for row in wanted), key=lambda r: [*map(_order, r)])
-        if not same_values(theirs, ours):
+        if not _same_rows(
+            [row[: len(chosen)] for row in wanted], [[r[i] for i in chosen] for r in rows]
+        ):
             return False
         if len(chosen) == len(reference["columns"]):
             return True
-        values = column(wanted, len(chosen))
-        return any(
-            fits((*chosen, i))
-            for i in range(len(candidate["columns"]))
-            if i not in chosen and same_values(values, column(rows, i))
-        )
+        tried = []  # columns that hold the same are tried once, or many of them take minutes
+        for i in range(len(candidate["columns"])):
+            values = [row[i] for row in rows]
+            if i not in chosen and values not in tried:
+                tried.append(values)
+                if fits((*chosen, i)):
+                    return True
+        return False
 
     return fits(())
 
 
-def _order(value: Any) -> tuple[bool, float, str]:
-    """A sort key for values of any type. Numbers that differ by a rounding error sort as one."""
-    number = isinstance(value, int | float) and not isinstance(value, bool)
-    return not number, float(f"{value:.9g}") if number else 0.0, "" if number else str(value)
+def _same_rows(wanted: list[list[Any]], rows: list[list[Any]]) -> bool:
+    """Whether each wanted row has a row of its own with the same values. As many rows in both."""
+    left = list(rows)
+    for row in wanted:
+        found = next((i for i, other in enumerate(left) if same_values(row, other)), None)
+        if found is None:
+            return False
+        del left[found]
+    return True
+
+
+# A day as `date_trunc` gives it, which is the same day as in a date column.
+MIDNIGHT = re.compile(r"(\d{4}-\d\d-\d\d)[T ]00:00:00")
+
+
+def _days(rows: list[list[Any]]) -> list[list[Any]]:
+    def day(value: Any) -> Any:
+        match = MIDNIGHT.fullmatch(value) if isinstance(value, str) else None
+        return match[1] if match else value
+
+    return [[day(value) for value in row] for row in rows]
 
 
 def same_result(query: Query, old: dict[str, Any], new: dict[str, Any]) -> bool:

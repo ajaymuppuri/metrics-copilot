@@ -165,7 +165,10 @@ def describe_sources(platform: Platform, eval: Eval) -> list[dict[str, Any]]:
     asked = json.dumps([query.model_dump(mode="json") for query in own])
     found = iter(platform.run(SOURCES, asked) if own else [])
     return [
-        {"metrics": [], "tables": [t for t in platform.tables if t in query.sql.lower()]}
+        {
+            "metrics": [],
+            "tables": [t for t in platform.tables if t in query.sql.lower().replace('"', "")],
+        }
         if isinstance(query, SqlQuery)
         else next(found)
         for query in queries
