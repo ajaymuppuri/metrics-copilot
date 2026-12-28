@@ -11,8 +11,10 @@ from pathlib import Path
 
 import pytest
 from copilot import server as copilot
-from mcp import ClientSession, StdioServerParameters
+from mcp import ClientSession, MCPError, StdioServerParameters, types
 from mcp.client.stdio import stdio_client
+
+from evals import claude
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -117,6 +119,83 @@ def test_a_platform_server_that_hangs_is_an_error_not_a_wait(tmp_path, hangs_at,
         assert says in error["message"]
         assert "within 0.5 seconds" in error["message"]
         assert "make connect" in error["message"]
+
+
+CERTIFIED = {
+    "sales": {"names": ["sales"], "tables": ["m.sales"], "dimensions": set()},
+    "visits": {
+        "names": ["visits"],
+        "tables": ["m.visits"],
+        "dimensions": {"experiment", "variant"},
+    },
+    "both": {"names": ["both"], "tables": ["m.sales", "m.visits"], "dimensions": set()},
+}
+
+
+class _Lake:
+    """A platform's server whose tables end on `days`, by metric; an exception is raised."""
+
+    def __init__(self, **days):
+        self.days = days
+        self.calls = []
+        self.limits = []
+
+    async def call_tool(self, name, arguments, read_timeout_seconds):
+        self.limits.append(read_timeout_seconds)
+        if arguments.get("limit") != 1:
+            self.calls.append(name)
+            return copilot._result({"rows": [[5]]})
+        [metric] = arguments["metrics"]
+        self.calls.append(metric)
+        day = self.days[metric]
+        if isinstance(day, Exception):
+            raise day
+        if day == "error":
+            return copilot._error("query_failed", "no")
+        return copilot._result({"rows": [[day, 5]] if day else []})
+
+
+def _numbers(monkeypatch, lake, metric="sales", tool="run_metric_query"):
+    monkeypatch.setattr(copilot, "certified_metrics", lambda: CERTIFIED)
+    arguments = {"metrics": [metric]} if tool == "run_metric_query" else {"experiment": "x"}
+    answer = asyncio.run(copilot.forward(lake, tool, arguments))
+    assert not answer.is_error
+    payload = json.loads(answer.content[0].text)
+    assert list(payload) == ["source", "data_up_to", "rows"]
+    assert payload["rows"] == [[5]]
+    return payload["data_up_to"]
+
+
+def test_numbers_say_how_recent_the_tables_behind_them_are(monkeypatch):
+    lake = _Lake(sales="2026-12-28", visits="2026-11-04T00:00:00")
+    assert _numbers(monkeypatch, lake) == {"m.sales": "2026-12-28"}
+    assert lake.calls == ["sales", "run_metric_query"]  # the day first, then the numbers
+    assert _numbers(monkeypatch, lake, tool="get_experiment_results") == {"m.visits": "2026-11-04"}
+    both = {"m.sales": "2026-12-28", "m.visits": "2026-11-04"}
+    assert _numbers(monkeypatch, lake, "both") == both
+
+    lake.days["sales"] = "2026-12-29"  # loaded again while the server runs
+    assert _numbers(monkeypatch, lake) == {"m.sales": "2026-12-29"}
+
+
+@pytest.mark.parametrize(("metric", "tables"), [("sales", 1), ("both", 2)])
+def test_the_date_and_the_numbers_together_stay_under_the_evals_limit(monkeypatch, metric, tables):
+    lake = _Lake(sales="2026-12-28", visits="2026-11-04")
+    _numbers(monkeypatch, lake, metric)
+    assert lake.limits == [copilot.UP_TO_SECONDS / tables] * tables + [copilot.CALL_SECONDS]
+    assert sum(lake.limits) * 1000 < int(claude.SETTINGS["MCP_TOOL_TIMEOUT"])
+
+
+@pytest.mark.parametrize("day", [None, "error", MCPError(types.REQUEST_TIMEOUT, "slow")], ids=str)
+def test_numbers_come_without_a_date_when_it_cannot_be_told(monkeypatch, day):
+    lake = _Lake(sales=day, visits="2026-11-04")
+    assert _numbers(monkeypatch, lake) == {"m.sales": None}
+    assert _numbers(monkeypatch, lake, "both") == {"m.sales": None, "m.visits": "2026-11-04"}
+
+
+def test_claude_is_told_to_say_how_recent_the_data_is():
+    assert copilot.UP_TO in copilot.INSTRUCTIONS
+    assert all(copilot.UP_TO in copilot.NOTES[name] for name in copilot.NUMBERS)
 
 
 def test_get_context_without_a_graph_says_how_to_build_it(tmp_path, monkeypatch):

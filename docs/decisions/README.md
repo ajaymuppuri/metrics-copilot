@@ -33,3 +33,4 @@ One file per decision: context, the decision, the alternatives considered, and c
 | [0027](0027-what-get-context-returns.md) | `get_context` returns short entries, and of a decision record only the lines about the match | Accepted |
 | [0028](0028-rules-in-the-server.md) | The copilot's server carries the rules, and gives no number without its graph | Accepted |
 | [0029](0029-teams-in-a-question.md) | How a team's name in a question is read | Accepted |
+| [0030](0030-data-up-to.md) | Every result with numbers says what day its data goes up to | Accepted |
