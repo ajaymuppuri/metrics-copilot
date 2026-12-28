@@ -1,6 +1,6 @@
 # ADR-0004: Never invent a metric outside the certified list
 
-- **Status:** Accepted
+- **Status:** Accepted; for SQL only partly enforced in code since [ADR-0033](0033-sql-tool-rules.md)
 - **Date:** 2026-12-21
 
 ## Context

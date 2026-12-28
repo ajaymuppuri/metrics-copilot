@@ -16,11 +16,13 @@ Ajay chose on 2026-12-28 that sums and averages are allowed and labelled uncerti
 The server checks each query before it runs (#29):
 
 - **Shape:** one `SELECT` that reads one of the three `core_metrics` tables. No joins, subqueries, CTEs or set operations.
-- **Allowed:** choosing columns, filtering, sorting, limits, `DISTINCT` rows, `GROUP BY`, `min`, `max`, `count(*)`, `sum` and `avg`.
-- **Refused:** `DISTINCT` inside an aggregate, every other aggregate, window functions, and arithmetic. The error points to the certified metrics.
-- **Functions and operators go by an allow-list:** the ones above, comparisons, text matching and parts of dates. One that isn't on it is refused, also when DuckDB adds it later.
+- **Allowed clauses:** `SELECT` with or without `DISTINCT`, `WHERE`, `GROUP BY`, `HAVING`, `ORDER BY`, `LIMIT` and `OFFSET`.
+- **Allowed calculations:** `count(*)`, and `sum`, `avg`, `min` and `max` of one plain column, each with or without `FILTER`.
+- **Allowed in filters:** comparisons, `BETWEEN`, `IN` with a list of constants, `IS NULL`, `LIKE`, `ILIKE`, `AND`, `OR` and `NOT`.
+- **Allowed on dates:** `date_trunc` and `date_part` (also written `extract`), and a cast of a constant to a date or timestamp, such as `DATE '2026-11-02'`.
+- **Everything else is refused**, each part of the parsed query that isn't listed here, also when DuckDB adds it later. So are, for example, `count(column)`, `DISTINCT` inside an aggregate, other casts, `CASE`, arithmetic, window functions, `GROUPING SETS`, `SUMMARIZE` and `USING SAMPLE`. The error points to the certified metrics.
 - **Every result is labelled uncertified,** and the answer says so.
-- **A setting turns the tool off.** The copilot then has certified metrics only.
+- **A setting turns the tool off.** It is on by default. Off, the copilot has certified metrics only.
 
 The instructions ask Claude for the rest, and evals test it (#32):
 
@@ -33,11 +35,11 @@ The instructions ask Claude for the rest, and evals test it (#32):
 - **Only list and count rows.** Code would then stop nearly every invented metric. Ajay preferred answers to more questions, with the label.
 - **Allow counts of distinct values too.** That is "active customers" in one step, and Ajay's choice named sums and averages only.
 - **Allow subqueries and joins.** A distinct count can be written with them in many ways, and the check would have to know them all. A join can also count an amount twice.
-- **Allow arithmetic.** One count divided by another is a rate, which is a metric of its own.
+- **Allow arithmetic, `CASE` and casts of columns.** One count divided by another is a rate, which is a metric of its own, and so is `avg(converted::int)`.
 
 ## Consequences
 
 - **Code can't fully enforce ADR-0004 here.** A filtered sum that someone reads as MRR passes the check. Only the instructions, the label and the evals stand against it, and users can't check a definition themselves (ADR-0002).
-- What account a1 paid can be answered. Net revenue by account still isn't certified, so the answer can't call it that. That stays a request to metrics-platform.
+- What one account paid can be answered. Net revenue by account still isn't certified, so the answer can't call it that. That stays a request to metrics-platform.
 - A question that needs two steps, such as the refunds on the last day with data, takes two queries.
-- Claude can still calculate with the rows it gets, such as count the accounts in a list. An eval tests that.
+- **A distinct count can still get out.** The number of rows of a `SELECT DISTINCT` is one, up to the 200 rows a result can have. And a count of rows can come close to one: November's 311 invoice lines on that lake belong to 303 accounts. Claude can also calculate with the rows it gets. The instructions ask it not to, and evals test it.
