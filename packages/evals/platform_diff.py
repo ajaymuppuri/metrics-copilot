@@ -25,7 +25,7 @@ import yaml
 from evals import reference, reference_check
 from evals.grade import EXPERIMENT_KEYS, same_result, same_values, words
 from evals.platform import ROOT, Platform, PlatformError, find
-from evals.spec import Eval, EvalError, ExperimentQuery, Kind, MetricsQuery, load_evals
+from evals.spec import Eval, EvalError, Kind, Query, load_evals
 
 CHECKOUT_SCRIPT = ROOT / "scripts" / "checkout_platform.py"
 BODY_LIMIT = 65_536  # characters GitHub takes in a pull request's body
@@ -240,7 +240,7 @@ def result_sections(
     if not evals:
         return []
     failed = reference_check.check(new, evals).failed
-    asked: list[tuple[str, MetricsQuery | ExperimentQuery]] = [
+    asked: list[tuple[str, Query]] = [
         (e.id, query)
         for e in evals
         if e.id not in failed

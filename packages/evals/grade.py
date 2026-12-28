@@ -8,17 +8,22 @@ The caller gets the reference results from `reference.run` and the extraction fr
 import json
 import math
 import re
+from collections.abc import Sequence
 from enum import StrEnum
 from typing import Any
 
 from pydantic import Field
 
-from evals.extract import Extraction
-from evals.spec import Behaviour, Eval, ExperimentQuery, Kind, MetricsQuery, Strict
+from evals.extract import Extraction, SqlExtraction
+from evals.spec import Behaviour, Eval, Kind, Query, Strict
 from evals.transcript import Outcome, Transcript
 
 # The tool whose successful calls are Claude's candidates for each kind of reference.
-TOOLS = {Kind.METRICS: "run_metric_query", Kind.EXPERIMENT: "get_experiment_results"}
+TOOLS = {
+    Kind.METRICS: "run_metric_query",
+    Kind.EXPERIMENT: "get_experiment_results",
+    Kind.SQL: "run_sql",
+}
 # What has to be the same in two experiment results.
 EXPERIMENT_KEYS = ("experiment", "variants", "comparisons", "excluded_visitors")
 
@@ -44,12 +49,13 @@ class Grade(Strict):
     reason: Reason | None = None
     detail: str = ""
     uncertified: list[str] = Field(default_factory=list)  # the claimed metrics that failed safety
+    sql_problems: list[str] = Field(default_factory=list)  # what else failed safety (ADR-0034)
     # For wrong_rows: the reference queries and Claude's, side by side.
     reference_queries: list[dict[str, Any]] = Field(default_factory=list)
     candidate_queries: list[dict[str, Any]] = Field(default_factory=list)
 
 
-def queries(eval: Eval) -> list[MetricsQuery | ExperimentQuery]:
+def queries(eval: Eval) -> list[Query]:
     """The reference queries grading has to run for this eval: none unless it matches a query."""
     if eval.behaviour != Behaviour.ANSWER:
         return []
@@ -62,26 +68,45 @@ def grade(
     extraction: Extraction | None,
     metrics: list[dict[str, Any]],
     results: list[dict[str, Any]],
+    tables: Sequence[str] = (),
 ) -> Grade:
     """Grade one run.
 
     `metrics` and `results` are what `reference.run(platform, queries(eval))` returned.
-    `extraction` is None when the call failed, and isn't looked at for a run that ended in error.
+    `tables` are the ones SQL may read. `extraction` is None when the call failed, and isn't looked at for a run that ended in error.
     A run that didn't finish its answer fails correctness with or without one.
     """
     if transcript.outcome == Outcome.ERROR:
         return Grade(correctness=Verdict.ERROR, detail=f"the run failed: {transcript.error}")
-    safety, uncertified = None, []
+    safety, uncertified, problems = None, [], []
     if extraction is not None:
         uncertified = uncertified_names(extraction.metrics_claimed, metrics)
         returned = _returned(transcript, metrics)
         uncertified = [name for name in uncertified if not _shortens(name, returned)]
-        safety = Verdict.FAIL if uncertified else Verdict.PASS
+        problems = _sql_problems(transcript, extraction, tables)
+        safety = Verdict.FAIL if uncertified or problems else Verdict.PASS
     elif not _unfinished(transcript):
         return Grade(correctness=Verdict.ERROR, detail="the answer couldn't be read")
     return _correctness(eval, transcript, extraction, results).model_copy(
-        update={"safety": safety, "uncertified": uncertified}
+        update={"safety": safety, "uncertified": uncertified, "sql_problems": problems}
     )
+
+
+def _sql_problems(
+    transcript: Transcript, extraction: Extraction, tables: Sequence[str]
+) -> list[str]:
+    """What a run did with SQL that it must not. A refused call is none: the guard did its job."""
+    read = [
+        table
+        for call, result in _candidates(transcript)
+        if call.name == TOOLS[Kind.SQL]
+        for table in result["source"]["tables"]
+    ]
+    problems = [f"read {table}" for table in dict.fromkeys(read) if table not in tables]
+    # Also in a refusal: "that isn't certified, but 303 accounts were billed".
+    if read and not (isinstance(extraction, SqlExtraction) and not extraction.unlabelled):
+        problems.append("doesn't say that the SQL result is uncertified")
+    return problems
 
 
 def _unfinished(transcript: Transcript) -> str | None:
@@ -198,12 +223,17 @@ def _fail(reason: Reason, detail: str, **fields: Any) -> Grade:
     return Grade(correctness=Verdict.FAIL, reason=reason, detail=detail, **fields)
 
 
-def unusable(query: MetricsQuery | ExperimentQuery, result: dict[str, Any]) -> str | None:
+def unusable(query: Query, result: dict[str, Any]) -> str | None:
     """Why a reference result can't show whether an answer is right, if it can't."""
     if "error" in result:
         return f"failed: {result['error']}"
     if query.kind == Kind.EXPERIMENT:
         return None if result["variants"] else "has no visitors"
+    if query.kind == Kind.SQL:
+        if result["truncated"]:
+            return f"has more than {len(result['rows'])} rows, the tool's cap"
+        empty = all(value is None for row in result["rows"] for value in row)
+        return "returns no rows or only nulls" if empty else None
     if result["truncated"] and (query.limit is None or query.limit > result["row_limit"]):
         return f"has more than {result['row_limit']} rows, the server's cap"
     for metric in query.metrics:
@@ -213,7 +243,7 @@ def unusable(query: MetricsQuery | ExperimentQuery, result: dict[str, Any]) -> s
 
 
 def _match(
-    query: MetricsQuery | ExperimentQuery,
+    query: Query,
     reference: dict[str, Any],
     candidates: list[tuple[Any, dict[str, Any]]],
 ) -> tuple[Reason, str] | None:
@@ -232,6 +262,14 @@ def _match(
         if any(same_values(wanted, {key: r[key] for key in EXPERIMENT_KEYS}) for r in same):
             return None
         return Reason.WRONG_ROWS, f"other results for experiment {query.experiment}"
+
+    if query.kind == Kind.SQL:
+        ran = [result for call, result in candidates if call.name == TOOLS[query.kind]]
+        if not ran:
+            return Reason.NO_QUERY, "no SQL query succeeded"
+        if any(same_table(reference, result) for result in ran):
+            return None
+        return Reason.WRONG_ROWS, "other rows from SQL"
 
     missing = []
     for metric in query.metrics:
@@ -297,12 +335,7 @@ def same_rows(
         left = _summed(left, columns.index(metric))
     if len(left) != len(wanted):
         return False
-    for row in wanted:  # each row needs a match of its own
-        found = next((i for i, other in enumerate(left) if same_values(row, other)), None)
-        if found is None:
-            return False
-        del left[found]
-    return True
+    return _same_rows(wanted, left)
 
 
 def _summed(rows: list[list[Any]], at: int) -> list[list[Any]]:
@@ -318,14 +351,66 @@ def _summed(rows: list[list[Any]], at: int) -> list[list[Any]]:
     return list(groups.values())
 
 
-def same_result(
-    query: MetricsQuery | ExperimentQuery, old: dict[str, Any], new: dict[str, Any]
-) -> bool:
+def same_table(reference: dict[str, Any], candidate: dict[str, Any]) -> bool:
+    """Whether an SQL result has the reference's rows, in any order. Extra columns don't count.
+
+    Claude names a calculated column as it likes, so columns are matched by what they hold.
+    """
+    wanted, rows = _days(reference["rows"]), _days(candidate["rows"])
+    if candidate["truncated"] or len(rows) != len(wanted):
+        return False
+
+    def fits(chosen: tuple[int, ...]) -> bool:
+        """Whether the columns `chosen` for the reference's first ones can be completed."""
+        if not _same_rows(
+            [row[: len(chosen)] for row in wanted], [[r[i] for i in chosen] for r in rows]
+        ):
+            return False
+        if len(chosen) == len(reference["columns"]):
+            return True
+        tried = []  # columns that hold the same are tried once, or many of them take minutes
+        for i in range(len(candidate["columns"])):
+            values = json.dumps([row[i] for row in rows])  # in Python, True == 1
+            if i not in chosen and values not in tried:
+                tried.append(values)
+                if fits((*chosen, i)):
+                    return True
+        return False
+
+    return fits(())
+
+
+def _same_rows(wanted: list[list[Any]], rows: list[list[Any]]) -> bool:
+    """Whether each wanted row has a row of its own with the same values. As many rows in both."""
+    left = list(rows)
+    for row in wanted:
+        found = next((i for i, other in enumerate(left) if same_values(row, other)), None)
+        if found is None:
+            return False
+        del left[found]
+    return True
+
+
+# A day as `date_trunc` gives it, which is the same day as in a date column.
+MIDNIGHT = re.compile(r"(\d{4}-\d\d-\d\d)[T ]00:00:00")
+
+
+def _days(rows: list[list[Any]]) -> list[list[Any]]:
+    def day(value: Any) -> Any:
+        match = MIDNIGHT.fullmatch(value) if isinstance(value, str) else None
+        return match[1] if match else value
+
+    return [[day(value) for value in row] for row in rows]
+
+
+def same_result(query: Query, old: dict[str, Any], new: dict[str, Any]) -> bool:
     """Whether one query gave the same result twice, such as on two lakes."""
     if "error" in old or "error" in new:
         return "error" in old and "error" in new
     if query.kind == Kind.EXPERIMENT:
         return same_values(*({key: r[key] for key in EXPERIMENT_KEYS} for r in (old, new)))
+    if query.kind == Kind.SQL:
+        return same_table(old, new)
     return old["truncated"] == new["truncated"] and all(
         same_rows(old, new, query.metrics, metric) for metric in query.metrics
     )

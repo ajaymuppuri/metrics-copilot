@@ -557,8 +557,8 @@ def test_without_an_extraction_the_eval_is_an_error():
 
 
 def test_the_extraction_prompt_cannot_see_the_reference_why_or_must_say(monkeypatch):
-    # `extract` is given two strings, never the eval, so no field of it can reach the prompt.
-    assert list(inspect.signature(extract).parameters) == ["question", "answer"]
+    # `extract` is given two strings and whether SQL was used, never the eval, so no field of it can reach the prompt.
+    assert list(inspect.signature(extract).parameters) == ["question", "answer", "sql"]
     secret = make(
         {"metrics": ["net_revenue"], "start": dt.date(2026, 11, 1)},
         must_say=["SECRET-FACT"],
