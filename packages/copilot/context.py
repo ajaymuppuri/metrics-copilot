@@ -78,12 +78,14 @@ def _matches(question: str, nodes: dict) -> dict[str, set[range]]:
 
 
 def _neighbours(node_id: str, edges: dict) -> list[str]:
-    """A term's readings, or a metric's decision records, tables, inputs and measure."""
+    """A term's readings, a dimension's column, or a metric's decision records, tables, inputs and
+    measure.
+    """
 
     return [
         *_to(edges, node_id, "explained_by"),
         *_tables(node_id, edges),
-        *_to(edges, node_id, "uses_metric", "uses_measure", "can_mean"),
+        *_to(edges, node_id, "uses_metric", "uses_measure", "can_mean", "reads_column"),
     ]
 
 

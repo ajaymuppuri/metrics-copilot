@@ -12,6 +12,7 @@ import pytest
 from copilot.graph import build
 from copilot.teams import team_names
 from evals.platform import find
+from evals.platform_diff import lake_columns
 
 # 11 revenue metrics and 4 experiment metrics.
 METRICS = 11 + 4
@@ -66,8 +67,15 @@ def test_the_metrics_measures_and_tables(graph):
 def test_the_links_by_kind(graph):
     kinds = Counter(edge[2] for edge in graph[1])
     assert kinds["has_dimension"] == 11 * 10 + 4 * 3  # revenue and experiment metrics
-    assert kinds["has_column"] == 17 + 17 + 8  # the columns the YAML lists for each table
+    # revenue_events, daily_revenue and experiment_visitors: every column they have.
+    assert kinds["has_column"] == 17 + 30 + 8
     assert kinds["reads_table"] == MEASURES + 1  # daily_revenue is built from revenue_events
+
+
+def test_every_column_of_the_tables_has_a_description(graph, platform):
+    """The columns come from the lake: the YAML could leave one out."""
+    described = {node[0] for node in graph[0] if node[2] == "column" and node[4]}
+    assert described == {f"column:{column}" for column in lake_columns(platform)}
 
 
 def test_the_metrics_a_metric_is_made_of(graph):

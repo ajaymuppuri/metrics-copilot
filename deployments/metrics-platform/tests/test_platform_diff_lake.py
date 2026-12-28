@@ -13,7 +13,7 @@ def test_reads_every_column_and_definition_of_the_platform():
     columns = lake_columns(platform)
 
     assert {column.rsplit(".", 1)[0] for column in columns} == set(platform.tables)
-    # Every documented column, and those dbt's manifest leaves out.
+    # Every documented column, and any that dbt's manifest leaves out.
     nodes = json.loads((target / "manifest.json").read_text())["nodes"].values()
     documented = {
         f"{node['schema']}.{node['alias']}.{column}"
@@ -22,7 +22,7 @@ def test_reads_every_column_and_definition_of_the_platform():
         and f"{node['schema']}.{node['alias']}" in platform.tables
         for column in node["columns"]
     }
-    assert documented < columns
+    assert documented <= columns
 
     found = definitions(target, columns)
     assert found.metrics and found.dimensions and found.teams
