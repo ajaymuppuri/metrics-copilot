@@ -22,6 +22,7 @@ ACCEPTED = [
     f"SELECT country, count(*) AS n {S} GROUP BY country HAVING n > 1 AND sum(amount) > 0",
     f"SELECT country, count(*) {S} GROUP BY ALL ORDER BY 2 DESC NULLS LAST LIMIT 3 OFFSET 1",
     f"SELECT DISTINCT country {S}",
+    f"SELECT country AS c, sum(amount) AS n {S} GROUP BY c HAVING n > 1 OR c LIKE 'D%' ORDER BY n",
     f"SELECT date_trunc('month', day) AS month, count(*) {S} GROUP BY month ORDER BY month",
     f"SELECT extract(month FROM day), date_part('year', day) {S}",
     f"SELECT day {S} WHERE day BETWEEN DATE '2026-11-01' AND '2026-11-30' AND NOT paid",
@@ -108,6 +109,17 @@ def test_a_query_without_a_table_is_refused():
         f"SELECT country, count(*) {S} GROUP BY ROLLUP (country)",
         f"SELECT country {S} GROUP BY GROUPING SETS ((country), ())",
         f"SELECT day {S} QUALIFY true",
+        # A subquery in each place where a value can stand.
+        f"SELECT day {S} WHERE (SELECT id FROM base.accounts) IS NULL",
+        f"SELECT day {S} WHERE account BETWEEN 'a' AND (SELECT id FROM base.accounts)",
+        f"SELECT day {S} WHERE account BETWEEN (SELECT id FROM base.accounts) AND 'b'",
+        f"SELECT day {S} WHERE account LIKE (SELECT id FROM base.accounts)",
+        f"SELECT day {S} WHERE account = (SELECT id FROM base.accounts)",
+        f"SELECT date_part('day', (SELECT day FROM base.accounts)) {S}",
+        f"SELECT count(*) {S} GROUP BY (SELECT id FROM base.accounts)",
+        f"SELECT country {S} GROUP BY country HAVING (SELECT id FROM base.accounts) = 'a'",
+        f"SELECT day {S} ORDER BY (SELECT id FROM base.accounts)",
+        f"SELECT count(*) FILTER (WHERE account = (SELECT id FROM base.accounts)) {S}",
         f"SELECT * EXCLUDE (day) {S}",
         f"SELECT * REPLACE (1 AS day) {S}",
         f"SELECT COLUMNS('a.*') {S}",
@@ -126,6 +138,13 @@ def test_other_shapes_are_refused(sql):
     + ["sum(1)", "sum(amount) / count(*)", "amount + 1", "-amount", "avg(paid::int)", "day::text"]
     + ["avg(CASE WHEN paid THEN 1 ELSE 0 END)", "CASE WHEN paid THEN 1 END", "'2'::int", "[amount]"]
     + ["year(day)", "date_trunc('month', day + 1)", "getenv('HOME')", "INTERVAL 1 DAY", "1"]
+    + [
+        "concat('a', account)",
+        "shop.sum(amount)",
+        "date_part(account, day)",
+        "date_part('day', day, day)",
+    ]
+    + ["date_trunc('day', '2'::int)"]
     + ["amount > 1", "coalesce(amount, 0)", "min(amount, 2)", "count(*) FILTER (WHERE amount+1>2)"],
 )
 def test_other_calculations_are_refused(calculation):
@@ -134,7 +153,14 @@ def test_other_calculations_are_refused(calculation):
 
 @pytest.mark.parametrize(
     "condition",
-    ["amount + 1 > 2", "length(account) = 2", "amount IN (day, 1)", "day = '2026'::text"]
+    [
+        "day = (SELECT day FROM base.accounts)::date",
+        "account::date = day",
+        "amount + 1 IS NULL",
+        "amount + 1",
+    ]
+    + ["1 < amount + 1", "amount BETWEEN 1 AND amount + 1", "account LIKE concat('a', 'b')"]
+    + ["amount + 1 > 2", "length(account) = 2", "amount IN (day, 1)", "day = '2026'::text"]
     + ["regexp_matches(account, 'a')", "amount IS DISTINCT FROM 1", "(day, account) = ('a', 'b')"],
 )
 def test_other_filters_are_refused(condition):
@@ -150,6 +176,38 @@ def test_a_name_that_is_no_column_of_the_table_is_refused(name):
     assert _code(f"SELECT {name} {S}") == "column_not_found"
     assert _code(f"SELECT day {S} ORDER BY {name}") == "column_not_found"
     assert _code(f"SELECT max({name}) {S}") == "column_not_found"
+    assert _code(f"SELECT date_part('day', {name}) {S}") == "column_not_found"
+    assert _code(f"SELECT day {S} WHERE {name} IS NULL") == "column_not_found"
+
+
+def test_a_table_goes_by_its_alias():
+    assert _code("SELECT sales.day FROM shop.sales AS s") == "column_not_found"
+
+
+@pytest.mark.parametrize("name", ["rowid", "secret"])
+@pytest.mark.parametrize(
+    "sql",
+    [
+        "SELECT country AS {name}, {name}",
+        "SELECT country AS {name}, sales.{name}",
+        "SELECT country AS {name}, count(*) FILTER (WHERE {name} IS NULL)",
+        "SELECT country AS {name}, max({name})",
+        "SELECT country AS {name} FROM shop.sales WHERE {name} IS NULL",
+        "SELECT country AS {name} FROM shop.sales ORDER BY sales.{name}",
+        "SELECT country AS {name} FROM shop.sales GROUP BY 1 HAVING max({name}) > 1",
+        "SELECT country AS {name} FROM shop.sales GROUP BY 1 HAVING count(*) FILTER (WHERE {name}) > 1",
+    ],
+)
+def test_an_alias_opens_no_hidden_column(sql, name):
+    # DuckDB has columns that no list shows, and reads them before an alias of the same name.
+    sql = sql if "FROM" in sql else f"{sql} {S}"
+    assert _code(sql.format(name=name)) == "column_not_found"
+
+
+def test_a_very_long_query_is_refused():
+    sql = f"SELECT day {S} WHERE {' AND '.join(['paid'] * 2000)}"
+    assert len(sql) > sql_guard.LENGTH
+    assert _code(sql) == "query_too_long"
 
 
 def test_an_aggregate_takes_no_alias():
