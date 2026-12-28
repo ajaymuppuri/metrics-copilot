@@ -41,6 +41,7 @@ These are product rules. The MCP server must enforce them in code, not only in p
 | [`docs/README.md`](docs/README.md) | Map of the docs |
 | [`docs/plan.md`](docs/plan.md) | Phases, what each delivers, and status |
 | [`docs/decisions/`](docs/decisions/) | One ADR per decision, with the alternatives considered. Index: [`docs/decisions/README.md`](docs/decisions/README.md) |
+| [`docs/results/`](docs/results/) | One page per phase on what its eval run showed |
 | [`docs/background/`](docs/background/) | Where the ideas came from: podcast notes, the metrics-platform summary |
 | `Makefile` | Every command goes through `make`; run `make` alone to list targets |
 | [`deployments/metrics-platform/`](deployments/metrics-platform/) | What is specific to metrics-platform: `source.yaml` (pinned commit, checkout, readable tables), `users.yaml` (made-up users and their teams) and its lake tests |

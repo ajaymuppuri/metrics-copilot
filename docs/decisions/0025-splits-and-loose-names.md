@@ -1,6 +1,6 @@
 # ADR-0025: Grading accepts a metric split further, and looser forms of its name
 
-- **Status:** Accepted
+- **Status:** Accepted; relaxed further by [ADR-0031](0031-short-names-and-splits-for-a-filter.md)
 - **Date:** 2026-12-27
 
 ## Context
