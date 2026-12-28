@@ -34,4 +34,4 @@ One file per decision: context, the decision, the alternatives considered, and c
 | [0028](0028-rules-in-the-server.md) | The copilot's server carries the rules, and gives no number without its graph | Accepted |
 | [0029](0029-teams-in-a-question.md) | How a team's name in a question is read | Accepted |
 | [0030](0030-data-up-to.md) | Every result with numbers says what day its data goes up to | Accepted |
-| [0031](0031-short-names-and-splits-for-a-filter.md) | Grading accepts a queried metric's shortened name, and a split instead of a filter | Accepted |
+| [0031](0031-short-names-and-splits-for-a-filter.md) | Grading accepts a queried metric's name without its participle, and a split instead of a filter | Accepted |

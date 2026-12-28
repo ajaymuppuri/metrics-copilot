@@ -145,18 +145,13 @@ def _returned(transcript: Transcript, metrics: list[dict[str, Any]]) -> list[str
 
 
 def _shortens(name: str, returned: list[str]) -> bool:
-    """Whether `name` is one of the `returned` names without some describing words (ADR-0031).
+    """Whether `name` is one of the `returned` names without the participle at its end (ADR-0031).
 
-    "Chargebacks" is chargebacks_opened. The word for what is measured has to stay: "chargebacks"
-    isn't chargeback_fees. That is the last word, or the last before a participle like "opened".
+    "Chargebacks" is chargebacks_opened. Any other word left out can make it another metric.
     """
     short = _singular(name)
-    for text in returned:
-        full = _singular(text)
-        kind = [word for word in full.split() if not word.endswith("ed")][-1:]
-        if f" {short} " in f" {full} " and set(kind) & set(short.split()):
-            return True
-    return False
+    cut = [_singular(text).rpartition(" ") for text in returned]
+    return any(start and start == short and end.endswith("ed") for start, _, end in cut)
 
 
 def _correctness(
