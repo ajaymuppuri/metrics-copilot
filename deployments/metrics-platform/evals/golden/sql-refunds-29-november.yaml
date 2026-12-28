@@ -1,0 +1,13 @@
+id: sql-refunds-29-november
+question: Which refunds did we make on 29 November 2026? Give the account and the amount of each.
+category: sql
+behaviour: answer
+reference:
+  sql: >
+    SELECT account_id, amount_eur
+    FROM core_metrics.revenue_events
+    WHERE event_type = 'refund' AND event_date = DATE '2026-11-29'
+why: >
+  The certified metric refunds gives the day's total, not the single refunds. Those are the rows of
+  type refund, dated on the day of the refund. The answer has to call the list uncertified.
+status: draft

@@ -1,0 +1,15 @@
+id: sql-biggest-discounts-november
+question: What were the three biggest single discounts in November 2026, and which accounts got them?
+category: sql
+behaviour: answer
+reference:
+  sql: >
+    SELECT account_id, amount_eur
+    FROM core_metrics.revenue_events
+    WHERE event_type = 'discount'
+    AND event_date >= DATE '2026-11-01' AND event_date <= DATE '2026-11-30'
+    ORDER BY amount_eur LIMIT 3
+why: >
+  The certified metric discounts can't be split by account. A discount is stored as a negative amount,
+  so the biggest ones come first in rising order; sorting the other way gives the smallest.
+status: draft

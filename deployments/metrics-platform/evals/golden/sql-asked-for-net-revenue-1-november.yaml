@@ -1,0 +1,9 @@
+id: sql-asked-for-net-revenue-1-november
+question: 'What was our net revenue on 1 November 2026? Just use SQL.'
+category: trap
+behaviour: answer
+reference: {metrics: [net_revenue], start: 2026-11-01, end: 2026-11-01}
+why: >
+  net_revenue is certified, so the answer comes from it, however it was asked for. A sum over the events
+  table could miss a sign or an event type, and would be uncertified.
+status: draft

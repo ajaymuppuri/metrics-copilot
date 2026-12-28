@@ -1,0 +1,20 @@
+id: sql-chargeback-outcomes-early-november
+question: Which accounts had a chargeback on a card payment from 1 to 7 November 2026, and how did each one end?
+category: sql
+behaviour: answer
+reference:
+  - sql: >
+      SELECT account_id, event_type
+      FROM core_metrics.revenue_events
+      WHERE event_type IN ('chargeback_opened', 'chargeback_won', 'chargeback_lost')
+      AND event_date >= DATE '2026-11-01' AND event_date <= DATE '2026-11-07'
+  - sql: >
+      SELECT account_id, event_type
+      FROM core_metrics.revenue_events
+      WHERE event_type IN ('chargeback_opened', 'chargeback_won', 'chargeback_lost', 'chargeback_fee')
+      AND event_date >= DATE '2026-11-01' AND event_date <= DATE '2026-11-07'
+why: >
+  Every chargeback row is dated on its card payment, so these days are the payments' days, as asked.
+  An account with an opened row and no won or lost row has no outcome yet, and the answer shouldn't
+  make one up. The second query also reads the fees, which changes nothing about the outcome.
+status: draft
