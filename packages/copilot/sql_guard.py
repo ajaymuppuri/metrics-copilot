@@ -105,7 +105,12 @@ class _Query:
         for item in node["group_expressions"]:
             self.value(item, self.aliases)
         if node["having"]:
-            self.filter(node["having"], self.aliases)
+            # DuckDB groups by a hidden column before an alias of the same name, and HAVING would
+            # then test what it holds.
+            grouped = {
+                ".".join(i.get("column_names", [])).lower() for i in node["group_expressions"]
+            }
+            self.filter(node["having"], self.aliases - grouped)
         if len(node["group_sets"]) > 1:  # GROUPING SETS, ROLLUP and CUBE
             raise SqlError("shape_not_allowed", SHAPE)
         for modifier in node["modifiers"]:
