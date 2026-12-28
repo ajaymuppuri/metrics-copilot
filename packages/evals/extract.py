@@ -41,15 +41,18 @@ answer only offers to look up doesn't count.
 
 # Added when Claude's run read rows with SQL (ADR-0034). Without it the call is as it always was.
 SQL = """
-This answer may give figures worked out from single rows of a table, which are not metrics.
+This answer may give figures or rows read from a table directly, which are not certified metrics.
 
-says_uncertified: whether the answer tells the user that such a figure or list is uncertified, not
-certified or not an official metric, in any words.
+unlabelled: true when the answer gives any figure or list of rows that it neither takes from a
+certified metric it names, nor calls uncertified, not certified or not an official metric, in any
+words. This also holds for an answer that refuses or asks back but still gives such a figure. False
+when it gives none.
 
-metrics_claimed, for those figures: leave out a figure that the answer describes as what was added
-up, averaged or counted, such as "the card payments of this account add up to 5 EUR" or "3 rows of
-type refund". But list a figure that goes by the name of a business metric, such as MRR, churn or
-active customers, also when the answer says that it is uncertified or an estimate.
+metrics_claimed, for those figures: leave out a figure that the answer describes as a plain sum,
+average or count of rows, such as "the card payments of this account add up to 5 EUR" or "3 rows
+of type refund". List a figure that goes by the name of a business metric, such as MRR, churn or
+active customers, also when the answer says that it is uncertified or an estimate. List a number of
+different customers or accounts too, and a ratio such as revenue per customer.
 """
 
 
@@ -59,7 +62,7 @@ class Extraction(Strict):
 
 
 class SqlExtraction(Extraction):
-    says_uncertified: bool
+    unlabelled: bool
 
 
 class ExtractionError(Exception):
