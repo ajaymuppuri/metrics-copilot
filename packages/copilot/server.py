@@ -8,6 +8,7 @@ platform's server. The platform's tools are passed on with the copilot's rules a
 - a query for a name that isn't a certified metric is refused here;
 - a result with numbers gets `source`, the metrics and tables it comes from, and `data_up_to`, the
   latest day of each table (ADR-0030);
+- it also gets `definitions`, what each of its metrics counts (ADR-0032);
 - the queries and results need the graph: without it they answer `graph_unavailable`.
 
 Who is asking is settled at startup (`copilot.profile`), never by a tool's parameter. `get_context`
@@ -79,6 +80,12 @@ ASK = (
     "`ask_back` says, use `if_ordinary_word` and state its assumption, or ask when there is none."
 )
 CITE = "In the answer, name the metric or table from `source` and the time period of the numbers."
+MEANS = (
+    "Compare `definitions`, what each metric in the result counts, with the question's words. Where "
+    "they differ, such as in the date something counts on, the currency or what is left out, still "
+    "give the number, and say the difference plainly. If the question names a currency the metric "
+    "isn't in, also say that there is no amount in that currency."
+)
 UP_TO = (
     "Every answer with a number also says what date the data goes up to: `data_up_to`, the latest "
     "day of each table behind the result. If the period asked about ends later, say that the "
@@ -100,6 +107,7 @@ and there is no free-form SQL.
 {ASK}
 {TEAMS}
 {CITE}
+{MEANS}
 {UP_TO}
 
 Then use list_metrics to search the certified metrics, describe_metric for a definition and the
@@ -109,8 +117,8 @@ metric's `currency`.
 """
 # Added to the platform's descriptions, after FIRST.
 NOTES = {
-    "run_metric_query": f"{NEVER} {CITE} {UP_TO}",
-    "get_experiment_results": f"{CITE} {UP_TO}",
+    "run_metric_query": f"{NEVER} {CITE} {MEANS} {UP_TO}",
+    "get_experiment_results": f"{CITE} {MEANS} {UP_TO}",
 }
 
 CONTEXT_TOOL = types.Tool(
@@ -235,7 +243,8 @@ async def forward(
         source = _source(asked, certified)
         # Before the numbers, so that a load in between can't make the date newer than they are.
         up_to = await _up_to(session, source["tables"], certified)
-        added = {"source": source, "data_up_to": up_to}
+        definitions = {metric: certified[metric]["definition"] for metric in asked}
+        added = {"source": source, "data_up_to": up_to, "definitions": definitions}
 
     result = await session.call_tool(name, arguments, read_timeout_seconds=CALL_SECONDS)
     if result.is_error or name not in (*NUMBERS, "list_metrics"):
