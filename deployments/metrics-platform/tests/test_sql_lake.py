@@ -1,0 +1,282 @@
+"""`run_sql` on the connected lake. What the guard refuses is tested in tests/test_sql_guard.py."""
+
+import asyncio
+import json
+import os
+from dataclasses import replace
+from pathlib import Path
+
+import duckdb
+import pytest
+from copilot import server as copilot
+from copilot import sql_tool
+from copilot.context import described_tables
+from copilot.graph import build
+from copilot.sql_guard import SqlError
+from evals.agent import mcp_server
+from evals.platform import find
+from mcp import ClientSession, StdioServerParameters
+from mcp.client.stdio import stdio_client
+
+pytestmark = pytest.mark.filterwarnings("ignore:.*not the pinned:UserWarning")
+DEPLOYMENT = Path(__file__).resolve().parents[1]
+EVENTS = "core_metrics.revenue_events"
+# What a client may be given of a tool's description and of the instructions: Claude Code cuts
+# both off after this many characters.
+DESCRIPTION = 4096
+SLOW = "SELECT count(*) FROM range(1000000000) a, range(1000) b"
+
+
+@pytest.fixture(scope="module")
+def platform():
+    return find(DEPLOYMENT)
+
+
+@pytest.fixture(scope="module")
+def graph(platform, tmp_path_factory):
+    path = tmp_path_factory.mktemp("graph") / "context.duckdb"
+    build(platform, path, DEPLOYMENT / "glossary.yaml")
+    return path
+
+
+@pytest.fixture(autouse=True)
+def use_graph(graph, monkeypatch):
+    monkeypatch.setattr("copilot.context.GRAPH", graph)
+
+
+@pytest.fixture
+def run(platform):
+    return lambda sql: sql_tool.run_sql(sql, platform.data_dir, described_tables(platform.tables))
+
+
+@pytest.fixture(scope="module")
+def events(platform):
+    """Every row, to calculate from in Python."""
+    with sql_tool.connect(platform.data_dir) as con:
+        cursor = con.execute(f"SELECT * FROM {EVENTS}")
+        names = [column[0] for column in cursor.description]
+        return [dict(zip(names, row, strict=True)) for row in cursor.fetchall()]
+
+
+@pytest.fixture
+def unguarded(monkeypatch):
+    monkeypatch.setattr(sql_tool, "check", lambda sql, tables: (EVENTS, set()))
+
+
+def test_the_graph_describes_every_table_claude_may_read(platform):
+    tables = described_tables(platform.tables)
+    assert list(tables) == list(platform.tables)
+    with sql_tool.connect(platform.data_dir) as con:
+        for name, table in tables.items():
+            in_lake = [column[0] for column in con.execute(f"DESCRIBE {name}").fetchall()]
+            assert sorted(table["columns"]) == sorted(in_lake)
+            assert table["description"] and all(table["columns"].values())
+
+
+def test_rows_of_a_day(run, events):
+    refunds = [row for row in events if row["event_type"] == "refund"]
+    day = max(row["event_date"] for row in refunds)
+    expected = sorted(
+        [row["account_id"], float(row["amount_eur"])] for row in refunds if row["event_date"] == day
+    )
+    result = run(
+        f"SELECT account_id, amount_eur FROM {EVENTS} "
+        f"WHERE event_type = 'refund' AND event_date = DATE '{day}' ORDER BY 1, 2"
+    )
+    assert result["rows"] == expected != []
+    assert result["columns"] == ["account_id", "amount_eur"]
+    assert not result["truncated"]
+
+
+def test_a_count_a_sum_and_an_average(run, events):
+    paid = [row["amount_eur"] for row in events if row["event_type"] == "card_payment"]
+    [[count, total, mean]] = run(
+        "SELECT count(*), sum(amount_eur), avg(amount_eur) "
+        f"FROM {EVENTS} WHERE event_type = 'card_payment'"
+    )["rows"]
+    assert count == len(paid) > 0
+    assert total == float(sum(paid))
+    assert mean == pytest.approx(float(sum(paid)) / count)
+
+
+def test_a_result_says_that_it_is_uncertified_and_what_it_read(run, events):
+    sql = f"SELECT event_type, sum(amount_eur) AS total FROM {EVENTS} GROUP BY event_type"
+    result = run(sql)
+    assert result["source"] == {"certified": False, "label": "uncertified", "tables": [EVENTS]}
+    last = max(row["event_date"] for row in events)
+    assert result["data_up_to"] == {EVENTS: last.isoformat()}
+    assert list(result["column_definitions"]) == ["amount_eur", "event_type"]
+    assert "EUR" in result["column_definitions"]["amount_eur"]
+    assert result["sql"] == sql
+
+
+def test_a_long_result_is_cut_off_and_says_so(run, events):
+    assert len(events) > sql_tool.ROWS
+    result = run(f"SELECT event_id FROM {EVENTS}")
+    assert result["truncated"] and len(result["rows"]) == sql_tool.ROWS
+    result = run(f"SELECT event_id FROM {EVENTS} LIMIT {sql_tool.ROWS}")
+    assert not result["truncated"] and len(result["rows"]) == sql_tool.ROWS
+
+
+@pytest.mark.parametrize("columns", ["*", "*, *", "*, *, *"])
+def test_long_results_fit_what_claude_code_passes_on(platform, columns):
+    # It saves a longer result to a file, which Claude can't open.
+    for table in platform.tables:
+        answer = copilot.sql_result({"sql": f"SELECT {columns} FROM {table}"}, platform)
+        assert not answer.is_error
+        assert len(answer.content[0].text) < 50_000
+        result = json.loads(answer.content[0].text)
+        assert result["rows"]
+        assert result["truncated"] or len(result["rows"]) < sql_tool.ROWS
+
+
+def test_a_result_with_very_many_columns_is_refused(run):
+    with pytest.raises(SqlError) as refused:
+        run(f"SELECT {', '.join(['*'] * 10)} FROM {EVENTS}")
+    assert refused.value.code == "too_many_columns"
+
+
+@pytest.mark.usefixtures("unguarded")
+@pytest.mark.parametrize(
+    "sql",
+    [
+        f"DELETE FROM {EVENTS}",
+        "CREATE TABLE lake.core_metrics.mine (a INT)",
+        "SELECT * FROM read_text('{outside}')",
+        "COPY (SELECT 1) TO '{outside}'",
+        "ATTACH '{outside}.db'",
+        "SET enable_external_access = true",
+    ],
+)
+def test_without_the_guard_the_connection_still_protects(run, tmp_path, sql):
+    outside = tmp_path / "secret.txt"
+    outside.write_text("secret")
+    with pytest.raises(SqlError) as refused:
+        run(sql.replace("{outside}", str(outside)))
+    assert refused.value.code in ("query_failed", "not_a_select")
+    assert outside.read_text() == "secret"
+    assert list(tmp_path.iterdir()) == [outside]
+
+
+@pytest.fixture
+def small_lake(tmp_path):
+    """A lake of the test's own, which a mistake may damage."""
+    with duckdb.connect() as con:
+        path = f"ducklake:sqlite:{tmp_path}/catalog.sqlite"
+        con.execute(f"ATTACH '{path}' AS lake (DATA_PATH '{tmp_path}/lake/')")
+        con.execute("CREATE SCHEMA lake.core_metrics")
+        con.execute(f"CREATE TABLE lake.{EVENTS} AS SELECT 1 AS a FROM range(5000)")
+    return tmp_path
+
+
+@pytest.mark.usefixtures("unguarded")
+@pytest.mark.parametrize(
+    "sql",
+    [
+        "COPY (SELECT 1) TO '{lake}/catalog.sqlite'",
+        "COPY (SELECT 1) TO '{lake}/lake/new.csv'",
+        "ATTACH 'ducklake:sqlite:{lake}/catalog.sqlite' AS again",
+        f"SELECT * FROM {EVENTS}; ATTACH 'ducklake:sqlite:{{lake}}/catalog.sqlite' AS again",
+        "",
+    ],
+)
+def test_without_the_guard_nothing_writes_in_the_lakes_folder(small_lake, sql):
+    def files():
+        return {p: p.read_bytes() for p in small_lake.rglob("*") if p.is_file()}
+
+    before = files()
+    assert len(before) > 1
+    with pytest.raises(SqlError) as refused:
+        sql_tool.run_sql(sql.replace("{lake}", str(small_lake)), small_lake, {})
+    assert refused.value.code == "not_a_select"
+    assert files() == before
+
+
+def test_the_connections_settings_are_locked(platform):
+    with sql_tool.connect(platform.data_dir) as con, pytest.raises(duckdb.Error, match="locked"):
+        con.execute("SET memory_limit = '1GB'")
+
+
+def test_a_query_that_takes_too_long_is_stopped(run, monkeypatch):
+    with monkeypatch.context() as patch:
+        patch.setattr(sql_tool, "check", lambda sql, tables: (EVENTS, set()))
+        patch.setattr(sql_tool, "SECONDS", 0.3)
+        with pytest.raises(SqlError) as stopped:
+            run(SLOW)
+    assert stopped.value.code == "timeout"
+    assert run(f"SELECT count(*) FROM {EVENTS}")["rows"][0][0] > 0
+
+
+def _error(answer) -> dict:
+    assert answer.is_error
+    return json.loads(answer.content[0].text)["error"]
+
+
+def test_errors_have_a_code(platform, tmp_path, monkeypatch):
+    def code(sql, platform=platform):
+        return _error(copilot.sql_result({"sql": sql}, platform))["code"]
+
+    assert code("SELECT * FROM base.accounts") == "table_not_allowed"
+    assert code(f"SELECT sum(event_type) FROM {EVENTS}") == "query_failed"
+    assert _error(copilot.sql_result(None, platform))["code"] == "not_a_select"
+    elsewhere = replace(platform, data_dir=tmp_path)
+    assert code(f"SELECT * FROM {EVENTS}", elsewhere) == "lake_missing"
+    (tmp_path / "catalog.sqlite").write_text("no catalog")
+    assert code(f"SELECT * FROM {EVENTS}", elsewhere) == "lake_missing"
+    monkeypatch.setattr("copilot.context.GRAPH", tmp_path / "context.duckdb")
+    assert code(f"SELECT * FROM {EVENTS}") == copilot.NO_GRAPH
+
+
+def test_the_description_names_the_tables_and_fits(platform, tmp_path, monkeypatch):
+    tool = copilot.sql_tool(platform)
+    for name, table in described_tables(platform.tables).items():
+        assert name in tool.description and all(c in tool.description for c in table["columns"])
+    assert len(tool.description) <= DESCRIPTION
+    assert len(copilot.INSTRUCTIONS + copilot.UNCERTIFIED) + 2 <= DESCRIPTION
+
+    monkeypatch.setattr("copilot.context.GRAPH", tmp_path / "context.duckdb")
+    assert copilot.sql_tool(platform) == copilot.SQL_TOOL
+
+
+@pytest.mark.parametrize(
+    ("setting", "on"), [(None, True), ("on", True), ("off", False), ("0", False)]
+)
+def test_a_setting_turns_it_off(platform, setting, on):
+    server = mcp_server("copilot", DEPLOYMENT, platform)
+    assert server.env[copilot.SQL_VARIABLE] == "on"  # in an eval, whatever the shell says
+    env = {k: v for k, v in (os.environ | server.env).items() if k != copilot.SQL_VARIABLE}
+    env |= {copilot.SQL_VARIABLE: setting} if setting else {}
+
+    async def ask():
+        params = StdioServerParameters(command=server.command, args=server.args, env=env)
+        async with stdio_client(params) as streams, ClientSession(*streams) as session:
+            instructions = (await session.initialize()).instructions
+            names = [tool.name for tool in (await session.list_tools()).tools]
+            # No graph is built in the checkout, so a call that gets through may say so.
+            answer = await session.call_tool("run_sql", {"sql": "SELECT 1"})
+            search = await session.call_tool("list_metrics", {"search": "zzz"})
+            return instructions, names, answer.content[0].text, search.content[0].text
+
+    instructions, names, answer, search = asyncio.run(ask())
+    assert names == [*copilot.TOOLS, *(["run_sql"] if on else []), "get_context"]
+    assert ("run_sql" in instructions) == (copilot.ROWS_ONLY in search) == on
+    assert ("Unknown tool" in answer) == (not on)
+
+
+@pytest.mark.parametrize(
+    ("question", "sql", "told"),
+    [
+        ("Which accounts got money back?", True, True),
+        ("Which accounts got money back?", False, False),
+        ("What is our MRR?", True, False),
+        ("What was net revenue?", True, False),
+    ],
+)
+def test_get_context_points_to_it_only_when_no_metric_is_named(question, sql, told):
+    answer = copilot.context_result({"question": question}, sql=sql)
+    assert (copilot.ROWS_ONLY in answer.content[0].text) == told
+
+
+def test_the_lake_is_only_read(platform):
+    with sql_tool.connect(platform.data_dir) as con, pytest.raises(duckdb.Error):
+        con.execute(f"INSERT INTO {EVENTS} SELECT * FROM {EVENTS}")

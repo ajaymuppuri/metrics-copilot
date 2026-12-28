@@ -23,6 +23,7 @@ The checkout needs its `make install` and `make lake`. It is `../metrics-platfor
 | `compile_metric_query` | The SQL of a metric query, without running it | the platform |
 | `run_metric_query` | Runs a metric query | the platform |
 | `get_experiment_results` | Results of an A/B test | the platform |
+| `run_sql` | Rows of the three `core_metrics` tables, by a checked SQL query, labelled uncertified ([ADR-0033](decisions/0033-sql-tool-rules.md)) | the copilot |
 | `get_context` | What a question names: metrics, dimensions and glossary terms, with their direct neighbours ([ADR-0027](decisions/0027-what-get-context-returns.md)). Reads the graph only | the copilot |
 
 ## Rules
@@ -35,6 +36,7 @@ We don't control Claude's prompt in the app, so the server carries the rules ([A
 | Never invent a metric | `run_metric_query` and `compile_metric_query` answer `unknown_metric` with the closest certified names, and don't call the platform, if any name asked for isn't certified. A `list_metrics` search with no match says the same: don't calculate it. The instructions and descriptions add: not from other metrics either. A change, difference or share of a certified metric is fine |
 | Cite the source | A result of `run_metric_query` or `get_experiment_results` has `source`: `{certified, metrics, tables}`. The instructions and descriptions ask Claude to name it, and the time period |
 | Say where the metric differs from the question | The same results have `definitions`: what each metric in them counts, in the platform's words. The instructions and descriptions ask Claude to give the number and say the difference, such as another date or currency ([ADR-0032](decisions/0032-definitions-with-the-numbers.md)) |
+| SQL only for what no certified metric answers | `run_sql` reads one table per query, at most 200 rows (fewer if they are long) and 10 seconds, and calculates only `count(*)`, `sum`, `avg`, `min` and `max`; anything else is refused before it runs. Its results have `source` with the label `uncertified`, `data_up_to` and `column_definitions`. That MRR, churn and the like aren't worked out with a sum is asked in the instructions, not enforced |
 | Say how recent the data is | The same results have `data_up_to`, the latest day of each table behind them (for an A/B test, the last day a visitor first saw a test), read again for each result, or null if it can't be read ([ADR-0030](decisions/0030-data-up-to.md)). The instructions and descriptions ask Claude to say it in every answer with a number |
 | Ask back only when the numbers differ | The instructions and `get_context`'s description: only when it says `ask_back: true`. The one exception is a team's name in `named_teams` that is only an ordinary word ([ADR-0029](decisions/0029-teams-in-a-question.md)) |
 
@@ -59,6 +61,10 @@ make mcp-config USER_ID=finance-user   # adds COPILOT_USER to the entry
 Replace the entry with the new one, then quit the app and open it again. It needs the graph (`make graph`). Without `COPILOT_USER`, or with a user the file doesn't name, there is no team and the server works as without this; an unknown user is named in its log. With a team, `get_context` answers an ambiguous term with the team's own reading and the assumption to state, if the [glossary](../deployments/metrics-platform/glossary.yaml) gives the team one: "revenue" is `net_revenue` for Finance and `gross_billed_revenue` for Sales. A question that names another team gets every reading with its teams instead, and the user's own reading in case the team's name is just an ordinary word, as in "revenue by product" ([ADR-0029](decisions/0029-teams-in-a-question.md)). After a change to the glossary, or an update of this repo, run `make graph`.
 
 **The stub is not security:** anyone can set any user, so it must never guard data. `make ask` always asks as no user, and `make eval` as the eval's [`user`](../evals/README.md#fields) or as none, whatever `COPILOT_USER` your shell holds.
+
+## Turning SQL off
+
+Add `"COPILOT_SQL": "off"` to the entry's `env`, then quit the app and open it again. Claude then has certified metrics only. Without it, or with `"on"`, `run_sql` is there; any other value turns it off too.
 
 ## Troubleshooting
 

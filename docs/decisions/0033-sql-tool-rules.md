@@ -20,7 +20,7 @@ The server checks each query before it runs (#29):
 - **Allowed columns:** the table's columns by name, `*`, and the calculations and date functions below, each with or without an alias.
 - **Allowed calculations:** `count(*)`, and `sum`, `avg`, `min` and `max` of one plain column, each with or without `FILTER`.
 - **Allowed in filters:** comparisons, `BETWEEN`, `IN` with a list of constants, `IS NULL`, `LIKE`, `ILIKE`, `AND`, `OR` and `NOT`.
-- **Allowed on dates:** `date_trunc` and `date_part` (also written `extract`), and a cast of a constant to a date or timestamp, such as `DATE '2026-11-02'`.
+- **Allowed on dates:** `date_trunc` and `date_part` (also written `extract`), and a cast of a constant to a date or timestamp, such as `DATE '2026-11-02'`. `true` and `false` too, which DuckDB reads as a cast.
 - **Everything else is refused**, each part of the parsed query that isn't listed here, also when DuckDB adds it later. So are, for example, `count(column)`, `DISTINCT` inside an aggregate, other casts, `CASE`, arithmetic, window functions, `GROUPING SETS`, `SUMMARIZE` and `USING SAMPLE`. The error points to the certified metrics.
 - **Every result is labelled uncertified,** and the answer says so.
 - **A setting turns the tool off.** It is on by default. Off, the copilot has certified metrics only.

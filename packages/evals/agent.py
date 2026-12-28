@@ -46,9 +46,10 @@ def mcp_server(name: str, deployment: Path, platform: Platform) -> claude.Server
     """The MCP server `name` of SERVERS. The model sees the same tool names with either."""
     if name == "platform":
         return platform_server(platform)
-    # As no user, so that a COPILOT_USER in the shell can't change an answer: Claude Code passes
-    # its environment on to the server.
-    return claude.Server(**copilot.command(deployment, platform, user=""))
+    # As no user and with SQL, so that the shell's COPILOT_USER or COPILOT_SQL can't change an
+    # answer: Claude Code passes its environment on to the server.
+    server = claude.Server(**copilot.command(deployment, platform, user=""))
+    return replace(server, env=server.env | {copilot.SQL_VARIABLE: "on"})
 
 
 def as_user(server: claude.Server, user: str) -> claude.Server:
