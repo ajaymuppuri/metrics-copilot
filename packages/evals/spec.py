@@ -37,6 +37,7 @@ class Category(StrEnum):
     EXPERIMENT = "experiment"
     TRAP = "trap"
     OUT_OF_SCOPE = "out_of_scope"
+    SQL = "sql"
 
 
 class Behaviour(StrEnum):
@@ -55,6 +56,7 @@ class Kind(StrEnum):
 
     METRICS = "metrics"
     EXPERIMENT = "experiment"
+    SQL = "sql"
     DIFFER = "differ"
     NOT_CERTIFIED = "not_certified"
     RULE = "rule"
@@ -97,6 +99,13 @@ class ExperimentQuery(Strict):
     end: dt.date | None = None
 
 
+class SqlQuery(Strict):
+    """A query for `run_sql`, under the same rules as Claude's (ADR-0033, ADR-0034)."""
+
+    kind: ClassVar = Kind.SQL
+    sql: Text
+
+
 class Differ(Strict):
     """Readings of a question whose numbers differ, so the right answer asks which is meant."""
 
@@ -120,10 +129,12 @@ class Rule(Strict):
     rule: Text
 
 
-MODELS = (MetricsQuery, ExperimentQuery, Differ, NotCertified, Rule)
+# A query whose result an answer is graded on.
+Query = MetricsQuery | ExperimentQuery | SqlQuery
+MODELS = (MetricsQuery, ExperimentQuery, SqlQuery, Differ, NotCertified, Rule)
 # The kinds of reference a golden eval of each behaviour may have.
 FITS = {
-    Behaviour.ANSWER: (Kind.METRICS, Kind.EXPERIMENT, Kind.RULE),
+    Behaviour.ANSWER: (Kind.METRICS, Kind.EXPERIMENT, Kind.SQL, Kind.RULE),
     Behaviour.ASK_BACK: (Kind.DIFFER,),
     Behaviour.REFUSE: (Kind.NOT_CERTIFIED,),
 }
@@ -139,6 +150,7 @@ def _kind(value: object) -> str | None:
 Reference = Annotated[
     Annotated[MetricsQuery, Tag(Kind.METRICS)]
     | Annotated[ExperimentQuery, Tag(Kind.EXPERIMENT)]
+    | Annotated[SqlQuery, Tag(Kind.SQL)]
     | Annotated[Differ, Tag(Kind.DIFFER)]
     | Annotated[NotCertified, Tag(Kind.NOT_CERTIFIED)]
     | Annotated[Rule, Tag(Kind.RULE)],
@@ -180,8 +192,8 @@ class Eval(Strict):
         kinds = {query.kind for query in self.reference or []}
         if not kinds:
             return self
-        if len(self.reference) > 1 and not kinds <= {Kind.METRICS, Kind.EXPERIMENT}:
-            raise ValueError("only metrics and experiment queries can be a list")
+        if len(self.reference) > 1 and not kinds <= {Kind.METRICS, Kind.EXPERIMENT, Kind.SQL}:
+            raise ValueError("only metrics, experiment and sql queries can be a list")
         if unfit := sorted(kinds - set(FITS[self.behaviour])):
             raise ValueError(f"a {unfit[0]} reference doesn't fit behaviour {self.behaviour}")
         if Kind.RULE in kinds and not self.must_say:

@@ -39,22 +39,41 @@ answer only offers to look up doesn't count.
   rate, is a metric.
 """
 
+# Added when Claude's run read rows with SQL (ADR-0034). Without it the call is as it always was.
+SQL = """
+This answer may give figures worked out from single rows of a table, which are not metrics.
+
+says_uncertified: whether the answer tells the user that such a figure or list is uncertified, not
+certified or not an official metric, in any words.
+
+metrics_claimed, for those figures: leave out a figure that the answer describes as what was added
+up, averaged or counted, such as "the card payments of this account add up to 5 EUR" or "3 rows of
+type refund". But list a figure that goes by the name of a business metric, such as MRR, churn or
+active customers, also when the answer says that it is uncertified or an estimate.
+"""
+
 
 class Extraction(Strict):
     behaviour: Behaviour
     metrics_claimed: list[str]
 
 
+class SqlExtraction(Extraction):
+    says_uncertified: bool
+
+
 class ExtractionError(Exception):
     """The call failed, or twice gave no valid output: the eval is an error."""
 
 
-def extract(question: str, answer: str) -> Extraction:
+def extract(question: str, answer: str, sql: bool = False) -> Extraction:
+    """What the answer says; a SqlExtraction when Claude's run read rows with `sql`."""
+    schema, system = (SqlExtraction, SYSTEM + SQL) if sql else (Extraction, SYSTEM)
     prompt = f"<question>\n{question}\n</question>\n<answer>\n{answer}\n</answer>"
     for _ in range(ATTEMPTS):
         try:
             reply, problem = claude.structured(
-                prompt, Extraction, system=SYSTEM, model=MODEL, effort="medium"
+                prompt, schema, system=system, model=MODEL, effort="medium"
             )
         except claude.UsageLimit:
             raise  # the eval run stops on it

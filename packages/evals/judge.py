@@ -18,7 +18,7 @@ from pydantic import Field
 
 from evals import claude, grade
 from evals.platform import Platform
-from evals.spec import Behaviour, Eval, Kind, Strict, load_yaml
+from evals.spec import Behaviour, Eval, Kind, SqlQuery, Strict, load_yaml
 
 MODEL = "claude-opus-5-6"
 ATTEMPTS = 2  # one retry
@@ -157,12 +157,19 @@ def parts(eval: Eval) -> list[Part]:
 
 
 def describe_sources(platform: Platform, eval: Eval) -> list[dict[str, Any]]:
-    """The right sources of each metrics or experiment query of the eval, in their order."""
+    """The right sources of each query of the eval, in their order."""
     queries = grade.queries(eval)
     if not queries:
         return []
-    asked = json.dumps([query.model_dump(mode="json") for query in queries])
-    return platform.run(SOURCES, asked)
+    own = [query for query in queries if not isinstance(query, SqlQuery)]
+    asked = json.dumps([query.model_dump(mode="json") for query in own])
+    found = iter(platform.run(SOURCES, asked) if own else [])
+    return [
+        {"metrics": [], "tables": [t for t in platform.tables if t in query.sql.lower()]}
+        if isinstance(query, SqlQuery)
+        else next(found)
+        for query in queries
+    ]
 
 
 def _prompt(

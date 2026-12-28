@@ -195,6 +195,7 @@ def test_evals_check_prints_the_counts_and_fails_on_an_invalid_file(
         "experiment             0         0         0",
         "trap                   0         1         1",
         "out_of_scope           0         0         0",
+        "sql                    0         0         0",
         "total                  1         1         2",
     ]
     folders.write(make(id="three", why=...))
