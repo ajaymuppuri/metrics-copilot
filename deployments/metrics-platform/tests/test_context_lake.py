@@ -302,6 +302,13 @@ def test_a_dimension_alone_is_not_covered_by_a_metric(graph):
     assert result["message"]
 
 
+def test_a_dimension_comes_with_its_columns_description(graph):
+    [column] = get_context("What is churn by plan tier?", graph)["related"]
+
+    assert column["id"] == "column:core_metrics.daily_revenue.plan_tier"
+    assert "active on event_date" in column["description"]
+
+
 def test_naming_every_metric_stays_small_and_the_same(graph):
     question = " ".join(get_context("", graph)["certified_metrics"])
     result = get_context(question, graph)

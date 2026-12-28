@@ -11,6 +11,7 @@ The graph holds the whole "Decision" section of each of metrics-platform's recor
 
 - Of a record, `get_context` returns the paragraphs and list items that mention a matched metric it explains, by its name, label or synonyms. If none does, only the title.
 - Every other node is its id, name and description. The graph's other properties are left out.
+- A dimension brings its table column along, whose description says how the value is set ([#25](https://github.com/ajaymuppuri/metrics-copilot/issues/25)). A table comes without its columns: there are up to 30.
 - Time dimensions are not matched: a query takes `metric_time` for them, and the graph holds them under other names.
 - The glossary also names well-known metrics the platform doesn't certify. Such a name takes its words, so "monthly recurring revenue" doesn't match the term revenue, and the result holds it in `not_certified` with a message to say so and not to calculate it.
 
