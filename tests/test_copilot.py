@@ -14,6 +14,8 @@ from copilot import server as copilot
 from mcp import ClientSession, MCPError, StdioServerParameters, types
 from mcp.client.stdio import stdio_client
 
+from evals import claude
+
 ROOT = Path(__file__).resolve().parents[1]
 
 
@@ -136,8 +138,10 @@ class _Lake:
     def __init__(self, **days):
         self.days = days
         self.calls = []
+        self.limits = []
 
     async def call_tool(self, name, arguments, read_timeout_seconds):
+        self.limits.append(read_timeout_seconds)
         if arguments.get("limit") != 1:
             self.calls.append(name)
             return copilot._result({"rows": [[5]]})
@@ -164,21 +168,29 @@ def _numbers(monkeypatch, lake, metric="sales", tool="run_metric_query"):
 
 def test_numbers_say_how_recent_the_tables_behind_them_are(monkeypatch):
     lake = _Lake(sales="2026-12-28", visits="2026-11-04T00:00:00")
-    assert _numbers(monkeypatch, lake) == "2026-12-28"
+    assert _numbers(monkeypatch, lake) == {"m.sales": "2026-12-28"}
     assert lake.calls == ["sales", "run_metric_query"]  # the day first, then the numbers
-    assert _numbers(monkeypatch, lake, tool="get_experiment_results") == "2026-11-04"
-    # Of two tables, the one that ends first.
-    assert _numbers(monkeypatch, lake, "both") == "2026-11-04"
+    assert _numbers(monkeypatch, lake, tool="get_experiment_results") == {"m.visits": "2026-11-04"}
+    both = {"m.sales": "2026-12-28", "m.visits": "2026-11-04"}
+    assert _numbers(monkeypatch, lake, "both") == both
 
     lake.days["sales"] = "2026-12-29"  # loaded again while the server runs
-    assert _numbers(monkeypatch, lake) == "2026-12-29"
+    assert _numbers(monkeypatch, lake) == {"m.sales": "2026-12-29"}
+
+
+@pytest.mark.parametrize(("metric", "tables"), [("sales", 1), ("both", 2)])
+def test_the_date_and_the_numbers_together_stay_under_the_evals_limit(monkeypatch, metric, tables):
+    lake = _Lake(sales="2026-12-28", visits="2026-11-04")
+    _numbers(monkeypatch, lake, metric)
+    assert lake.limits == [copilot.UP_TO_SECONDS / tables] * tables + [copilot.CALL_SECONDS]
+    assert sum(lake.limits) * 1000 < int(claude.SETTINGS["MCP_TOOL_TIMEOUT"])
 
 
 @pytest.mark.parametrize("day", [None, "error", MCPError(types.REQUEST_TIMEOUT, "slow")], ids=str)
 def test_numbers_come_without_a_date_when_it_cannot_be_told(monkeypatch, day):
-    lake = _Lake(sales="2026-12-28", visits=day)
-    assert _numbers(monkeypatch, lake, tool="get_experiment_results") is None
-    assert _numbers(monkeypatch, lake, "both") is None
+    lake = _Lake(sales=day, visits="2026-11-04")
+    assert _numbers(monkeypatch, lake) == {"m.sales": None}
+    assert _numbers(monkeypatch, lake, "both") == {"m.sales": None, "m.visits": "2026-11-04"}
 
 
 def test_claude_is_told_to_say_how_recent_the_data_is():

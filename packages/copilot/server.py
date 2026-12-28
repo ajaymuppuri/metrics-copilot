@@ -7,7 +7,7 @@ platform's server. The platform's tools are passed on with the copilot's rules a
 - the instructions are the copilot's own, and each tool's description gets a line;
 - a query for a name that isn't a certified metric is refused here;
 - a result with numbers gets `source`, the metrics and tables it comes from, and `data_up_to`, the
-  latest day in those tables (ADR-0030);
+  latest day of each table (ADR-0030);
 - the queries and results need the graph: without it they answer `graph_unavailable`.
 
 Who is asking is settled at startup (`copilot.profile`), never by a tool's parameter. `get_context`
@@ -81,9 +81,10 @@ ASK = (
 CITE = "In the answer, name the metric or table from `source` and the time period of the numbers."
 UP_TO = (
     "Every answer with a number also says what date the data goes up to: `data_up_to`, the latest "
-    "day in the tables behind the result. If the period asked about ends later, say that the "
+    "day of each table behind the result. If the period asked about ends later, say that the "
     "numbers stop there. If it is null, say you don't know how recent the data is, and never assume "
-    "a date."
+    "a date. For an A/B test it is the last day a visitor first saw a test, so say it that way; it "
+    "is no reason to call the test unsettled or its data old."
 )
 TEAMS = (
     "When get_context gives an `assumption`, state it in the answer. If the user asks for another "
@@ -184,12 +185,12 @@ def _with(result: types.CallToolResult, payload: dict) -> types.CallToolResult:
     return changed
 
 
-async def _up_to(session: ClientSession, tables: list[str], certified: dict) -> str | None:
-    """The latest day that all of `tables` have data for, or None if that can't be told.
+async def _up_to(session: ClientSession, tables: list[str], certified: dict) -> dict:
+    """The latest day of each of `tables`, or None where that can't be told.
 
     Asked for each result: the lake can be loaded again while this server runs.
     """
-    days = []
+    days = dict.fromkeys(tables)
     for table in tables:
         query = {
             "metrics": [name for name, metric in certified.items() if metric["tables"] == [table]],
@@ -202,12 +203,11 @@ async def _up_to(session: ClientSession, tables: list[str], certified: dict) -> 
                 "run_metric_query", query, read_timeout_seconds=UP_TO_SECONDS / len(tables)
             )
         except MCPError:
-            return None
+            continue
         rows = [] if result.is_error else json.loads(result.content[0].text)["rows"]
-        if not rows or not rows[0][0]:
-            return None
-        days.append(rows[0][0][:10])
-    return min(days, default=None)
+        if rows and rows[0][0]:
+            days[table] = rows[0][0][:10]
+    return days
 
 
 async def forward(

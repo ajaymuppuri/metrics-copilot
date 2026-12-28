@@ -107,10 +107,11 @@ def test_the_copilot_adds_its_rules_and_the_source_to_the_platform_server(platfo
     }
     assert sources["get_experiment_results"]["tables"] == ["core_metrics.experiment_visitors"]
     assert "experiment_conversion_rate" in sources["get_experiment_results"]["metrics"]
-    # Each has the last day of its own table: here the experiment ends long before the revenue.
+    # Here the experiment ends long before the revenue.
+    revenue, visitors = (platform.run(LAST_DAY, m) for m in ("net_revenue", "experiment_visitors"))
     assert up_to == {
-        "run_metric_query": platform.run(LAST_DAY, "net_revenue"),
-        "get_experiment_results": platform.run(LAST_DAY, "experiment_visitors"),
+        "run_metric_query": {"core_metrics.daily_revenue": revenue},
+        "get_experiment_results": {"core_metrics.experiment_visitors": visitors},
     }
     by_name = dict(zip((name for name, _ in CALLS), results, strict=True))
     assert "unknown_metric" in by_name["describe_metric"]["content"][0]["text"]
