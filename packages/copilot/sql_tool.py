@@ -1,10 +1,12 @@
 """Runs a checked SQL query on the lake, read-only, and labels the result uncertified (ADR-0033).
 
 The guard (`copilot.sql_guard`) says whether a query may run. The connection protects the lake on
-its own as well: read-only, with no access to other files, and with its settings locked.
+its own as well: it runs a SELECT only, on a read-only lake, with no access to other files, and with
+its settings locked.
 """
 
 import datetime as dt
+import json
 import threading
 from decimal import Decimal
 from pathlib import Path
@@ -16,6 +18,8 @@ from copilot.sql_guard import CATALOG, SqlError, check
 
 ROWS = 200
 SECONDS = 10.0
+COLUMNS = 100
+CHARACTERS = 40_000  # of the rows: Claude Code keeps back a result of over 50,000
 
 
 def run_sql(sql: str, data_dir: Path, tables: dict[str, dict]) -> dict:
@@ -37,10 +41,13 @@ def run_sql(sql: str, data_dir: Path, tables: dict[str, dict]) -> dict:
     timer = threading.Thread(target=stop, daemon=True)
     timer.start()
     try:
+        _one_select(con, sql)
         up_to = _up_to(con, table)
         cursor = con.execute(sql)
         columns = [column[0] for column in cursor.description]
-        rows = cursor.fetchmany(ROWS + 1)
+        if len(columns) > COLUMNS:
+            raise SqlError("too_many_columns", f"A result has at most {COLUMNS} columns.")
+        rows = [[_json(value) for value in row] for row in cursor.fetchmany(ROWS + 1)]
     except duckdb.Error as error:
         if late.is_set():
             message = f"The query took longer than {SECONDS:g} seconds. Ask for fewer rows."
@@ -50,14 +57,20 @@ def run_sql(sql: str, data_dir: Path, tables: dict[str, dict]) -> dict:
         done.set()
         timer.join()
         con.close()
+    shown, characters = [], 0
+    for row in rows[:ROWS]:
+        characters += len(json.dumps(row, ensure_ascii=False))
+        if characters > CHARACTERS:
+            break
+        shown.append(row)
     return {
         "source": {"certified": False, "label": "uncertified", "tables": [table]},
         "data_up_to": {table: up_to},
-        "definitions": {name: tables[table]["columns"][name] for name in sorted(read)},
+        "column_definitions": {name: tables[table]["columns"][name] for name in sorted(read)},
         "sql": sql,
         "columns": columns,
-        "rows": [[_json(value) for value in row] for row in rows[:ROWS]],
-        "truncated": len(rows) > ROWS,
+        "rows": shown,
+        "truncated": len(rows) > len(shown),
     }
 
 
@@ -79,6 +92,15 @@ def connect(data_dir: Path) -> duckdb.DuckDBPyConnection:
         con.close()
         raise SqlError("lake_missing", f"Couldn't open the lake: {error}") from None
     return con
+
+
+def _one_select(con: duckdb.DuckDBPyConnection, sql: str) -> None:
+    """The file access that reading the lake needs also allows writing in its folder, with COPY or
+    a second ATTACH.
+    """
+    kinds = [statement.type for statement in con.extract_statements(sql)]
+    if kinds != [duckdb.StatementType.SELECT]:
+        raise SqlError("not_a_select", "Only one SELECT can run.")
 
 
 def _up_to(con: duckdb.DuckDBPyConnection, table: str) -> str | None:

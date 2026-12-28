@@ -154,7 +154,7 @@ SQL_TOOL = types.Tool(
     name="run_sql",
     description=(
         f"Reads rows of one table with a DuckDB SELECT, at most {ROWS}. {FIRST} {UNCERTIFIED} "
-        f"{CITE} {UP_TO} `definitions` says what the columns it read hold.\n\n"
+        f"{CITE} {UP_TO} `column_definitions` says what the columns it read hold.\n\n"
         f"{sql_guard.SHAPE} {sql_guard.CALCULATION}"
     ),
     input_schema={
@@ -187,7 +187,8 @@ def context_result(
         context = get_context(question, team=team)
     except (ContextError, duckdb.Error) as error:
         return _no_graph(error)
-    # Not when the question names a metric that isn't certified.
+    # Not when the question names a metric that the graph knows as not certified. It knows only some
+    # names, so ROWS_ONLY itself says when SQL may be used.
     if sql and "message" in context and "not_certified" not in context:
         context["message"] += f" {ROWS_ONLY}"
     return _result(context)

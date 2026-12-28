@@ -223,6 +223,15 @@ def test_an_alias_opens_no_hidden_column(sql, name):
     assert _code(sql.format(name=name)) == "column_not_found"
 
 
+def test_an_alias_out_of_place_is_told_from_an_unknown_column():
+    for sql in (
+        f"SELECT amount AS n {S} WHERE n > 1",
+        f"SELECT day AS d {S} GROUP BY d HAVING d > 'a'",
+    ):
+        with pytest.raises(sql_guard.SqlError, match="is an alias.*WHERE"):
+            sql_guard.check(sql, TABLES)
+
+
 def test_a_very_long_query_is_refused():
     sql = f"SELECT day {S} WHERE {' AND '.join(['paid'] * 2000)}"
     assert len(sql) > sql_guard.LENGTH

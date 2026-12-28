@@ -173,8 +173,8 @@ class _Query:
 
     def value(self, node: dict, aliases: Collection[str] = ()) -> None:
         """A column, a constant, a date function or an aggregate. DuckDB itself refuses an
-        aggregate where none can stand. `aliases` can stand for a column in GROUP BY, HAVING and
-        ORDER BY only: elsewhere DuckDB would read a hidden column of that name, such as `filename`.
+        aggregate where none can stand. `aliases` can stand for a column in GROUP BY and ORDER BY,
+        and in HAVING if they aren't in GROUP BY: elsewhere DuckDB would read a hidden column of that name, such as `filename`.
         """
         if _constant(node):
             return
@@ -216,7 +216,14 @@ class _Query:
             return
         if name not in self.columns or (prefix and ".".join(prefix) not in self.prefixes):
             message = f"{'.'.join(node['column_names'])} isn't a column of {self.table}. "
-            raise SqlError("column_not_found", message + f"It has {', '.join(self.columns)}.")
+            if not prefix and name in self.aliases:
+                message = (
+                    f"{name} is an alias. It can't be used here, nor in HAVING if it is in GROUP BY: "
+                    "filter rows with WHERE. "
+                )
+            raise SqlError(
+                "column_not_found", message + f"{self.table} has {', '.join(self.columns)}."
+            )
         self.read.add(name)
 
 

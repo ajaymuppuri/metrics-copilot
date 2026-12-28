@@ -105,8 +105,8 @@ def test_a_result_says_that_it_is_uncertified_and_what_it_read(run, events):
     assert result["source"] == {"certified": False, "label": "uncertified", "tables": [EVENTS]}
     last = max(row["event_date"] for row in events)
     assert result["data_up_to"] == {EVENTS: last.isoformat()}
-    assert list(result["definitions"]) == ["amount_eur", "event_type"]
-    assert "EUR" in result["definitions"]["amount_eur"]
+    assert list(result["column_definitions"]) == ["amount_eur", "event_type"]
+    assert "EUR" in result["column_definitions"]["amount_eur"]
     assert result["sql"] == sql
 
 
@@ -118,12 +118,22 @@ def test_a_long_result_is_cut_off_and_says_so(run, events):
     assert not result["truncated"] and len(result["rows"]) == sql_tool.ROWS
 
 
-def test_the_widest_results_fit_what_claude_code_passes_on(platform):
+@pytest.mark.parametrize("columns", ["*", "*, *", "*, *, *"])
+def test_long_results_fit_what_claude_code_passes_on(platform, columns):
     # It saves a longer result to a file, which Claude can't open.
     for table in platform.tables:
-        answer = copilot.sql_result({"sql": f"SELECT * FROM {table}"}, platform)
+        answer = copilot.sql_result({"sql": f"SELECT {columns} FROM {table}"}, platform)
         assert not answer.is_error
         assert len(answer.content[0].text) < 50_000
+        result = json.loads(answer.content[0].text)
+        assert result["rows"]
+        assert result["truncated"] or len(result["rows"]) < sql_tool.ROWS
+
+
+def test_a_result_with_very_many_columns_is_refused(run):
+    with pytest.raises(SqlError) as refused:
+        run(f"SELECT {', '.join(['*'] * 10)} FROM {EVENTS}")
+    assert refused.value.code == "too_many_columns"
 
 
 @pytest.mark.usefixtures("unguarded")
@@ -143,9 +153,48 @@ def test_without_the_guard_the_connection_still_protects(run, tmp_path, sql):
     outside.write_text("secret")
     with pytest.raises(SqlError) as refused:
         run(sql.replace("{outside}", str(outside)))
-    assert refused.value.code == "query_failed"
+    assert refused.value.code in ("query_failed", "not_a_select")
     assert outside.read_text() == "secret"
     assert list(tmp_path.iterdir()) == [outside]
+
+
+@pytest.fixture
+def small_lake(tmp_path):
+    """A lake of the test's own, which a mistake may damage."""
+    with duckdb.connect() as con:
+        path = f"ducklake:sqlite:{tmp_path}/catalog.sqlite"
+        con.execute(f"ATTACH '{path}' AS lake (DATA_PATH '{tmp_path}/lake/')")
+        con.execute("CREATE SCHEMA lake.core_metrics")
+        con.execute(f"CREATE TABLE lake.{EVENTS} AS SELECT 1 AS a FROM range(5000)")
+    return tmp_path
+
+
+@pytest.mark.usefixtures("unguarded")
+@pytest.mark.parametrize(
+    "sql",
+    [
+        "COPY (SELECT 1) TO '{lake}/catalog.sqlite'",
+        "COPY (SELECT 1) TO '{lake}/lake/new.csv'",
+        "ATTACH 'ducklake:sqlite:{lake}/catalog.sqlite' AS again",
+        f"SELECT * FROM {EVENTS}; ATTACH 'ducklake:sqlite:{{lake}}/catalog.sqlite' AS again",
+        "",
+    ],
+)
+def test_without_the_guard_nothing_writes_in_the_lakes_folder(small_lake, sql):
+    def files():
+        return {p: p.read_bytes() for p in small_lake.rglob("*") if p.is_file()}
+
+    before = files()
+    assert len(before) > 1
+    with pytest.raises(SqlError) as refused:
+        sql_tool.run_sql(sql.replace("{lake}", str(small_lake)), small_lake, {})
+    assert refused.value.code == "not_a_select"
+    assert files() == before
+
+
+def test_the_connections_settings_are_locked(platform):
+    with sql_tool.connect(platform.data_dir) as con, pytest.raises(duckdb.Error, match="locked"):
+        con.execute("SET memory_limit = '1GB'")
 
 
 def test_a_query_that_takes_too_long_is_stopped(run, monkeypatch):
