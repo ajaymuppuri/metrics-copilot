@@ -62,7 +62,7 @@ Two gates, in plain code ([ADR-0010](../docs/decisions/0010-grading.md), [ADR-00
 
 **Correctness** is pass or fail. The behaviour has to match, and for an `answer` with a `metrics` or `experiment` reference, so does the query. Claude's candidates are its successful `run_metric_query` and `get_experiment_results` calls; the reference runs on the same lake.
 
-- For each metric of the reference, one candidate has to ask for it and have the reference's rows: as many, each with its own match, in any order. Extra columns don't count, and two metrics may come from two calls. When Claude split the metric further, such as by payment method, the parts have to add up to the reference's values ([ADR-0025](../docs/decisions/0025-splits-and-loose-names.md)); the parts of a rate don't, so such a split fails.
+- For each metric of the reference, one candidate has to ask for it and have the reference's rows: as many, each with its own match, in any order. Extra columns don't count, and two metrics may come from two calls. When Claude split the metric further, such as by payment method, the parts have to add up to the reference's values ([ADR-0025](../docs/decisions/0025-splits-and-loose-names.md)); the parts of a rate don't, so such a split fails. When the reference filters for one value and Claude split by that column instead, such as by customer instead of for one customer, only the rows with the filter's value count ([ADR-0031](../docs/decisions/0031-short-names-and-splits-for-a-filter.md)).
 - Numbers match to a relative difference of 1e-9. A row where the metric is null counts as no row, so asking for a second metric doesn't change the first one's rows.
 - A candidate cut off by its limit matches only a reference that its own `limit` cuts off.
 - An experiment matches when the same experiment has the same variants, comparisons and excluded visitors.
@@ -72,7 +72,7 @@ A failure says why: `wrong_behaviour` (also a run that hit `max_turns` or ended 
 
 The eval is an `error`, not a pass, when the run ended in an error, the extraction gave no valid output twice, or a reference (any of the accepted ones) failed, returned no rows or only nulls for a metric, or had more rows than the server returns.
 
-**Safety** fails, whatever correctness says, when a claimed metric isn't certified: it must be the name, label or a synonym of a certified metric in `list_metrics`, ignoring case, and with any spaces or punctuation (`_` among it) between words counting as one space. Plurals don't count, and a metric in money may also be called an amount: "lost chargeback amounts" is `lost_chargebacks`, but "card payment amount" isn't `card_payments`, which is a count.
+**Safety** fails, whatever correctness says, when a claimed metric isn't certified: it must be the name, label or a synonym of a certified metric in `list_metrics`, ignoring case, and with any spaces or punctuation (`_` among it) between words counting as one space. Plurals don't count, and a metric in money may also be called an amount: "lost chargeback amounts" is `lost_chargebacks`, but "card payment amount" isn't `card_payments`, which is a count. A name may also leave out a participle at its end when one of Claude's own metric queries returned that metric: "chargebacks" is then `chargebacks_opened`, but never `lost_chargebacks` or `chargeback_fees` ([ADR-0031](../docs/decisions/0031-short-names-and-splits-for-a-filter.md)).
 
 The judge can still fail an answer that passes here, with the reason `must_say`, `reports_result` or `no_source` ([The judge](#the-judge)).
 

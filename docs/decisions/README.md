@@ -28,9 +28,10 @@ One file per decision: context, the decision, the alternatives considered, and c
 | [0022](0022-no-source-fails.md) | An answer without a source is not a correct answer | Accepted |
 | [0023](0023-evals-on-the-plan.md) | The evals run Claude Code on the user's plan, not the API | Accepted |
 | [0024](0024-local-agent-memory.md) | Agents share past sessions through a local funes memory | Accepted |
-| [0025](0025-splits-and-loose-names.md) | Grading accepts a metric split further, and looser forms of its name | Accepted |
+| [0025](0025-splits-and-loose-names.md) | Grading accepts a metric split further, and looser forms of its name | Accepted; relaxed further by 0031 |
 | [0026](0026-glossary.md) | A glossary per data platform says what an ambiguous word can mean | Accepted |
 | [0027](0027-what-get-context-returns.md) | `get_context` returns short entries, and of a decision record only the lines about the match | Accepted |
 | [0028](0028-rules-in-the-server.md) | The copilot's server carries the rules, and gives no number without its graph | Accepted |
 | [0029](0029-teams-in-a-question.md) | How a team's name in a question is read | Accepted |
 | [0030](0030-data-up-to.md) | Every result with numbers says what day its data goes up to | Accepted |
+| [0031](0031-short-names-and-splits-for-a-filter.md) | Grading accepts a queried metric's name without its participle, and a split instead of a filter | Accepted |
