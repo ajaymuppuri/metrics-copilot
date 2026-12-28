@@ -370,7 +370,7 @@ def same_table(reference: dict[str, Any], candidate: dict[str, Any]) -> bool:
             return True
         tried = []  # columns that hold the same are tried once, or many of them take minutes
         for i in range(len(candidate["columns"])):
-            values = [row[i] for row in rows]
+            values = json.dumps([row[i] for row in rows])  # in Python, True == 1
             if i not in chosen and values not in tried:
                 tried.append(values)
                 if fits((*chosen, i)):
