@@ -14,12 +14,11 @@ from enum import Enum, StrEnum
 from pathlib import Path
 from typing import Any
 
-import yaml
 from pydantic import Field
 
 from evals import claude, grade
 from evals.platform import Platform
-from evals.spec import Behaviour, Eval, Kind, Strict
+from evals.spec import Behaviour, Eval, Kind, Strict, load_yaml
 
 MODEL = "claude-opus-5-6"
 ATTEMPTS = 2  # one retry
@@ -264,7 +263,7 @@ class Case(Strict):
 
 
 def load_cases(path: Path) -> list[Case]:
-    return [Case.model_validate(case) for case in yaml.safe_load(path.read_text(encoding="utf-8"))]
+    return [Case.model_validate(case) for case in load_yaml(path)]
 
 
 def _values(judgement: Judgement) -> Expected:

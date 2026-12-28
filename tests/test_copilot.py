@@ -46,6 +46,71 @@ def test_every_tool_says_what_to_run_when_the_platform_is_not_there(tmp_path):
         assert "Run `make install` and `make lake`" in error["message"]
 
 
+# The platform's server: it answers up to the request named in its argument, then hangs.
+HANGS = """
+import json, sys
+
+for line in sys.stdin:
+    request = json.loads(line)
+    if request["method"] == sys.argv[1]:
+        continue
+    if request["method"] == "initialize":
+        version = request["params"]["protocolVersion"]
+        about = {"name": "fake", "version": "1"}
+        result = {"protocolVersion": version, "capabilities": {"tools": {}}, "serverInfo": about}
+    elif request["method"] == "tools/list":
+        result = {"tools": [{"name": "list_metrics", "inputSchema": {"type": "object"}}]}
+    else:
+        continue
+    print(json.dumps({"jsonrpc": "2.0", "id": request["id"], "result": result}), flush=True)
+"""
+# The copilot's server in front of it, with short limits.
+IN_FRONT = """
+import asyncio, sys
+from pathlib import Path
+from types import SimpleNamespace
+
+from copilot import server
+from copilot.profile import Profile
+from mcp import StdioServerParameters
+
+server.START_SECONDS = server.CALL_SECONDS = 0.5
+platform = SimpleNamespace(python=sys.executable, server=sys.argv[1], env=dict)
+server.find = lambda deployment: platform
+server.StdioServerParameters = lambda command, args, env: StdioServerParameters(
+    command=command, args=[*args, sys.argv[2]]
+)
+asyncio.run(server.serve(Path(), Profile()))
+"""
+
+
+async def _ask_twice(tmp_path, hangs_at):
+    (tmp_path / "platform.py").write_text(HANGS)
+    params = StdioServerParameters(
+        command=sys.executable,
+        args=["-c", IN_FRONT, str(tmp_path / "platform.py"), hangs_at],
+        env={"PYTHONPATH": str(ROOT / "packages")},
+    )
+    async with (
+        asyncio.timeout(20),
+        stdio_client(params) as streams,
+        ClientSession(*streams) as session,
+    ):
+        await session.initialize()
+        return [await session.call_tool("list_metrics", {}) for _ in range(2)]
+
+
+@pytest.mark.parametrize("hangs_at", ["initialize", "tools/list", "tools/call"])
+def test_a_platform_server_that_hangs_is_an_error_not_a_wait(tmp_path, hangs_at):
+    for answer in asyncio.run(_ask_twice(tmp_path, hangs_at)):
+        assert answer.is_error
+        [content] = answer.content
+        error = json.loads(content.text)["error"]
+        assert error["code"] == copilot.UNAVAILABLE
+        assert "didn't answer within 0.5 seconds" in error["message"]
+        assert "make connect" in error["message"]
+
+
 def test_get_context_without_a_graph_says_how_to_build_it(tmp_path, monkeypatch):
     monkeypatch.setattr("copilot.context.GRAPH", tmp_path / "context.duckdb")
     answer = copilot.context_result({"question": "What was NR?"})

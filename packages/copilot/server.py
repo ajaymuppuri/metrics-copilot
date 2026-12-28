@@ -41,6 +41,10 @@ from copilot.profile import VARIABLE, Profile, ProfileError, resolve_profile
 NAME = "metrics-copilot"
 # The error code of a call that never got an answer from the platform's server.
 UNAVAILABLE = "platform_unavailable"
+# How long the platform's server gets to answer one request, at startup and for a tool. Shorter than
+# the 60 seconds the evals give this server (`evals.claude`), so that Claude reads what is wrong.
+START_SECONDS = 20.0
+CALL_SECONDS = 50.0
 # The error code of a call that needs the knowledge graph when it can't be read.
 NO_GRAPH = "graph_unavailable"
 # Listed when the platform's server never started, so that a call can say why.
@@ -182,7 +186,7 @@ async def forward(
         if refusal := _unknown(asked, certified):
             return refusal
 
-    result = await session.call_tool(name, arguments)
+    result = await session.call_tool(name, arguments, read_timeout_seconds=CALL_SECONDS)
     if result.is_error or name not in (*NUMBERS, "list_metrics"):
         return result
     payload = json.loads(result.content[0].text)
@@ -203,9 +207,15 @@ def _described(tool: types.Tool) -> types.Tool:
     return tool.model_copy(update={"description": description})
 
 
+def _why(error: Exception, seconds: float) -> str:
+    if isinstance(error, MCPError) and error.code == types.REQUEST_TIMEOUT:
+        return f"it didn't answer within {seconds:g} seconds."
+    return str(error)
+
+
 def _unavailable(why: str) -> str:
     message = (
-        f"The data platform's MCP server isn't running: {why}\n"
+        f"The data platform's MCP server isn't available: {why}\n"
         f"Run `make connect` in {ROOT} to see what is wrong, then restart this server (in Claude "
         "Desktop, quit the app and open it again)."
     )
@@ -224,13 +234,15 @@ async def serve(deployment: Path, profile: Profile) -> None:
             )
             streams = await stack.enter_async_context(stdio_client(params))
             # The results are passed on, not checked here.
-            client = ClientSession(*streams, validate_tool_results=False)
+            client = ClientSession(
+                *streams, read_timeout_seconds=START_SECONDS, validate_tool_results=False
+            )
             session = await stack.enter_async_context(client)
             await session.initialize()
             instructions = INSTRUCTIONS
             tools = [_described(tool) for tool in (await session.list_tools()).tools]
         except Exception as error:  # noqa: BLE001 - whatever it is, the tools say it
-            session, why = None, str(error)
+            session, why = None, _why(error, START_SECONDS)
             instructions = _unavailable(why)
             tools = [types.Tool(name=name, input_schema={"type": "object"}) for name in TOOLS]
             print(instructions, file=sys.stderr, flush=True)
@@ -246,9 +258,9 @@ async def serve(deployment: Path, profile: Profile) -> None:
                 try:
                     return await forward(session, params.name, params.arguments)
                 except MCPError as error:
-                    if error.code != types.CONNECTION_CLOSED:
+                    if error.code not in (types.CONNECTION_CLOSED, types.REQUEST_TIMEOUT):
                         raise
-                    reason = str(error)
+                    reason = _why(error, CALL_SECONDS)
             text = types.TextContent(text=_unavailable(reason))
             return types.CallToolResult(content=[text], is_error=True)
 

@@ -326,3 +326,10 @@ def test_main_at_the_usage_limit_stops_with_what_it_says(fake_claude, scripted):
     scripted(claude.UsageLimit("You've hit your weekly limit"))
     with pytest.raises(SystemExit, match="weekly limit"):
         main(CASES)
+
+
+def test_a_case_with_a_repeated_key_is_refused(tmp_path):
+    path = tmp_path / "cases.yaml"
+    path.write_text("- answer: x\n  expected:\n    citation: 1\n    citation: 0\n")
+    with pytest.raises(ValueError, match=r"'citation' is written twice \(line 4\)"):
+        load_cases(path)
