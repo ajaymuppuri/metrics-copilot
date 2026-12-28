@@ -136,7 +136,7 @@ CERTIFIED = {
     },
     "both": {
         "names": ["both"],
-        "definition": "Both.",
+        "definition": None,
         "tables": ["m.sales", "m.visits"],
         "dimensions": set(),
     },
@@ -174,7 +174,8 @@ def _numbers(monkeypatch, lake, metric="sales", tool="run_metric_query"):
     payload = json.loads(answer.content[0].text)
     assert list(payload) == ["source", "data_up_to", "definitions", "rows"]
     named = metric if tool == "run_metric_query" else "visits"
-    assert payload["definitions"] == {named: CERTIFIED[named]["definition"]}
+    definition = CERTIFIED[named]["definition"]
+    assert payload["definitions"] == ({named: definition} if definition else {})
     assert payload["rows"] == [[5]]
     return payload["data_up_to"]
 

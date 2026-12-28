@@ -5,12 +5,13 @@
 
 ## Context
 
-In the Phase 1 eval run, one answer said that 4 chargebacks were opened in November, and not that they count on the date of the card payment. Claude had never read the definition: `get_context` knows metrics by name and synonym only, "chargebacks were opened" is neither, and Claude went from the list of names straight to the query. In another eval Claude had read that the amounts are in EUR and said so, but not that there is no amount in the dollars it was asked about.
+In the Phase 1 eval run, two of three answers about the chargebacks opened in November failed. One said 4, and not that they count on the date of the card payment. Claude had never read the definition: `get_context` knows metrics by name and synonym only, "chargebacks were opened" is neither, and Claude went from the list of names straight to the query. The other had read it and explained it, but then said it couldn't give the figure. In another eval Claude had read that the amounts are in EUR and said so, but not that there is no amount in the dollars it was asked about.
 
 ## Decision
 
 - A result of `run_metric_query` or `get_experiment_results` has `definitions`: the platform's description of each metric in it, from the graph.
-- The instructions and the two tools' descriptions ask Claude to compare them with the question's words, to give the number anyway, and to say the difference: the date something counts on, the currency, or what is left out. If the question names a currency the metric isn't in, Claude also says that there is no amount in that currency.
+- The instructions and the two tools' descriptions ask Claude to compare them with the question's words, and, if the metric fits the question but differs in a detail, to give the number as the answer and say the difference: the date something counts on, the currency, or what is left out. If the question names another currency than an amount is in, Claude also says that the metric has no figure in that currency. The table behind it may have one.
+- A metric without a description is left out of `definitions`.
 
 ## Alternatives considered
 

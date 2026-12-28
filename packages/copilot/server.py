@@ -81,10 +81,11 @@ ASK = (
 )
 CITE = "In the answer, name the metric or table from `source` and the time period of the numbers."
 MEANS = (
-    "Compare `definitions`, what each metric in the result counts, with the question's words. Where "
-    "they differ, such as in the date something counts on, the currency or what is left out, still "
-    "give the number, and say the difference plainly. If the question names a currency the metric "
-    "isn't in, also say that there is no amount in that currency."
+    "Compare `definitions`, what each metric in the result counts, with the question's words. If the "
+    "metric fits the question but differs in a detail, such as the date something counts on, the "
+    "currency or what is left out, give the number as the answer and say the difference plainly. If "
+    "the question names another currency than an amount is in, also say that the metric has no "
+    "figure in that currency."
 )
 UP_TO = (
     "Every answer with a number also says what date the data goes up to: `data_up_to`, the latest "
@@ -243,7 +244,7 @@ async def forward(
         source = _source(asked, certified)
         # Before the numbers, so that a load in between can't make the date newer than they are.
         up_to = await _up_to(session, source["tables"], certified)
-        definitions = {metric: certified[metric]["definition"] for metric in asked}
+        definitions = {m: text for m in asked if (text := certified[m]["definition"])}
         added = {"source": source, "data_up_to": up_to, "definitions": definitions}
 
     result = await session.call_tool(name, arguments, read_timeout_seconds=CALL_SECONDS)
