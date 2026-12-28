@@ -1,4 +1,4 @@
-# ADR-0032: Every result with numbers comes with its metrics' definitions
+# ADR-0032: Every certified result comes with its metrics' definitions
 
 - **Status:** Accepted
 - **Date:** 2026-12-28
