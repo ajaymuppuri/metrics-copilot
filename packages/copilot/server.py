@@ -10,7 +10,8 @@ platform's server. The platform's tools are passed on with the copilot's rules a
   latest day of each table (ADR-0030);
 - `run_sql` reads rows of the platform's `tables`, for what no certified metric answers. It is the
   copilot's own (`copilot.sql_tool`), checked and labelled uncertified (ADR-0033);
-- the queries and results need the graph: without it they answer `graph_unavailable`.
+- the queries and results need the graph: without it they answer `graph_unavailable`;
+- each query gets a line in a log (`copilot.query_log`).
 
 Who is asking is settled at startup (`copilot.profile`), never by a tool's parameter. `get_context`
 answers for the asker's team.
@@ -39,12 +40,13 @@ from mcp.client.stdio import stdio_client
 from mcp.server.lowlevel import Server
 from mcp.server.stdio import stdio_server
 
-from copilot import sql_guard
+from copilot import query_log, sql_guard
 from copilot.context import ContextError, certified_metrics, described_tables, get_context
 from copilot.profile import VARIABLE, Profile, ProfileError, resolve_profile
-from copilot.sql_tool import ROWS, run_sql
+from copilot.sql_tool import FAILURES, ROWS, run_sql
 
 NAME = "metrics-copilot"
+NOBODY = Profile()
 # Whether Claude gets `run_sql`: it does if this isn't set, or is "on". Any other value turns it off.
 SQL_VARIABLE = "COPILOT_SQL"
 # The error code of a call that never got an answer from the platform's server.
@@ -194,14 +196,22 @@ def context_result(
     return _result(context)
 
 
-def sql_result(arguments: dict | None, platform: Platform) -> types.CallToolResult:
+def sql_result(
+    arguments: dict | None, platform: Platform, profile: Profile = NOBODY
+) -> types.CallToolResult:
+    entry = query_log.Entry(SQL_TOOL.name, arguments, profile)
     sql = str((arguments or {}).get("sql", ""))
+    versions, refused = [], False
     try:
-        return _result(run_sql(sql, platform.data_dir, described_tables(platform.tables)))
+        tables = described_tables(platform.tables)
+        result = _result(run_sql(sql, platform.data_dir, tables, versions.append))
     except sql_guard.SqlError as error:
-        return _error(error.code, str(error))
+        result = _error(error.code, str(error))
+        refused = error.code not in FAILURES
     except (ContextError, duckdb.Error) as error:
-        return _no_graph(error)
+        result = _no_graph(error)
+    entry.write(result, refused=refused, engine=("duckdb", versions[0]) if versions else None)
+    return result
 
 
 def sql_tool(platform: Platform) -> types.Tool:
@@ -381,9 +391,18 @@ async def serve(deployment: Path, profile: Profile) -> None:
         async def call_tool(_context, params) -> types.CallToolResult:
             if params.name == CONTEXT_TOOL.name:
                 return context_result(params.arguments, profile.team, with_sql)
-            reason = why
             if session and with_sql and params.name == SQL_TOOL.name:
-                return await asyncio.to_thread(sql_result, params.arguments, platform)
+                return await asyncio.to_thread(sql_result, params.arguments, platform, profile)
+            logged = (*NUMBERS, *([SQL_TOOL.name] if with_sql else []))
+            if params.name not in logged:
+                return await platform_result(params)
+            entry = query_log.Entry(params.name, params.arguments, profile)
+            result = await platform_result(params)
+            entry.write(result)
+            return result
+
+        async def platform_result(params) -> types.CallToolResult:
+            reason = why
             if session:
                 try:
                     return await forward(session, params.name, params.arguments, with_sql)

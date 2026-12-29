@@ -8,10 +8,11 @@ from pathlib import Path
 
 import duckdb
 import pytest
+from copilot import query_log, sql_tool
 from copilot import server as copilot
-from copilot import sql_tool
 from copilot.context import described_tables
 from copilot.graph import build
+from copilot.profile import Profile
 from copilot.sql_guard import SqlError
 from evals.agent import mcp_server
 from evals.platform import find
@@ -42,6 +43,14 @@ def graph(platform, tmp_path_factory):
 @pytest.fixture(autouse=True)
 def use_graph(graph, monkeypatch):
     monkeypatch.setattr("copilot.context.GRAPH", graph)
+
+
+@pytest.fixture(autouse=True)
+def log(tmp_path, monkeypatch):
+    """Reads the lines of the query log, which is a new one for each test."""
+    path = tmp_path / "logs" / "queries.jsonl"
+    monkeypatch.setenv(query_log.VARIABLE, str(path))
+    return lambda: [json.loads(line) for line in path.read_text().splitlines()]
 
 
 @pytest.fixture
@@ -225,6 +234,129 @@ def test_errors_have_a_code(platform, tmp_path, monkeypatch):
     assert code(f"SELECT * FROM {EVENTS}", elsewhere) == "lake_missing"
     monkeypatch.setattr("copilot.context.GRAPH", tmp_path / "context.duckdb")
     assert code(f"SELECT * FROM {EVENTS}") == copilot.NO_GRAPH
+
+
+def test_the_log_says_what_ran_in_duckdb_and_what_was_refused(platform, log, monkeypatch):
+    good = f"SELECT account_id FROM {EVENTS} WHERE event_type = 'refund' LIMIT 3"
+    bad = f"SELECT sum(event_type) FROM {EVENTS}"
+    answer = copilot.sql_result({"sql": good}, platform, Profile("sales-user", "sales"))
+    for sql in ("SELECT * FROM base.accounts", bad):
+        copilot.sql_result({"sql": sql}, platform)
+    with monkeypatch.context() as patch:
+        patch.setattr(sql_tool, "check", lambda sql, tables: (EVENTS, set()))
+        copilot.sql_result({"sql": "SELECT 1; SELECT 2"}, platform)
+        patch.setattr(sql_tool, "SECONDS", 0.3)
+        copilot.sql_result({"sql": SLOW}, platform)
+    copilot.sql_result({"sql": good}, replace(platform, data_dir=Path("/nowhere")))
+    # Finding the latest day can fail too, and then nothing was turned down.
+    for error in (duckdb.IOException("broken"), duckdb.InterruptException("late")):
+        with monkeypatch.context() as patch:
+
+            def up_to(con, table, error=error):
+                if isinstance(error, duckdb.InterruptException):
+                    con.execute(SLOW)
+                raise error
+
+            patch.setattr(sql_tool, "_up_to", up_to)
+            patch.setattr(sql_tool, "SECONDS", 0.3)
+            copilot.sql_result({"sql": good}, platform)
+
+    [ok, refused, failed, two, slow, no_lake, broken, late] = log()
+    assert ok.pop("time").endswith("+00:00")
+    assert 0 < ok.pop("seconds") < 10
+    assert ok == {
+        "tool": "run_sql",
+        "user": "sales-user",
+        "team": "sales",
+        "status": "ok",
+        "error": None,
+        "arguments": {"sql": good},
+        "sql": good,
+        "row_count": 3,
+        "truncated": False,
+        "engine": "duckdb",
+        "engine_version": f"v{duckdb.__version__}",
+    }
+    for row in json.loads(answer.content[0].text)["rows"]:
+        assert row[0] not in json.dumps(ok)
+
+    def end(line):
+        return line["status"], line["error"], line["engine"]
+
+    assert end(refused) == ("refused", "table_not_allowed", None)
+    assert refused["sql"] == "SELECT * FROM base.accounts"
+    assert end(failed) == ("failed", "query_failed", "duckdb")
+    assert end(two) == ("refused", "not_a_select", None)
+    assert end(slow) == ("failed", "timeout", "duckdb")
+    assert end(no_lake) == ("failed", "lake_missing", None)
+    assert end(broken) == ("failed", "query_failed", None)
+    assert end(late) == ("failed", "timeout", None)
+    assert all(line.keys() == refused.keys() for line in log())
+
+
+def test_the_log_has_the_platforms_queries_too(platform, graph, tmp_path):
+    path = tmp_path / "served.jsonl"
+    code = (
+        "import sys; sys.path.insert(0, sys.argv[1]); from pathlib import Path; "
+        "from copilot import context, server; context.GRAPH = Path(sys.argv[2]); "
+        "server.main(sys.argv[3:])"
+    )
+    server = mcp_server("copilot", DEPLOYMENT, platform)
+    packages = Path(copilot.__file__).parents[1]
+    args = ["-c", code, str(packages), str(graph), *server.args[1:]]
+    params = StdioServerParameters(
+        command=server.command,
+        args=args,
+        env=os.environ | server.env | {query_log.VARIABLE: str(path)},
+    )
+    calls = [
+        ("run_metric_query", {"metrics": ["refunds"]}),
+        ("run_metric_query", {"metrics": ["mrr"]}),
+        ("run_metric_query", {"metrics": ["refunds"], "group_by": ["nope"]}),
+        ("run_metric_query", {"metrics": ["refunds"], "start": "soon"}),
+        (
+            "get_experiment_results",
+            {"experiment": "pricing_button_text", "start": "2026-12-01", "end": "2026-11-01"},
+        ),
+        ("get_experiment_results", {"experiment": "nope", "sql": "SELECT 1"}),
+        ("get_experiment_results", {}),
+        ("run_sql", {"sql": f"SELECT count(*) FROM {EVENTS}"}),
+        ("list_metrics", {}),
+        ("compile_metric_query", {"metrics": ["refunds"]}),
+        ("get_context", {"question": "refunds"}),
+    ]
+
+    async def ask():
+        async with stdio_client(params) as streams, ClientSession(*streams) as session:
+            await session.initialize()
+            return [await session.call_tool(*call) for call in calls]
+
+    results = asyncio.run(ask())
+    lines = [json.loads(line) for line in path.read_text().splitlines()]
+    assert [(line["tool"], line["arguments"]) for line in lines] == calls[:8]
+    assert [(line["status"], line["error"]) for line in lines] == [
+        ("ok", None),
+        ("refused", "unknown_metric"),
+        ("refused", "invalid_query"),
+        ("refused", "invalid_date"),
+        ("refused", "invalid_date_range"),
+        ("failed", "unknown_experiment"),
+        ("failed", "tool_error"),
+        ("ok", None),
+    ]
+    assert lines[0]["sql"] == json.loads(results[0].content[0].text)["sql"]
+    assert (lines[0]["row_count"], lines[0]["truncated"]) == (1, False)
+    assert [line["sql"] for line in lines[1:7]] == [None] * 6
+    # The platform doesn't say what it ran the query in.
+    assert [line["engine"] for line in lines] == [None] * 7 + ["duckdb"]
+
+
+def test_an_answer_comes_even_if_the_log_cant_be_written(platform, tmp_path, monkeypatch, capsys):
+    monkeypatch.setenv(query_log.VARIABLE, str(tmp_path))  # a folder
+    answer = copilot.sql_result({"sql": f"SELECT count(*) FROM {EVENTS}"}, platform)
+    assert not answer.is_error
+    out, err = capsys.readouterr()
+    assert out == "" and "Couldn't write" in err
 
 
 def test_the_description_names_the_tables_and_fits(platform, tmp_path, monkeypatch):

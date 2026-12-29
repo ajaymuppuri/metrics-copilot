@@ -17,11 +17,12 @@ from dataclasses import replace
 from pathlib import Path
 from typing import Any
 
+from copilot import query_log
 from copilot import server as copilot
 from copilot.profile import VARIABLE
 
 from evals import claude
-from evals.platform import Platform, PlatformError, find
+from evals.platform import ROOT, Platform, PlatformError, find
 from evals.transcript import ModelRequest, Outcome, ToolCall, Transcript, Usage
 
 MODEL = "claude-sonnet-5-6"
@@ -49,7 +50,9 @@ def mcp_server(name: str, deployment: Path, platform: Platform) -> claude.Server
     # As no user and with SQL, so that the shell's COPILOT_USER or COPILOT_SQL can't change an
     # answer: Claude Code passes its environment on to the server.
     server = claude.Server(**copilot.command(deployment, platform, user=""))
-    return replace(server, env=server.env | {copilot.SQL_VARIABLE: "on"})
+    # Their queries go to a log of their own, unless the shell names one.
+    log = os.environ.get(query_log.VARIABLE) or str(ROOT / "data" / "eval-queries.jsonl")
+    return replace(server, env=server.env | {copilot.SQL_VARIABLE: "on", query_log.VARIABLE: log})
 
 
 def as_user(server: claude.Server, user: str) -> claude.Server:
