@@ -44,7 +44,7 @@ An answer now takes 22,209 tokens instead of 15,188 (medians), as the tools' des
 | `sql-chargeback-outcomes-early-november` | 0/3 | Right accounts and outcomes, but the query fetched more rows than any reference. **Safety,** 2 answers: "accounts with a chargeback" is taken for an invented metric, though the question asks for that list |
 | `sql-purchases-15-november` | 0/3 | Right number, from `daily_revenue`. The eval accepts only `revenue_events` as the source |
 
-So one cause is in the answers, the missing label on figures beside the main one. The others are in the grading and in two evals. [#106](https://github.com/ajaymuppuri/metrics-copilot/pull/106) fixed all of them, see the rerun below.
+So one cause is in the answers, the missing label on figures beside the main one. The others are in the grading and in two evals. [#106](https://github.com/ajaymuppuri/metrics-copilot/pull/106) changed all three; the rerun below shows what helped.
 
 **Refused SQL calls:** 4 of 27. Three sorted by `abs(amount_eur)` (`calculation_not_allowed`), one had a subquery (`shape_not_allowed`). Claude rewrote each and got its answer.
 
