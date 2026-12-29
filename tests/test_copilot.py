@@ -3,10 +3,12 @@ on the connected lake, in the deployment's tests.
 """
 
 import asyncio
+import datetime as dt
 import json
 import os
 import subprocess
 import sys
+import time
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -248,7 +250,8 @@ def test_a_number_from_a_table_that_failed_a_check_is_held_back(monkeypatch):
         arguments = {"metrics": [metric]}
         return asyncio.run(copilot.forward(lake, "run_metric_query", arguments, platform=platform))
 
-    answer = ask(({"m.sales": ["matches_raw"]}, []))
+    day = dt.date(2020, 1, 10)
+    answer = ask(({"m.sales": {"matches_raw": (day, day)}}, []))
     assert answer.is_error
     error = json.loads(answer.content[0].text)["error"]
     assert error["code"] == "check_failed"
@@ -260,6 +263,38 @@ def test_a_number_from_a_table_that_failed_a_check_is_held_back(monkeypatch):
     payload = json.loads(answer.content[0].text)
     assert [w["code"] for w in payload["warnings"]] == ["not_checked"]
     assert payload["rows"] == [[5]]
+
+
+@pytest.mark.parametrize(
+    "problem", [duckdb.IOException("locked"), copilot.sql_guard.SqlError("lake_missing", "gone")]
+)
+def test_no_number_when_the_check_results_cannot_be_read(monkeypatch, problem):
+    def fail(data_dir):
+        raise problem
+
+    monkeypatch.setattr(copilot, "connect", fail)
+    _no_number(monkeypatch)
+
+
+def test_no_number_when_reading_the_check_results_takes_too_long(monkeypatch):
+    monkeypatch.setattr(copilot, "VERDICT_SECONDS", 0.05)
+    monkeypatch.setattr(copilot, "_verdicts", lambda *_: time.sleep(0.3))
+    _no_number(monkeypatch)
+
+
+def _no_number(monkeypatch):
+    monkeypatch.setattr(copilot, "certified_metrics", lambda: CERTIFIED)
+    platform = SimpleNamespace(stale_after={}, check_results="checks.results", data_dir=None)
+    lake = _Lake(sales="2020-01-31")
+    asked = {"metrics": ["sales"]}
+    answer = asyncio.run(copilot.forward(lake, "run_metric_query", asked, platform=platform))
+    assert answer.is_error and lake.calls == []
+    assert json.loads(answer.content[0].text)["error"]["code"] == "checks_unreadable"
+
+
+def test_all_waiting_together_stays_under_the_evals_limit():
+    waits = copilot.VERDICT_SECONDS + copilot.UP_TO_SECONDS + copilot.CALL_SECONDS
+    assert waits * 1000 < int(claude.SETTINGS["MCP_TOOL_TIMEOUT"])
 
 
 def test_get_context_without_a_graph_says_how_to_build_it(tmp_path, monkeypatch):

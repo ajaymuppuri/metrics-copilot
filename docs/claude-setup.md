@@ -101,7 +101,8 @@ All fields are always there, null if they don't apply. The names stay as they ar
 | One call answers `platform_unavailable`, others work | It took longer than 50 seconds. Ask for a shorter period or fewer dimensions. |
 | A tool answers `graph_unavailable` | Run `make graph` here. No restart is needed. |
 | With `COPILOT_USER` set, the server stops at startup | No graph, or a team in `users.yaml` that the graph doesn't have. The log says which: correct the file, or run `make graph` if the graph is missing or old, then quit the app and open it again. |
-| `check_failed` | A data check of the platform failed for that table. The message names it. Repair the data or the model there and build again: the next result that passes releases the number. No restart is needed. |
+| `check_failed` | A data check of the platform failed for that table. The message names it. Repair the data or the model there and build again: the next result that passes releases the number. No restart is needed. If the check was renamed or removed there, only a new lake releases it: `make lake-reset` and `make lake` in the platform's repo. The first deletes the lake. |
+| `checks_unreadable` | The platform's check results couldn't be read in 3 seconds, for example while it loads data. Try again. If it stays, run `make connect`. |
 | Every number has the warning `not_checked` | The lake is from before the platform kept its check results, or its last build stopped early. Build it again there (`make lake`). |
 | `unknown_metric` for a metric the platform has | The graph is older than the platform: run `make graph`. |
 | The server fails to start in the desktop app | Run `make mcp` in a terminal: it should wait silently for input (Ctrl-D to quit). Any error printed there is the cause, also when the message above says only "Connection closed". Check that the paths from `make mcp-config` still exist. |

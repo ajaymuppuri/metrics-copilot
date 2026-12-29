@@ -424,6 +424,13 @@ def test_a_failed_check_holds_the_number_back(platform, small_lake, log):
     record(f"{insert.replace(EVENTS, tables[0])}, 'fail' AS status")
     assert _error(asyncio.run(metric({})))["code"] == "check_failed"
 
+    # Only one day failed: a query by month that ends before it still adds it up.
+    record(f"{insert.replace(EVENTS, tables[0])}, 'pass' AS status")
+    days = "DATE '2026-11-20' AS from_day, DATE '2026-11-21' AS before_day"
+    record(f"{insert.replace(EVENTS, tables[0])}, 'fail' AS status, {days}")
+    asked = {"start": "2026-11-10", "end": "2026-11-12", "group_by": ["metric_time__month"]}
+    assert "(2026-11-20)" in _error(asyncio.run(metric(asked)))["message"]
+
     record(f"{insert}, 'pass' AS status")
     answer = json.loads(copilot.sql_result(ask, broken).content[0].text)
     assert answer["warnings"] == [] and answer["rows"] == [[5]]

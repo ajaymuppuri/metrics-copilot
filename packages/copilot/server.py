@@ -60,6 +60,7 @@ START_SECONDS = 20.0
 CALL_SECONDS = 50.0
 # How long finding out how recent the data is may take on top, for all its tables together.
 UP_TO_SECONDS = 5.0
+VERDICT_SECONDS = 3.0  # to read the results of the data checks
 # The error code of a call that needs the knowledge graph when it can't be read.
 NO_GRAPH = "graph_unavailable"
 # Listed when the platform's server never started, so that a call can say why.
@@ -305,20 +306,19 @@ async def _days(
 
 
 def _verdicts(
-    platform: Platform | None, tables: list[str], start: object, end: object
+    platform: Platform | None, tables: list[str], arguments: dict | None
 ) -> tuple[dict, list[str]]:
+    """`verdicts.read` for the days behind a query of these `arguments`."""
     if not platform or not platform.check_results:
         return {}, []
+    asked = arguments or {}
+    days = (checks.date_of(asked.get(name)) for name in ("start", "end"))
+    con = connect(platform.data_dir)
     try:
-        con = connect(platform.data_dir)
-        try:
-            days = (checks.date_of(start), checks.date_of(end))
-            return verdicts.read(con, platform.check_results, tables, *days)
-        finally:
-            con.close()
-    except (sql_guard.SqlError, duckdb.Error) as error:
-        print(f"Couldn't read the platform's check results: {error}", file=sys.stderr, flush=True)
-        return {}, tables
+        days = verdicts.whole_periods(*days, asked.get("group_by"))
+        return verdicts.read(con, platform.check_results, tables, *days)
+    finally:
+        con.close()
 
 
 async def forward(
@@ -351,7 +351,16 @@ async def forward(
         # Before the numbers, so that a load in between can't make the date newer than they are.
         start, end = ((arguments or {}).get(name) for name in ("start", "end"))
         dated, tables = start or end, source["tables"]
-        failed, unchecked = await asyncio.to_thread(_verdicts, platform, tables, start, end)
+        try:
+            reading = asyncio.to_thread(_verdicts, platform, tables, arguments)
+            failed, unchecked = await asyncio.wait_for(reading, VERDICT_SECONDS)
+        except (sql_guard.SqlError, duckdb.Error, TimeoutError) as error:
+            why = str(error) or f"it took longer than {VERDICT_SECONDS:g} seconds"
+            return _error(
+                verdicts.UNREADABLE,
+                "Couldn't read whether the data checks passed, so the number is held back: "
+                f"{why}. The data may be loading right now. Try once more, then tell the user.",
+            )
         if failed:
             return _error(verdicts.FAILED, verdicts.refusal(failed))
         seconds = UP_TO_SECONDS / (2 if dated else 1)
