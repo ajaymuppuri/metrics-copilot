@@ -16,6 +16,7 @@ Code checks every result of `run_metric_query`, `get_experiment_results` and `ru
 | Code | When |
 |---|---|
 | `starts_before_data`, `ends_after_data` | The period asked about reaches beyond the first or last day of a table behind the result, or lies wholly outside it |
+| `more_days_than_asked` | Grouped by week, month, quarter or year, the platform adds up whole periods. So 10 to 12 November by month gives all of November. Only if the data has such extra days |
 | `day_not_over` | The data includes today, and so does the period |
 | `data_is_old` | The latest day is more days ago than `stale_after_days` in `source.yaml` allows, and the period isn't over before it |
 | `nothing_found` | No rows, or only empty values. That can mean zero only for a sum or count, and only for days the data covers |

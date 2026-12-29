@@ -87,3 +87,45 @@ def test_each_table_is_checked_on_its_own():
     [found] = warnings(ROWS, last, stale_after={"m.sales": 2}, today=TODAY)
     assert found["code"] == "data_is_old"
     assert "m.sales ends on 2026-12-20, 9 days ago" in found["message"]
+
+
+@pytest.mark.parametrize(
+    ("grain", "days"),
+    [
+        ("week", "from 2026-11-09 until 2026-11-15"),
+        ("month", "from 2026-11-01 until 2026-11-30"),
+        ("quarter", "from 2026-10-01 until 2026-12-31"),
+        ("year", "from 2026-01-01 until 2026-12-31"),
+    ],
+)
+def test_whole_periods_have_more_days_than_asked(grain, days):
+    asked = {"start": "2026-11-10", "end": "2026-11-12", "group_by": [f"metric_time__{grain}"]}
+    [found] = warnings(ROWS, {"m.sales": "2026-12-28"}, first=FIRST, today=TODAY, **asked)
+    assert found["code"] == "more_days_than_asked"
+    assert f"whole {grain}s, {days}, and" in found["message"]
+
+
+@pytest.mark.parametrize(
+    ("start", "end", "group_by", "expected"),
+    [
+        ("2026-11-10", "2026-11-12", None, []),
+        ("2026-11-10", "2026-11-12", ["metric_time__day"], []),
+        ("2026-11-10", "2026-11-12", ["metric_time__month", "metric_time__day"], []),
+        ("2026-11-10", "2026-11-12", ["revenue__country_code"], []),
+        ("2026-11-01", "2026-11-30", ["metric_time__month"], []),
+        ("2026-11-10", None, ["metric_time__month"], ["more_days_than_asked"]),
+        (None, "2026-11-12", ["metric_time__month"], ["more_days_than_asked"]),
+        # The data has no more days than asked for.
+        ("2026-12-01", "2026-12-28", ["metric_time__month"], []),
+        ("2026-11-01", "2026-11-30", ["metric_time__year"], ["more_days_than_asked"]),
+        ("2026-11-01", "2026-12-28", ["metric_time__year"], []),
+        ("2026-10-10", "2026-10-12", ["metric_time__month"], ["starts_before_data"]),
+    ],
+)
+def test_only_days_that_are_really_added_are_a_warning(start, end, group_by, expected):
+    assert codes(start=start, end=end, group_by=group_by) == expected
+
+
+def test_today_can_be_among_the_added_days():
+    asked = {"start": "2026-12-01", "end": "2026-12-12", "group_by": ["metric_time__month"]}
+    assert codes(last="2026-12-29", **asked) == ["more_days_than_asked", "day_not_over"]

@@ -393,6 +393,7 @@ async def forward(
         first=since,
         start=start,
         end=end,
+        group_by=(arguments or {}).get("group_by"),
         stale_after=platform and platform.stale_after,
         unchecked=unchecked,
     )

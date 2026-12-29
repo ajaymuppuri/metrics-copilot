@@ -354,8 +354,10 @@ def test_the_log_has_the_platforms_queries_too(platform, graph, tmp_path):
 
 def test_results_say_what_they_dont_cover(platform, events, log):
     nothing = f"SELECT event_id FROM {EVENTS} WHERE event_type = 'none'"
+    month = {"start": "2026-11-10", "end": "2026-11-12"}
     calls = [
         ({"start": "2020-01-01", "end": "2020-01-31"}, {"starts_before_data", "nothing_found"}),
+        (month | {"group_by": ["metric_time__month"]}, {"more_days_than_asked"}),
         ({"start": "2020-01-01", "end": "2040-12-31"}, {"starts_before_data", "ends_after_data"}),
     ]
 
