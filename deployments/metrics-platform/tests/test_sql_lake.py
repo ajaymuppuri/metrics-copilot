@@ -8,7 +8,7 @@ from pathlib import Path
 
 import duckdb
 import pytest
-from copilot import query_log, sql_tool
+from copilot import query_log, sql_tool, verdicts
 from copilot import server as copilot
 from copilot.context import described_tables
 from copilot.graph import build
@@ -384,6 +384,61 @@ def test_results_say_what_they_dont_cover(platform, events, log):
     long = copilot.sql_result({"sql": f"SELECT event_id FROM {EVENTS}"}, platform)
     assert codes(long) - old == {"cut_off"}
     assert "cut_off" in log()[-1]["warnings"]
+
+
+def test_a_failed_check_holds_the_number_back(platform, small_lake, log):
+    """On a lake of the test's own: the connected one isn't written to."""
+    broken = replace(platform, data_dir=small_lake)
+    ask = {"sql": f"SELECT count(*) AS n FROM {EVENTS}"}
+
+    def record(statement):
+        with duckdb.connect() as con:
+            con.execute(f"ATTACH 'ducklake:sqlite:{small_lake}/catalog.sqlite' AS lake")
+            con.execute(statement)
+
+    record(f"CREATE OR REPLACE TABLE lake.{EVENTS} AS SELECT 'x' AS event_id FROM range(5)")
+    answer = json.loads(copilot.sql_result(ask, broken).content[0].text)
+    assert [w["code"] for w in answer["warnings"]] == ["not_checked"]
+    assert answer["rows"] == [[5]] and "unchecked" not in answer
+
+    # The table as the connected platform makes it.
+    with sql_tool.connect(platform.data_dir) as con:
+        columns = con.execute(f"DESCRIBE {platform.check_results}").fetchall()
+    record("CREATE SCHEMA lake.checks")
+    typed = ", ".join(f"{name} {kind}" for name, kind, *_ in columns)
+    record(f"CREATE TABLE lake.{platform.check_results} ({typed})")
+    row = f"now()::TIMESTAMP AS run_at, '{EVENTS}' AS table_name, 'matches_raw' AS check_name"
+    insert = f"INSERT INTO lake.{platform.check_results} BY NAME SELECT {row}"
+
+    record(f"{insert}, 'fail' AS status")
+    error = _error(copilot.sql_result(ask, broken))
+    assert error["code"] == "check_failed" and f"{EVENTS}: matches_raw" in error["message"]
+    line = log()[-1]
+    assert (line["status"], line["error"], line["engine"]) == ("refused", "check_failed", None)
+
+    async def metric(asked):
+        arguments = {"metrics": ["refunds"]} | asked
+        return await copilot.forward(None, "run_metric_query", arguments, platform=broken)
+
+    tables = copilot.certified_metrics()["refunds"]["tables"]
+    record(f"{insert.replace(EVENTS, tables[0])}, 'fail' AS status")
+    assert _error(asyncio.run(metric({})))["code"] == "check_failed"
+
+    # Only one day failed: a query by month that ends before it still adds it up.
+    record(f"{insert.replace(EVENTS, tables[0])}, 'pass' AS status")
+    days = "DATE '2026-11-20' AS from_day, DATE '2026-11-21' AS before_day"
+    record(f"{insert.replace(EVENTS, tables[0])}, 'fail' AS status, {days}")
+    asked = {"start": "2026-11-10", "end": "2026-11-12", "group_by": ["metric_time__month"]}
+    assert "(2026-11-20)" in _error(asyncio.run(metric(asked)))["message"]
+
+    record(f"{insert}, 'pass' AS status")
+    answer = json.loads(copilot.sql_result(ask, broken).content[0].text)
+    assert answer["warnings"] == [] and answer["rows"] == [[5]]
+
+
+def test_the_connected_lake_has_a_passing_result_for_every_table(platform):
+    with sql_tool.connect(platform.data_dir) as con:
+        assert verdicts.read(con, platform.check_results, platform.tables) == ({}, [])
 
 
 def test_an_answer_comes_even_if_the_log_cant_be_written(platform, tmp_path, monkeypatch, capsys):
