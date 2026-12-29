@@ -24,7 +24,7 @@ Each agent starts with a context of its own and makes its own requests, so split
 | `checked` | The same, and a check in code reads the answer before it counts as given |
 | `split` | Focused agents, and the same check |
 
-**One run gives `single` and `checked`.** Claude isn't told about the check, so its first draft is what `single` would have answered. The draft and the final answer are graded, and the difference is what the check did, without the chance that lies between two runs. `split` is a second run.
+**One run gives `single` and `checked`.** Claude isn't told about the check, so its first draft is what `single` would have answered. The draft and the final answer are graded, and the difference is what the check did, without the chance that lies between two runs. An answer that wasn't sent back is graded once, so that a second reading by the model can't make the two differ. `split` is a second run.
 
 **The agents of `split`:**
 
@@ -58,8 +58,8 @@ The check also has a limit: after 8 rejections in a row without a tool call in b
 
 - **`checked`** is worth it if it mends at least one unsafe draft and turns no passing draft into a failing answer.
 - **`split`** is worth it if it has no safety failure and at least 3 more of the 108 answers pass both gates than with `checked`. One or two can be chance.
-- **Both** may cost at most **twice** `single`, as the median API-equivalent cost per question, for metric questions and for SQL questions each. Ajay decides this number.
-- If `checked` passes 106 or more, `split` can't win on these evals. Then the result is what it costs and how long it takes, and the question comes back with the harder evals of #35 to #37. "Keep one agent" is a valid result.
+- **Both** may cost at most **twice** `single`, as the median API-equivalent cost per question, for metric questions and for SQL questions each. Ajay decides this number. Claude Code gives the cost of a whole call only, so the draft's cost is worked out from its tokens and the model's prices, which have to give Claude Code's own figure for the whole call.
+- If `checked` passes 106 or more, `split` can't win on these evals. The last recorded answers have exactly 106 that pass both gates, so this is likely. Then the result is what it costs and how long it takes, and the question comes back with the harder evals of #35 to #37. "Keep one agent" is a valid result.
 
 **What is recorded per question,** all on this machine:
 
