@@ -16,6 +16,7 @@ Code checks every result of `run_metric_query`, `get_experiment_results` and `ru
 | Code | When |
 |---|---|
 | `starts_before_data`, `ends_after_data` | The period asked about reaches beyond the first or last day of a table behind the result, or lies wholly outside it |
+| `more_days_than_asked` | Grouped by week, month, quarter or year, the platform adds up whole periods. So 10 to 12 November by month gives all of November. Only if the data has such extra days. The next two then look at the whole periods too |
 | `day_not_over` | The data includes today, and so does the period |
 | `data_is_old` | The latest day is more days ago than `stale_after_days` in `source.yaml` allows, and the period isn't over before it |
 | `nothing_found` | No rows, or only empty values. That can mean zero only for a sum or count, and only for days the data covers |
@@ -34,7 +35,7 @@ Code checks every result of `run_metric_query`, `get_experiment_results` and `ru
 ## Consequences
 
 - A wrong number still gets through: nothing here can notice it.
-- For `run_sql` the period is in the query's text, and for a metric query it can be in `where`. There the two period checks don't apply, and `day_not_over` and `data_is_old` come even when the question is about earlier days only. Claude may then leave them out, as with `cut_off` when somebody asked for the top few.
+- For `run_sql` the period is in the query's text, and for a metric query it can be in `where`. There the period checks don't apply (days given both in `where` and as `start` and `end` can get `more_days_than_asked` without need), and `day_not_over` and `data_is_old` come even when the question is about earlier days only. Claude may then leave them out, as with `cut_off` when somebody asked for the top few.
 - A day in the middle that was never loaded isn't noticed.
 - One small query more when a date is given, about a tenth of a second.
 - That Claude says the warnings is asked in text only.

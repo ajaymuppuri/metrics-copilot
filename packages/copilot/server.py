@@ -110,7 +110,7 @@ UP_TO = (
 WARNINGS = (
     "Say everything in a result's `warnings` in the answer, next to the number it is about. Leave "
     "out only what can't matter: `cut_off` if they asked for the top few, `day_not_over` and "
-    "`data_is_old` if they asked only about days before the one it names. If nothing was found, "
+    "`data_is_old` if the number is only of days before the one it names. If nothing was found, "
     "call only a sum or count zero, and only for days the data covers."
 )
 TEAMS = (
@@ -393,6 +393,7 @@ async def forward(
         first=since,
         start=start,
         end=end,
+        group_by=(arguments or {}).get("group_by"),
         stale_after=platform and platform.stale_after,
         unchecked=unchecked,
     )
