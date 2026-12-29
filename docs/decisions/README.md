@@ -38,3 +38,4 @@ One file per decision: context, the decision, the alternatives considered, and c
 | [0033](0033-sql-tool-rules.md) | The SQL tool may add up and average, but not count distinct values | Accepted |
 | [0034](0034-grading-sql.md) | An SQL answer is graded by its rows, and has to say that it is uncertified | Accepted |
 | [0035](0035-query-log.md) | Each query behind an answer gets a line in a local file | Accepted |
+| [0036](0036-checks-on-results.md) | Every result is checked for what it doesn't cover, and Claude has to say it | Accepted |

@@ -264,6 +264,7 @@ def test_the_log_says_what_ran_in_duckdb_and_what_was_refused(platform, log, mon
     [ok, refused, failed, two, slow, no_lake, broken, late] = log()
     assert ok.pop("time").endswith("+00:00")
     assert 0 < ok.pop("seconds") < 10
+    assert isinstance(ok.pop("warnings"), list)  # they depend on today
     assert ok == {
         "tool": "run_sql",
         "user": "sales-user",
@@ -349,6 +350,40 @@ def test_the_log_has_the_platforms_queries_too(platform, graph, tmp_path):
     assert [line["sql"] for line in lines[1:7]] == [None] * 6
     # The platform doesn't say what it ran the query in.
     assert [line["engine"] for line in lines] == [None] * 7 + ["duckdb"]
+
+
+def test_results_say_what_they_dont_cover(platform, events, log):
+    nothing = f"SELECT event_id FROM {EVENTS} WHERE event_type = 'none'"
+    calls = [
+        ({"start": "2020-01-01", "end": "2020-01-31"}, {"starts_before_data", "nothing_found"}),
+        ({"start": "2020-01-01", "end": "2040-12-31"}, {"starts_before_data", "ends_after_data"}),
+    ]
+
+    async def ask():
+        params = StdioServerParameters(
+            command=str(platform.python), args=[str(platform.server)], env=platform.env()
+        )
+        async with stdio_client(params) as streams, ClientSession(*streams) as session:
+            await session.initialize()
+            return [
+                await copilot.forward(session, "run_metric_query", {"metrics": ["refunds"]} | asked)
+                for asked, _ in calls
+            ]
+
+    def codes(answer):
+        return {w["code"] for w in json.loads(answer.content[0].text)["warnings"]}
+
+    today = {"day_not_over"}  # the lake may have been loaded today
+    for answer, (_, expected) in zip(asyncio.run(ask()), calls, strict=True):
+        assert codes(answer) - today == expected
+    first = min(row["event_date"] for row in events)
+    assert first.isoformat() in json.loads(answer.content[0].text)["warnings"][0]["message"]
+
+    old = {"day_not_over", "data_is_old"}
+    assert codes(copilot.sql_result({"sql": nothing}, platform)) - old == {"nothing_found"}
+    long = copilot.sql_result({"sql": f"SELECT event_id FROM {EVENTS}"}, platform)
+    assert codes(long) - old == {"cut_off"}
+    assert "cut_off" in log()[-1]["warnings"]
 
 
 def test_an_answer_comes_even_if_the_log_cant_be_written(platform, tmp_path, monkeypatch, capsys):
