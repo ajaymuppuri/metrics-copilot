@@ -10,6 +10,7 @@ import sys
 from pathlib import Path
 
 import pytest
+from copilot import query_log
 from copilot import server as copilot
 from mcp import ClientSession, MCPError, StdioServerParameters, types
 from mcp.client.stdio import stdio_client
@@ -23,7 +24,10 @@ async def _ask(deployment, checkout):
     params = StdioServerParameters(
         command=sys.executable,
         args=[copilot.__file__, str(deployment)],
-        env={"METRICS_PLATFORM_DIR": str(checkout)},
+        env={
+            "METRICS_PLATFORM_DIR": str(checkout),
+            query_log.VARIABLE: str(checkout.parent / "queries.jsonl"),
+        },
     )
     async with stdio_client(params) as streams, ClientSession(*streams) as session:
         instructions = (await session.initialize()).instructions
@@ -46,6 +50,9 @@ def test_every_tool_says_what_to_run_when_the_platform_is_not_there(tmp_path):
         assert error["code"] == copilot.UNAVAILABLE
         assert "No metrics checkout" in error["message"]
         assert "Run `make install` and `make lake`" in error["message"]
+    lines = [json.loads(line) for line in (tmp_path / "queries.jsonl").read_text().splitlines()]
+    assert [line["tool"] for line in lines] == [*copilot.NUMBERS, "run_sql"]
+    assert {(line["status"], line["error"]) for line in lines} == {("failed", copilot.UNAVAILABLE)}
 
 
 # The platform's server: it answers up to the request named in its argument, then hangs.

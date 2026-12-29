@@ -1,4 +1,5 @@
-"""A log of the queries behind the answers: one line of JSON each, without the result's rows.
+"""A log of the queries behind the answers: one line of JSON each, without the result's rows
+(ADR-0035).
 
 A UI will read this file, so the names of the fields stay. `docs/claude-setup.md` explains them.
 """
@@ -8,15 +9,21 @@ import json
 import os
 import sys
 import time
+from pathlib import Path
 
 from evals.platform import ROOT
 from mcp import types
 
 from copilot.profile import Profile
 
-PATH = ROOT / "data" / "queries.jsonl"
-# Errors that mean a query was turned down before anything ran.
-REFUSED = ("unknown_metric", "invalid_query")
+# Another file than data/queries.jsonl: the evals and the tests keep their queries apart.
+VARIABLE = "COPILOT_QUERY_LOG"
+# Errors of a metric query that was turned down before it ran, here or by the platform.
+REFUSED = ("unknown_metric", "invalid_query", "invalid_date", "invalid_date_range", "not_a_select")
+
+
+def path() -> Path:
+    return Path(os.environ.get(VARIABLE) or ROOT / "data" / "queries.jsonl")
 
 
 class Entry:
@@ -51,22 +58,22 @@ class Entry:
                 "status": "ok" if error is None else "refused" if refused else "failed",
                 "error": error,
                 "arguments": self.arguments,
-                "sql": payload.get("sql", self.arguments.get("sql")),
+                "sql": self.arguments.get("sql") if self.tool == "run_sql" else payload.get("sql"),
                 "row_count": len(payload["rows"]) if "rows" in payload else None,
                 "truncated": payload.get("truncated"),
                 "seconds": round(time.perf_counter() - self.start, 3),
                 "engine": name,
                 "engine_version": version,
             }
-            PATH.parent.mkdir(parents=True, exist_ok=True)
+            path().parent.mkdir(parents=True, exist_ok=True)
             # In one write to the end of the file, as several servers can run at once.
-            file = os.open(PATH, os.O_WRONLY | os.O_APPEND | os.O_CREAT, 0o600)
+            file = os.open(path(), os.O_WRONLY | os.O_APPEND | os.O_CREAT, 0o600)
             try:
                 os.write(file, (json.dumps(line) + "\n").encode())
             finally:
                 os.close(file)
         except Exception as problem:  # noqa: BLE001 - whatever it is, the answer still goes out
-            print(f"Couldn't write {PATH}: {problem}", file=sys.stderr, flush=True)
+            print(f"Couldn't write {path()}: {problem}", file=sys.stderr, flush=True)
 
 
 def _payload(result: types.CallToolResult) -> dict:

@@ -43,7 +43,7 @@ from mcp.server.stdio import stdio_server
 from copilot import query_log, sql_guard
 from copilot.context import ContextError, certified_metrics, described_tables, get_context
 from copilot.profile import VARIABLE, Profile, ProfileError, resolve_profile
-from copilot.sql_tool import ROWS, run_sql
+from copilot.sql_tool import FAILURES, ROWS, run_sql
 
 NAME = "metrics-copilot"
 NOBODY = Profile()
@@ -207,7 +207,7 @@ def sql_result(
         result = _result(run_sql(sql, platform.data_dir, tables, versions.append))
     except sql_guard.SqlError as error:
         result = _error(error.code, str(error))
-        refused = not versions and error.code != "lake_missing"
+        refused = error.code not in FAILURES
     except (ContextError, duckdb.Error) as error:
         result = _no_graph(error)
     entry.write(result, refused=refused, engine=("duckdb", versions[0]) if versions else None)
@@ -393,7 +393,8 @@ async def serve(deployment: Path, profile: Profile) -> None:
                 return context_result(params.arguments, profile.team, with_sql)
             if session and with_sql and params.name == SQL_TOOL.name:
                 return await asyncio.to_thread(sql_result, params.arguments, platform, profile)
-            if params.name not in NUMBERS:
+            logged = (*NUMBERS, *([SQL_TOOL.name] if with_sql else []))
+            if params.name not in logged:
                 return await platform_result(params)
             entry = query_log.Entry(params.name, params.arguments, profile)
             result = await platform_result(params)
