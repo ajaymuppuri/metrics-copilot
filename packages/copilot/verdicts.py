@@ -83,14 +83,16 @@ def whole_periods(
     """The days behind a metric query's numbers: by month, say, the platform adds up whole months,
     also those that `start` and `end` are in the middle of.
     """
-    names = group_by if isinstance(group_by, list) else []
-    grains = {str(name).lower().rsplit("__", 1)[-1] for name in names}
+    # Anywhere in it: the platform takes a grain in several notations, and a list as text too.
+    grouped = str(group_by).lower()
+    if end and end.year == LAST.year:  # no days after it to widen to
+        end = None
     firsts, lasts = [start], [end]
-    if "week" in grains:  # Monday to Sunday
+    if "week" in grouped:  # Monday to Sunday
         firsts.append(start and start - dt.timedelta(days=start.weekday()))
         lasts.append(end and end + dt.timedelta(days=6 - end.weekday()))
     for grain, months in (("month", 1), ("quarter", 3), ("year", 12)):
-        if grain in grains:
+        if grain in grouped:
             firsts.append(start and start.replace(month=_first(start, months), day=1))
             lasts.append(end and _last_day(end.year, _first(end, months) + months - 1))
     return start and min(firsts), end and max(lasts)

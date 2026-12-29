@@ -105,6 +105,14 @@ def test_a_query_by_month_is_about_whole_months(grain, first, last):
     assert verdicts.whole_periods(start, None, grouped) == (whole[0], None)
     assert verdicts.whole_periods(None, end, grouped) == (None, whole[1])
     assert verdicts.whole_periods(start, end, None) == (start, end)
+    assert verdicts.whole_periods(start, dt.date.max, grouped) == (whole[0], None)
+    # The platform takes these too.
+    for other in (
+        str(grouped),
+        [f"TimeDimension('metric_time', '{grain}')"],
+        [f"Dimension('metric_time').grain('{grain.upper()}')"],
+    ):
+        assert verdicts.whole_periods(start, end, other) == whole
 
 
 def test_a_check_that_didnt_run_doesnt_release_a_failed_table():
