@@ -4,7 +4,7 @@ Everything a person or agent needs to pick up this project without the original 
 
 - [`claude-setup.md`](claude-setup.md): registering the copilot's MCP server in Claude Desktop.
 - [`plan.md`](plan.md): the phases, what each delivers, and status, then future ideas that aren't scheduled.
-- [`results/`](results/): what the eval runs of each phase showed: the [baseline](results/phase-0-baseline.md) and [Phase 1](results/phase-1-context.md).
+- [`results/`](results/): what the eval runs of each phase showed: the [baseline](results/phase-0-baseline.md), [Phase 1](results/phase-1-context.md) and [Phase 2](results/phase-2-sql.md).
 - [`decisions/`](decisions/): architecture decision records (ADRs), one per decision, with the alternatives considered. Start at the [index](decisions/README.md).
 - [`background/podcast-notes.md`](background/podcast-notes.md): the podcast notes that inspired the project.
 - [`background/metrics-platform-summary.md`](background/metrics-platform-summary.md): what the base repo contains and how this repo uses it.
