@@ -35,6 +35,7 @@ One file per decision: context, the decision, the alternatives considered, and c
 | [0029](0029-teams-in-a-question.md) | How a team's name in a question is read | Accepted |
 | [0030](0030-data-up-to.md) | Every result with numbers says what day its data goes up to | Accepted |
 | [0031](0031-short-names-and-splits-for-a-filter.md) | Grading accepts a queried metric's name without its participle, and a split instead of a filter | Accepted |
+| [0032](0032-definitions-with-the-numbers.md) | Every certified result comes with its metrics' definitions | Accepted |
 | [0033](0033-sql-tool-rules.md) | The SQL tool may add up and average, but not count distinct values | Accepted |
 | [0034](0034-grading-sql.md) | An SQL answer is graded by its rows, and has to say that it is uncertified | Accepted |
 | [0035](0035-query-log.md) | Each query behind an answer gets a line in a local file | Accepted |

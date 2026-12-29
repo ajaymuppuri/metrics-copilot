@@ -171,19 +171,20 @@ def _for_team(
 
 
 def certified_metrics(path: Path | None = None) -> dict[str, dict]:
-    """By name, each certified metric's other names (`names`), the tables behind it and the names
-    of its dimensions without their entity.
+    """By name, each certified metric's other names (`names`), its definition, the tables behind it
+    and the names of its dimensions without their entity.
     """
     nodes, edges, _ = _load(path)
     return {
         name: {
             "names": [text for _, text in _phrases(node_id, kind, name, properties)],
+            "definition": description,
             "tables": sorted({nodes[t][1] for t in _tables(node_id, edges)}),
             "dimensions": {
                 nodes[d][1].split("__")[-1] for d in _to(edges, node_id, "has_dimension")
             },
         }
-        for node_id, (kind, name, _, properties) in nodes.items()
+        for node_id, (kind, name, description, properties) in nodes.items()
         if kind == "metric" and properties.get("meta", {}).get("certified")
     }
 

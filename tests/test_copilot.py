@@ -133,13 +133,24 @@ def test_a_platform_server_that_hangs_is_an_error_not_a_wait(tmp_path, hangs_at,
 
 
 CERTIFIED = {
-    "sales": {"names": ["sales"], "tables": ["m.sales"], "dimensions": set()},
+    "sales": {
+        "names": ["sales"],
+        "definition": "By order date.",
+        "tables": ["m.sales"],
+        "dimensions": set(),
+    },
     "visits": {
         "names": ["visits"],
+        "definition": "By first visit.",
         "tables": ["m.visits"],
         "dimensions": {"experiment", "variant"},
     },
-    "both": {"names": ["both"], "tables": ["m.sales", "m.visits"], "dimensions": set()},
+    "both": {
+        "names": ["both"],
+        "definition": None,
+        "tables": ["m.sales", "m.visits"],
+        "dimensions": set(),
+    },
 }
 
 
@@ -172,7 +183,10 @@ def _numbers(monkeypatch, lake, metric="sales", tool="run_metric_query"):
     answer = asyncio.run(copilot.forward(lake, tool, arguments))
     assert not answer.is_error
     payload = json.loads(answer.content[0].text)
-    assert list(payload) == ["source", "data_up_to", "warnings", "rows"]
+    assert list(payload) == ["source", "data_up_to", "definitions", "warnings", "rows"]
+    named = metric if tool == "run_metric_query" else "visits"
+    definition = CERTIFIED[named]["definition"]
+    assert payload["definitions"] == ({named: definition} if definition else {})
     assert payload["rows"] == [[5]]
     return payload["data_up_to"]
 
@@ -204,11 +218,15 @@ def test_numbers_come_without_a_date_when_it_cannot_be_told(monkeypatch, day):
     assert _numbers(monkeypatch, lake, "both") == {"m.sales": None, "m.visits": "2026-11-04"}
 
 
-def test_claude_is_told_to_say_how_recent_the_data_is_and_every_warning():
-    for rule in (copilot.UP_TO, copilot.WARNINGS):
-        assert rule in copilot.INSTRUCTIONS
-        assert all(rule in copilot.NOTES[name] for name in copilot.NUMBERS)
-        assert rule in copilot.SQL_TOOL.description
+RULES = {"up to": copilot.UP_TO, "warnings": copilot.WARNINGS, "means": copilot.MEANS}
+
+
+@pytest.mark.parametrize("rule", RULES.values(), ids=RULES)
+def test_claude_is_told_what_to_say_with_a_number(rule):
+    assert rule in copilot.INSTRUCTIONS
+    assert all(rule in copilot.NOTES[name] for name in copilot.NUMBERS)
+    # A result of SQL has no metric's definition.
+    assert (rule in copilot.SQL_TOOL.description) == (rule != copilot.MEANS)
 
 
 @pytest.mark.parametrize(

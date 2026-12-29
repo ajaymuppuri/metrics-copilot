@@ -8,6 +8,7 @@ platform's server. The platform's tools are passed on with the copilot's rules a
 - a query for a name that isn't a certified metric is refused here;
 - a result with numbers gets `source`, the metrics and tables it comes from, and `data_up_to`, the
   latest day of each table (ADR-0030);
+- it also gets `definitions`, what each of its metrics counts (ADR-0032);
 - it also gets `warnings`, such as a period the data doesn't cover (`copilot.checks`, ADR-0036);
 - a number is held back if a check of the platform failed for a table behind it
   (`copilot.verdicts`, ADR-0037);
@@ -92,6 +93,13 @@ ASK = (
     "`ask_back` says, use `if_ordinary_word` and state its assumption, or ask when there is none."
 )
 CITE = "In the answer, name the metric or table from `source` and the time period of the numbers."
+MEANS = (
+    "Compare `definitions`, what each metric in the result counts, with the question's words. If the "
+    "metric fits the question but differs in a detail, such as the date something counts on, the "
+    "currency or what is left out, give the number as the answer and say the difference plainly. If "
+    "the question names another currency than an amount is in, also say that the metric has no "
+    "figure in that currency."
+)
 UP_TO = (
     "Every answer with a number also says what date the data goes up to: `data_up_to`, the latest "
     "day of each table behind the result. If the period asked about ends later, say that the "
@@ -130,6 +138,7 @@ Answers questions about business metrics from certified metric definitions. Quer
 {ASK}
 {TEAMS}
 {CITE}
+{MEANS}
 {UP_TO}
 {WARNINGS}
 
@@ -140,8 +149,8 @@ metric's `currency`.
 """
 # Added to the platform's descriptions, after FIRST.
 NOTES = {
-    "run_metric_query": f"{NEVER} {CITE} {UP_TO} {WARNINGS}",
-    "get_experiment_results": f"{CITE} {UP_TO} {WARNINGS}",
+    "run_metric_query": f"{NEVER} {CITE} {MEANS} {UP_TO} {WARNINGS}",
+    "get_experiment_results": f"{CITE} {MEANS} {UP_TO} {WARNINGS}",
 }
 
 READ_ONLY = types.ToolAnnotations(
@@ -366,7 +375,8 @@ async def forward(
         seconds = UP_TO_SECONDS / (2 if dated else 1)
         up_to = await _days(session, tables, certified, seconds)
         since = await _days(session, tables, certified, seconds, first=True) if dated else {}
-        added = {"source": source, "data_up_to": up_to}
+        definitions = {m: text for m in asked if (text := certified[m]["definition"])}
+        added = {"source": source, "data_up_to": up_to, "definitions": definitions}
 
     result = await session.call_tool(name, arguments, read_timeout_seconds=CALL_SECONDS)
     if result.is_error or name not in (*NUMBERS, "list_metrics"):

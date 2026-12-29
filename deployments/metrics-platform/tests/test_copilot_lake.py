@@ -92,13 +92,14 @@ def test_the_copilot_adds_its_rules_and_the_source_to_the_platform_server(platfo
         assert copilot.FIRST in tool["description"]
         assert tool | {"description": None} == before | {"description": None}
 
-    sources, up_to = {}, {}
+    sources, up_to, definitions = {}, {}, {}
     for (name, _), result, before in zip(CALLS, results, own_results, strict=True):
         if name in copilot.NUMBERS:
             payload = json.loads(result["content"][0]["text"])
             assert result["structured_content"] == payload
             sources[name] = payload.pop("source")
             up_to[name] = payload.pop("data_up_to")
+            definitions |= payload.pop("definitions")
             assert isinstance(payload.pop("warnings"), list)
             assert payload == before["structured_content"]
         else:
@@ -110,6 +111,10 @@ def test_the_copilot_adds_its_rules_and_the_source_to_the_platform_server(platfo
     }
     assert sources["get_experiment_results"]["tables"] == ["core_metrics.experiment_visitors"]
     assert "experiment_conversion_rate" in sources["get_experiment_results"]["metrics"]
+    assert set(definitions) == {"net_revenue", *sources["get_experiment_results"]["metrics"]}
+    described = "result = {m['name']: m['description'] for m in service.list_metrics()}"
+    described = platform.run(described)
+    assert all(described[name].strip() == text.strip() for name, text in definitions.items())
     # Here the experiment ends long before the revenue.
     revenue, visitors = (platform.run(LAST_DAY, m) for m in ("net_revenue", "experiment_visitors"))
     assert up_to == {
