@@ -65,6 +65,29 @@ Replace the entry with the new one, then quit the app and open it again. It need
 
 Add `"COPILOT_SQL": "off"` to the entry's `env`, then quit the app and open it again. Claude then has certified metrics only. Without it, or with `"on"`, `run_sql` is there; any other value turns it off too.
 
+## The query log
+
+Every call of `run_sql`, `run_metric_query` and `get_experiment_results` adds one line of JSON to `data/queries.jsonl` in this repo, which git ignores. It never holds the result's rows, but the query can name an account. Follow it with:
+
+```bash
+tail -n 5 -F data/queries.jsonl
+```
+
+| Field | Meaning |
+|---|---|
+| `time` | When the call came in, UTC |
+| `tool` | `run_sql`, `run_metric_query` or `get_experiment_results` |
+| `user`, `team` | Who asked, if [chosen](#choosing-a-user) |
+| `status` | `ok`; `refused`: turned down before the query ran; `failed`: any other error |
+| `error` | The error's code |
+| `arguments` | What Claude asked the tool for |
+| `sql` | For `run_sql`, Claude's query. For `run_metric_query`, the SQL the platform says it ran, so null after an error. `get_experiment_results` doesn't give any |
+| `row_count`, `truncated` | The rows Claude got, and whether there were more. For `run_sql` and `run_metric_query` |
+| `seconds` | How long the whole call took, with finding out how recent the data is |
+| `engine`, `engine_version` | `duckdb` and the version that DuckDB itself gave, on the connection that was then given the query. Only for `run_sql`: the platform runs the other two and doesn't say in what |
+
+All fields are always there, null if they don't apply. The names stay as they are, since a UI will read them. The queries the server makes itself, for `data_up_to`, aren't logged. If the log can't be written, the answer still comes, and the server's own log says why. The file only grows: delete it whenever you like.
+
 ## Troubleshooting
 
 | Symptom | Fix |
