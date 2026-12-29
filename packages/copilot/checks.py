@@ -27,19 +27,25 @@ def warnings(
     """
     today = today or dt.date.today()
     start, end = _day(start), _day(end)
+    asked = [day for day in (start, end) if day]  # with one date, the other side is open
     found = []
 
     def warn(code: str, message: str) -> None:
         found.append({"code": code, "message": message})
 
     for table, day in (first or {}).items():
-        if start and (day := _day(day)) and start < day:
-            warn("starts_before_data", f"{table} starts on {day}: nothing before that is included.")
+        if asked and (day := _day(day)) and min(asked) < day:
+            warn(
+                "starts_before_data",
+                f"The period starts earlier, but {table} has no data before {day}.",
+            )
     for table, day in last.items():
         if not (day := _day(day)):
             continue
-        if end and end > day:
-            warn("ends_after_data", f"{table} ends on {day}: nothing after that is included.")
+        if asked and max(asked) > day:
+            warn(
+                "ends_after_data", f"The period goes further, but {table} has no data after {day}."
+            )
         if day >= today and (end is None or end >= today):
             warn("day_not_over", f"{table} includes {day}, which isn't over: that day can grow.")
         # A period that ended before the data does is complete, however old the data is.
@@ -47,10 +53,16 @@ def warnings(
         if lag > (stale_after or {}).get(table, lag) and (end is None or end > day):
             warn("data_is_old", f"{table} ends on {day}, {lag} days ago: a load may be missing.")
     if _nothing(payload):
-        warn("nothing_found", "No data matches this. That is not the same as a zero.")
+        warn(
+            "nothing_found",
+            "No data matches this. For days the data covers that can mean zero, or that a filter has a value that doesn't exist.",
+        )
     if payload.get("truncated"):
         shown = len(payload["rows"])
-        warn("cut_off", f"Only {shown} rows are here and there are more: don't add or count them.")
+        warn(
+            "cut_off",
+            f"These are only the first {shown} rows, so a total or count of them is incomplete.",
+        )
     return found
 
 

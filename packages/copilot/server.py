@@ -97,8 +97,10 @@ UP_TO = (
     "its own it is no reason to call the test unsettled or its data old."
 )
 WARNINGS = (
-    "Say everything in a result's `warnings` in the answer, next to the number it is about. If "
-    "nothing was found, don't call that zero."
+    "Say everything in a result's `warnings` in the answer, next to the number it is about. Leave "
+    "out only what can't matter: `cut_off` if they asked for the top few, `day_not_over` and "
+    "`data_is_old` if they asked only about earlier days. If nothing was found, call it zero only "
+    "for days the data covers."
 )
 TEAMS = (
     "When get_context gives an `assumption`, state it in the answer. If the user asks for another "
@@ -323,10 +325,11 @@ async def forward(
             ]
         source = _source(asked, certified)
         # Before the numbers, so that a load in between can't make the date newer than they are.
-        start, tables = (arguments or {}).get("start"), source["tables"]
-        seconds = UP_TO_SECONDS / (2 if start else 1)
+        start, end = ((arguments or {}).get(name) for name in ("start", "end"))
+        dated, tables = start or end, source["tables"]
+        seconds = UP_TO_SECONDS / (2 if dated else 1)
         up_to = await _days(session, tables, certified, seconds)
-        since = await _days(session, tables, certified, seconds, first=True) if start else {}
+        since = await _days(session, tables, certified, seconds, first=True) if dated else {}
         added = {"source": source, "data_up_to": up_to}
 
     result = await session.call_tool(name, arguments, read_timeout_seconds=CALL_SECONDS)
@@ -338,7 +341,6 @@ async def forward(
             return result
         message = f"No metric matches this search. {NOT_COVERED}" + (f" {ROWS_ONLY}" if sql else "")
         return _with(result, payload | {"message": message})
-    end = (arguments or {}).get("end")
     added["warnings"] = checks.warnings(
         payload, up_to, first=since, start=start, end=end, stale_after=stale_after
     )

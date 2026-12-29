@@ -11,14 +11,14 @@ Ajay asked what happens when metrics-platform has a bug that was missed. The cop
 
 ## Decision
 
-Code checks every result of `run_metric_query`, `get_experiment_results` and `run_sql`, and adds `warnings`, each with a code and a sentence. Claude has to say all of them.
+Code checks every result of `run_metric_query`, `get_experiment_results` and `run_sql`, and adds `warnings`, each with a code and a sentence. Claude has to say each one that matters for the question.
 
 | Code | When |
 |---|---|
-| `starts_before_data`, `ends_after_data` | The period asked about reaches beyond the first or last day of a table behind the result |
+| `starts_before_data`, `ends_after_data` | The period asked about reaches beyond the first or last day of a table behind the result, or lies wholly outside it |
 | `day_not_over` | The data includes today, and so does the period |
 | `data_is_old` | The latest day is more days ago than `stale_after_days` in `source.yaml` allows, and the period isn't over before it |
-| `nothing_found` | No rows, or only empty values |
+| `nothing_found` | No rows, or only empty values. That can mean zero only for days the data covers |
 | `cut_off` | There are more rows than the result shows |
 
 - **It warns, and doesn't hold a number back.** The numbers are right for the days they cover.
@@ -34,7 +34,7 @@ Code checks every result of `run_metric_query`, `get_experiment_results` and `ru
 ## Consequences
 
 - A wrong number still gets through: nothing here can notice it.
-- For `run_sql` the period is in the query's text, and for a metric query it can be in `where`. There the two period checks don't apply. `data_up_to` is still there.
+- For `run_sql` the period is in the query's text, and for a metric query it can be in `where`. There the two period checks don't apply, and `day_not_over` and `data_is_old` come even when the question is about earlier days only. Claude may then leave them out, as with `cut_off` when somebody asked for the top few.
 - A day in the middle that was never loaded isn't noticed.
-- One small query more when a start date is given, about a tenth of a second.
+- One small query more when a date is given, about a tenth of a second.
 - That Claude says the warnings is asked in text only.

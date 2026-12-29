@@ -214,6 +214,8 @@ def test_claude_is_told_to_say_how_recent_the_data_is_and_every_warning():
         ({"start": "2020-01-01"}, ["starts_before_data", "data_is_old"]),
         ({"start": "2020-01-02", "end": "2020-01-31"}, []),
         ({"end": "2020-02-01"}, ["ends_after_data", "data_is_old"]),
+        ({"end": "2020-01-01"}, ["starts_before_data"]),
+        ({"start": "2020-02-01"}, ["ends_after_data", "data_is_old"]),
     ],
 )
 def test_a_metric_query_gets_the_warnings_of_its_period(monkeypatch, arguments, codes):

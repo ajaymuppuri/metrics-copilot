@@ -34,6 +34,9 @@ def test_a_result_that_covers_the_period_has_no_warning():
         ({"start": "2026-10-31"}, ["starts_before_data"]),
         ({"end": "2026-12-29"}, ["ends_after_data"]),
         ({"start": "2026-10-01", "end": "2026-12-31"}, ["starts_before_data", "ends_after_data"]),
+        # Wholly outside the data, with one date
+        ({"start": "2026-12-29"}, ["ends_after_data"]),
+        ({"end": "2026-10-31"}, ["starts_before_data"]),
         ({"start": "soon", "end": 5}, []),  # the platform answers that with an error
     ],
 )
