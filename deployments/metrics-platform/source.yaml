@@ -21,3 +21,6 @@ tables:
 stale_after_days:
   core_metrics.revenue_events: 2
   core_metrics.daily_revenue: 2
+# The table where metrics-platform keeps the results of its data checks (its ADR-0013). A number
+# from a table that failed one is held back (ADR-0037).
+check_results: checks.test_results

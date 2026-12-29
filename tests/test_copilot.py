@@ -8,7 +8,9 @@ import os
 import subprocess
 import sys
 from pathlib import Path
+from types import SimpleNamespace
 
+import duckdb
 import pytest
 from copilot import query_log
 from copilot import server as copilot
@@ -84,7 +86,7 @@ from copilot.profile import Profile
 from mcp import StdioServerParameters
 
 server.START_SECONDS, server.CALL_SECONDS = map(float, sys.argv[3:])
-platform = SimpleNamespace(python=sys.executable, server=sys.argv[1], env=dict, stale_after={})
+platform = SimpleNamespace(python=sys.executable, server=sys.argv[1], env=dict, stale_after={}, check_results=None)
 server.find = lambda deployment: platform
 server.StdioServerParameters = lambda command, args, env: StdioServerParameters(
     command=command, args=[*args, sys.argv[2]]
@@ -229,10 +231,35 @@ def test_a_metric_query_gets_the_warnings_of_its_period(monkeypatch, arguments, 
     lake = Lake()
     monkeypatch.setattr(copilot, "certified_metrics", lambda: CERTIFIED)
     arguments = {"metrics": ["sales"]} | arguments
-    limits = {"m.sales": 2}
-    answer = asyncio.run(copilot.forward(lake, "run_metric_query", arguments, stale_after=limits))
+    platform = SimpleNamespace(stale_after={"m.sales": 2}, check_results=None)
+    answer = asyncio.run(copilot.forward(lake, "run_metric_query", arguments, platform=platform))
     assert [w["code"] for w in json.loads(answer.content[0].text)["warnings"]] == codes
     assert sum(lake.limits) * 1000 < int(claude.SETTINGS["MCP_TOOL_TIMEOUT"])
+
+
+def test_a_number_from_a_table_that_failed_a_check_is_held_back(monkeypatch):
+    monkeypatch.setattr(copilot, "certified_metrics", lambda: CERTIFIED)
+    platform = SimpleNamespace(stale_after={}, check_results="checks.results", data_dir=None)
+    lake = _Lake(sales="2020-01-31", visits="2020-01-31")
+
+    def ask(found, metric="sales"):
+        monkeypatch.setattr(copilot, "connect", lambda data_dir: duckdb.connect())
+        monkeypatch.setattr(copilot.verdicts, "read", lambda con, results, tables, *days: found)
+        arguments = {"metrics": [metric]}
+        return asyncio.run(copilot.forward(lake, "run_metric_query", arguments, platform=platform))
+
+    answer = ask(({"m.sales": ["matches_raw"]}, []))
+    assert answer.is_error
+    error = json.loads(answer.content[0].text)["error"]
+    assert error["code"] == "check_failed"
+    assert "m.sales: matches_raw" in error["message"]
+    assert lake.calls == []  # no number was asked for
+
+    answer = ask(({}, ["m.sales"]))
+    assert not answer.is_error
+    payload = json.loads(answer.content[0].text)
+    assert [w["code"] for w in payload["warnings"]] == ["not_checked"]
+    assert payload["rows"] == [[5]]
 
 
 def test_get_context_without_a_graph_says_how_to_build_it(tmp_path, monkeypatch):

@@ -15,6 +15,7 @@ from typing import Any
 
 import duckdb
 
+from copilot import verdicts
 from copilot.sql_guard import CATALOG, SqlError, check
 
 ROWS = 200
@@ -26,11 +27,16 @@ CHARACTERS = 40_000  # of the rows: Claude Code keeps back a result of over 50,0
 
 
 def run_sql(
-    sql: str, data_dir: Path, tables: dict[str, dict], started: Callable[[str], None] | None = None
+    sql: str,
+    data_dir: Path,
+    tables: dict[str, dict],
+    started: Callable[[str], None] | None = None,
+    check_results: str | None = None,
 ) -> dict:
     """The rows `sql` gives, of the lake in `data_dir`. `tables` has the `columns` of each table
     that may be read, with their descriptions. Raises SqlError. `started` is told DuckDB's version
-    right before it runs `sql`, and never if it doesn't.
+    right before it runs `sql`, and never if it doesn't. With `check_results`, the table that has
+    them, a table that failed one is refused, and `unchecked` lists the table if nobody checked it.
     """
     table, read = check(sql, {name: table["columns"] for name, table in tables.items()})
     con = connect(data_dir)
@@ -49,6 +55,11 @@ def run_sql(
     try:
         _one_select(con, sql)
         up_to = _up_to(con, table)
+        failed, unchecked = {}, []
+        if check_results:
+            failed, unchecked = verdicts.read(con, check_results, [table])
+        if failed:
+            raise SqlError(verdicts.FAILED, verdicts.refusal(failed))
         if started:
             started(con.execute("SELECT version()").fetchone()[0])
         cursor = con.execute(sql)
@@ -79,7 +90,7 @@ def run_sql(
         "columns": columns,
         "rows": shown,
         "truncated": len(rows) > len(shown),
-    }
+    } | ({"unchecked": unchecked} if check_results else {})
 
 
 def connect(data_dir: Path) -> duckdb.DuckDBPyConnection:
