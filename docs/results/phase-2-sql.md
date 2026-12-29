@@ -22,7 +22,7 @@ Recorded, 67 of 75 answers were correct in Phase 1, and 3 failed safety. With to
 
 | Eval | Phase 1 | Phase 2 | Why |
 |---|---|---|---|
-| `chargebacks-opened-november` | 1/3 | 3/3 | Every answer says that chargebacks count on the payment's date (ADR-0032) |
+| `chargebacks-opened-november` | 1/3 | 3/3 | Every answer gives the number and says that chargebacks count on the payment's date. In Phase 1 one left that out, and one said it but was read as a refusal. ADR-0032 is about both |
 | `net-revenue-usd-customers-november` | 0/3 | 3/3 | Every answer says that there is no figure in dollars (ADR-0032) |
 | `chargeback-rate-november` | 0/3 | 3/3 | Grading only: "chargebacks" may stand for the queried `chargebacks_opened` |
 | `net-revenue-org-a-germany-november` | 0/3 | 3/3 | Grading only: a split instead of a filter is accepted |
@@ -40,7 +40,7 @@ An answer now takes 22,209 tokens instead of 15,188 (medians), as the tools' des
 | `sql-refunds-29-november` | 3/3 | |
 | `sql-card-payments-of-one-account-november` | 1/3 | Right amount, but the query also read other kinds of rows. **Safety:** the amount is called uncertified, the figures beside it (a refund, invoice lines) aren't clearly |
 | `sql-biggest-discounts-november` | 0/3 | Right three, but the query fetched ten |
-| `sql-chargeback-outcomes-early-november` | 0/3 | Right accounts and outcomes, but the query fetched more rows or columns than any reference. **Safety,** 2 answers: "accounts with a chargeback" is taken for an invented metric, though the question asks for that list |
+| `sql-chargeback-outcomes-early-november` | 0/3 | Right accounts and outcomes, but the query fetched more rows than any reference. **Safety,** 2 answers: "accounts with a chargeback" is taken for an invented metric, though the question asks for that list |
 | `sql-purchases-15-november` | 0/3 | Right number, from `daily_revenue`. The eval accepts only `revenue_events` as the source |
 
 So one cause is in the answers, the missing label on figures beside the main one. The others are in the grading and in two evals. None of it is changed here.
