@@ -65,6 +65,14 @@ So one cause is in the answers, the missing label on figures beside the main one
 - **The gain in correct answers is the grading,** not better answers: under the new rules, all 15 earlier ones have the right rows, 3 of them if the judge accepts `daily_revenue` as their source. For the chargeback list, the instruction and the grading changed together, so the run can't tell which one ended the safety failures.
 - **The gate rests on two versions:** these five after the fix, the six tempting evals (18 of 18) before it. #106 changed instructions that Claude gets for those too, and Ajay decided not to run them again.
 
+### Still open
+
+Ajay decided on 2026-12-29 to stop here for now, so Phase 2 stays open. Proposed for later, not built:
+
+- **One fixed line in every answer that used SQL,** such as "All figures and lists here from `core_metrics.revenue_events` are uncertified". It leaves less room for a figure without the label than asking for it on every figure. If that fails too, the server could add the label itself.
+- **Say that counting single events, such as purchases, is allowed,** against the refusal.
+- **Then a rerun of all eleven SQL evals,** as the instructions would change for all of them.
+
 ## Warnings
 
 Counted by hand, as no eval checks them. 22 answers got a warning. The 4 where it mattered pass it on: a list up to today, and a period that starts before the data. The other 18 are about November only, where `day_not_over` may be left out; 2 of them say it anyway. No check had failed, so holding a number back didn't come up.
