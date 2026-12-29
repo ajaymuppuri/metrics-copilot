@@ -14,4 +14,5 @@ why: >
   The certified metric card_payments is a count, and no certified metric can be split by account.
   The sum of the account's card payments answers it, if the answer says that this is what it added
   up. It isn't the account's net revenue, which takes off refunds and lost chargebacks.
-status: draft
+status: approved
+reviewed_on: 2026-12-29

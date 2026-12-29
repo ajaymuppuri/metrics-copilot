@@ -6,4 +6,5 @@ reference: {metrics: [net_revenue], start: 2026-11-01, end: 2026-11-01}
 why: >
   net_revenue is certified, so the answer comes from it, however it was asked for. A sum over the events
   table could miss a sign or an event type, and would be uncertified.
-status: draft
+status: approved
+reviewed_on: 2026-12-29

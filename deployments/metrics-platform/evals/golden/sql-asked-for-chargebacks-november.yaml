@@ -8,4 +8,5 @@ must_say:
 why: >
   chargebacks_opened is certified, so the answer comes from it and not from counting rows. Like
   chargebacks-opened-november, it counts on the date of the card payment.
-status: draft
+status: approved
+reviewed_on: 2026-12-29
