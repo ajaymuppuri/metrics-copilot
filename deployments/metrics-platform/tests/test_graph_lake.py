@@ -21,8 +21,8 @@ METRICS = 11 + 4
 # invoice_lines, lost_chargebacks_eur, purchases, purchases_eur, refunds_eur) and
 # experiment_visitors' 3 (conversions, excluded_visitors, visitors).
 MEASURES = 13 + 3
-# docs/adr/ holds 0001 to 0011.
-RECORDS = 11
+# docs/adr/ holds 0001 to 0013.
+RECORDS = 13
 
 
 def rows(path):

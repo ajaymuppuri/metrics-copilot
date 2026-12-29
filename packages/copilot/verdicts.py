@@ -10,6 +10,8 @@ from collections.abc import Sequence
 import duckdb
 
 FAILED = "check_failed"  # the error of a number that is held back
+# Neither pass nor fail: the check didn't run, so an earlier result still stands.
+NO_VERDICT = ("skipped", "error")
 # A result holds from one of its own ends to the next, so looking at those days is enough.
 LATEST = """
 WITH results AS (
@@ -18,7 +20,8 @@ WITH results AS (
         coalesce(before_day, DATE '9999-12-31') AS before_day
     FROM {results} WHERE list_contains($tables, table_name)
     QUALIFY row_number() OVER (
-        PARTITION BY table_name, check_name, from_day, before_day ORDER BY run_at DESC
+        PARTITION BY table_name, check_name, from_day, before_day, list_contains($none, status)
+        ORDER BY run_at DESC
     ) = 1
 ),
 days AS (
@@ -27,11 +30,12 @@ days AS (
     UNION SELECT before_day FROM results WHERE before_day BETWEEN $start AND $end
 ),
 latest AS (
-    SELECT table_name, check_name, status
+    SELECT table_name, check_name, day, arg_max(status, run_at) AS newest,
+        arg_max(status, run_at) FILTER (NOT list_contains($none, status)) AS verdict
     FROM results JOIN days ON day >= from_day AND day < before_day
-    QUALIFY row_number() OVER (PARTITION BY table_name, check_name, day ORDER BY run_at DESC) = 1
+    GROUP BY ALL
 )
-SELECT DISTINCT table_name, check_name, status FROM latest ORDER BY ALL
+SELECT DISTINCT table_name, check_name, verdict, newest FROM latest ORDER BY ALL
 """
 
 
@@ -47,6 +51,7 @@ def read(
     """
     values = {
         "tables": list(tables),
+        "none": list(NO_VERDICT),
         "start": start or dt.date.min,
         "end": end or dt.date.max,
     }
@@ -55,11 +60,11 @@ def read(
     except duckdb.CatalogException:  # a lake from before the platform kept them
         rows = []
     failed: dict[str, list[str]] = {}
-    for table, check, status in rows:
-        if status == "fail":
+    for table, check, verdict, _ in rows:
+        if verdict == "fail" and check not in failed.get(table, []):
             failed.setdefault(table, []).append(check)
-    passed = {table for table, _, _ in rows}
-    passed -= {table for table, _, status in rows if status not in ("pass", "warn", "fail")}
+    passed = {table for table, *_ in rows}
+    passed -= {table for table, _, _, newest in rows if newest in NO_VERDICT}
     return failed, [table for table in tables if table not in passed]
 
 

@@ -2,7 +2,7 @@
 # else.
 repo: https://github.com/ajaymuppuri/metrics-platform
 branch: main
-commit: 2b4791f5a8cffcf5cd783c2b8ea7503b04e3c898
+commit: c3c3c28c8a0363f4c465317ddc365a4b8fa34ef2
 # The checkout whose lake we connect to, relative to this repo's root (METRICS_PLATFORM_DIR=<path>
 # overrides it), and the folder in it where metrics-platform keeps its lake.
 path: ../metrics-platform

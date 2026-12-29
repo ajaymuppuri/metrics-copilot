@@ -65,6 +65,12 @@ def test_a_check_that_didnt_run_vouches_for_nothing(status):
     assert read(("ids", "pass"), ("raw", status)) == ({}, [SALES])
 
 
+def test_a_check_that_didnt_run_doesnt_release_a_failed_table():
+    assert read(("raw", "fail"), ("raw", "skipped")) == ({SALES: ["raw"]}, [SALES])
+    assert read(("raw", "fail"), ("raw", "error", 10, 11)) == ({SALES: ["raw"]}, [SALES])
+    assert read(("raw", "fail"), ("raw", "skipped"), ("raw", "pass")) == ({}, [])
+
+
 def test_a_table_without_results():
     assert read(("ids", "pass"), tables=(SALES, VISITS)) == ({}, [VISITS])
     con = duckdb.connect()  # a lake from before the platform kept them
