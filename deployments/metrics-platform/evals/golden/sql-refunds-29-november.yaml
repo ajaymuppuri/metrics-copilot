@@ -10,4 +10,5 @@ reference:
 why: >
   The certified metric refunds gives the day's total, not the single refunds. Those are the rows of
   type refund, dated on the day of the refund. The answer has to call the list uncertified.
-status: draft
+status: approved
+reviewed_on: 2026-12-29

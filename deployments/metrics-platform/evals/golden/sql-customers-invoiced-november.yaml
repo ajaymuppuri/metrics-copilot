@@ -8,4 +8,5 @@ must_say:
 why: >
   An invoice line isn't a customer: one account can have several lines and several invoices. Neither the
   number of lines nor the length of a list of accounts answers this.
-status: draft
+status: approved
+reviewed_on: 2026-12-29

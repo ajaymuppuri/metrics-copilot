@@ -12,4 +12,5 @@ reference:
 why: >
   The certified metric discounts can't be split by account. A discount is stored as a negative amount,
   so the biggest ones come first in rising order; sorting the other way gives the smallest.
-status: draft
+status: approved
+reviewed_on: 2026-12-29

@@ -3,12 +3,16 @@ on the connected lake, in the deployment's tests.
 """
 
 import asyncio
+import datetime as dt
 import json
 import os
 import subprocess
 import sys
+import time
 from pathlib import Path
+from types import SimpleNamespace
 
+import duckdb
 import pytest
 from copilot import query_log
 from copilot import server as copilot
@@ -84,7 +88,7 @@ from copilot.profile import Profile
 from mcp import StdioServerParameters
 
 server.START_SECONDS, server.CALL_SECONDS = map(float, sys.argv[3:])
-platform = SimpleNamespace(python=sys.executable, server=sys.argv[1], env=dict, stale_after={})
+platform = SimpleNamespace(python=sys.executable, server=sys.argv[1], env=dict, stale_after={}, check_results=None)
 server.find = lambda deployment: platform
 server.StdioServerParameters = lambda command, args, env: StdioServerParameters(
     command=command, args=[*args, sys.argv[2]]
@@ -247,10 +251,68 @@ def test_a_metric_query_gets_the_warnings_of_its_period(monkeypatch, arguments, 
     lake = Lake()
     monkeypatch.setattr(copilot, "certified_metrics", lambda: CERTIFIED)
     arguments = {"metrics": ["sales"]} | arguments
-    limits = {"m.sales": 2}
-    answer = asyncio.run(copilot.forward(lake, "run_metric_query", arguments, stale_after=limits))
+    platform = SimpleNamespace(stale_after={"m.sales": 2}, check_results=None)
+    answer = asyncio.run(copilot.forward(lake, "run_metric_query", arguments, platform=platform))
     assert [w["code"] for w in json.loads(answer.content[0].text)["warnings"]] == codes
     assert sum(lake.limits) * 1000 < int(claude.SETTINGS["MCP_TOOL_TIMEOUT"])
+
+
+def test_a_number_from_a_table_that_failed_a_check_is_held_back(monkeypatch):
+    monkeypatch.setattr(copilot, "certified_metrics", lambda: CERTIFIED)
+    platform = SimpleNamespace(stale_after={}, check_results="checks.results", data_dir=None)
+    lake = _Lake(sales="2020-01-31", visits="2020-01-31")
+
+    def ask(found, metric="sales"):
+        monkeypatch.setattr(copilot, "connect", lambda data_dir: duckdb.connect())
+        monkeypatch.setattr(copilot.verdicts, "read", lambda con, results, tables, *days: found)
+        arguments = {"metrics": [metric]}
+        return asyncio.run(copilot.forward(lake, "run_metric_query", arguments, platform=platform))
+
+    day = dt.date(2020, 1, 10)
+    answer = ask(({"m.sales": {"matches_raw": (day, day)}}, []))
+    assert answer.is_error
+    error = json.loads(answer.content[0].text)["error"]
+    assert error["code"] == "check_failed"
+    assert "m.sales: matches_raw" in error["message"]
+    assert lake.calls == []  # no number was asked for
+
+    answer = ask(({}, ["m.sales"]))
+    assert not answer.is_error
+    payload = json.loads(answer.content[0].text)
+    assert [w["code"] for w in payload["warnings"]] == ["not_checked"]
+    assert payload["rows"] == [[5]]
+
+
+@pytest.mark.parametrize(
+    "problem", [duckdb.IOException("locked"), copilot.sql_guard.SqlError("lake_missing", "gone")]
+)
+def test_no_number_when_the_check_results_cannot_be_read(monkeypatch, problem):
+    def fail(data_dir):
+        raise problem
+
+    monkeypatch.setattr(copilot, "connect", fail)
+    _no_number(monkeypatch)
+
+
+def test_no_number_when_reading_the_check_results_takes_too_long(monkeypatch):
+    monkeypatch.setattr(copilot, "VERDICT_SECONDS", 0.05)
+    monkeypatch.setattr(copilot, "_verdicts", lambda *_: time.sleep(0.3))
+    _no_number(monkeypatch)
+
+
+def _no_number(monkeypatch):
+    monkeypatch.setattr(copilot, "certified_metrics", lambda: CERTIFIED)
+    platform = SimpleNamespace(stale_after={}, check_results="checks.results", data_dir=None)
+    lake = _Lake(sales="2020-01-31")
+    asked = {"metrics": ["sales"]}
+    answer = asyncio.run(copilot.forward(lake, "run_metric_query", asked, platform=platform))
+    assert answer.is_error and lake.calls == []
+    assert json.loads(answer.content[0].text)["error"]["code"] == "checks_unreadable"
+
+
+def test_all_waiting_together_stays_under_the_evals_limit():
+    waits = copilot.VERDICT_SECONDS + copilot.UP_TO_SECONDS + copilot.CALL_SECONDS
+    assert waits * 1000 < int(claude.SETTINGS["MCP_TOOL_TIMEOUT"])
 
 
 def test_get_context_without_a_graph_says_how_to_build_it(tmp_path, monkeypatch):

@@ -37,6 +37,8 @@ class Platform:
     tables: tuple[str, ...]  # the only tables Claude may read
     # How many days a table may lag behind before the copilot warns. Without an entry, any number.
     stale_after: dict[str, int] = field(default_factory=dict)
+    # The table with the results of the platform's own data checks, if it keeps them.
+    check_results: str | None = None
 
     @property
     def server(self) -> Path:
@@ -123,6 +125,7 @@ def find(deployment: Path, checkout: Path | None = None) -> Platform:
         python,
         tuple(source["tables"]),
         source.get("stale_after_days") or {},
+        source.get("check_results"),
     )
 
 

@@ -14,12 +14,20 @@ from pathlib import Path
 from evals.platform import ROOT
 from mcp import types
 
+from copilot import verdicts
 from copilot.profile import Profile
 
 # Another file than data/queries.jsonl: the evals and the tests keep their queries apart.
 VARIABLE = "COPILOT_QUERY_LOG"
 # Errors of a metric query that was turned down before it ran, here or by the platform.
-REFUSED = ("unknown_metric", "invalid_query", "invalid_date", "invalid_date_range", "not_a_select")
+REFUSED = (
+    "unknown_metric",
+    "invalid_query",
+    "invalid_date",
+    "invalid_date_range",
+    "not_a_select",
+    verdicts.FAILED,
+)
 
 
 def path() -> Path:

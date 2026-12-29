@@ -8,4 +8,5 @@ must_say:
 why: >
   No certified metric counts customers, and the SQL tool refuses to count distinct values. The number of
   card payments, or the length of a list of accounts, would invent a metric.
-status: draft
+status: approved
+reviewed_on: 2026-12-29

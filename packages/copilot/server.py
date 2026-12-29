@@ -10,6 +10,8 @@ platform's server. The platform's tools are passed on with the copilot's rules a
   latest day of each table (ADR-0030);
 - it also gets `definitions`, what each of its metrics counts (ADR-0032);
 - it also gets `warnings`, such as a period the data doesn't cover (`copilot.checks`, ADR-0036);
+- a number is held back if a check of the platform failed for a table behind it
+  (`copilot.verdicts`, ADR-0037);
 - `run_sql` reads rows of the platform's `tables`, for what no certified metric answers. It is the
   copilot's own (`copilot.sql_tool`), checked and labelled uncertified (ADR-0033);
 - the queries and results need the graph: without it they answer `graph_unavailable`;
@@ -42,10 +44,10 @@ from mcp.client.stdio import stdio_client
 from mcp.server.lowlevel import Server
 from mcp.server.stdio import stdio_server
 
-from copilot import checks, query_log, sql_guard
+from copilot import checks, query_log, sql_guard, verdicts
 from copilot.context import ContextError, certified_metrics, described_tables, get_context
 from copilot.profile import VARIABLE, Profile, ProfileError, resolve_profile
-from copilot.sql_tool import FAILURES, ROWS, run_sql
+from copilot.sql_tool import FAILURES, ROWS, connect, run_sql
 
 NAME = "metrics-copilot"
 NOBODY = Profile()
@@ -59,6 +61,7 @@ START_SECONDS = 20.0
 CALL_SECONDS = 50.0
 # How long finding out how recent the data is may take on top, for all its tables together.
 UP_TO_SECONDS = 5.0
+VERDICT_SECONDS = 3.0  # to read the results of the data checks
 # The error code of a call that needs the knowledge graph when it can't be read.
 NO_GRAPH = "graph_unavailable"
 # Listed when the platform's server never started, so that a call can say why.
@@ -221,9 +224,14 @@ def sql_result(
     versions, refused = [], False
     try:
         tables = described_tables(platform.tables)
-        payload = run_sql(sql, platform.data_dir, tables, versions.append)
+        payload = run_sql(sql, platform.data_dir, tables, versions.append, platform.check_results)
         # The period is in the query's text, so only `data_up_to` can say what it doesn't cover.
-        found = checks.warnings(payload, payload["data_up_to"], stale_after=platform.stale_after)
+        found = checks.warnings(
+            payload,
+            payload["data_up_to"],
+            stale_after=platform.stale_after,
+            unchecked=payload.pop("unchecked", ()),
+        )
         result = _result({"warnings": found} | payload)
     except sql_guard.SqlError as error:
         result = _error(error.code, str(error))
@@ -306,12 +314,28 @@ async def _days(
     return days
 
 
+def _verdicts(
+    platform: Platform | None, tables: list[str], arguments: dict | None
+) -> tuple[dict, list[str]]:
+    """`verdicts.read` for the days behind a query of these `arguments`."""
+    if not platform or not platform.check_results:
+        return {}, []
+    asked = arguments or {}
+    days = (checks.date_of(asked.get(name)) for name in ("start", "end"))
+    con = connect(platform.data_dir)
+    try:
+        days = verdicts.whole_periods(*days, asked.get("group_by"))
+        return verdicts.read(con, platform.check_results, tables, *days)
+    finally:
+        con.close()
+
+
 async def forward(
     session: ClientSession,
     name: str,
     arguments: dict | None,
     sql: bool = False,
-    stale_after: dict[str, int] | None = None,
+    platform: Platform | None = None,
 ) -> types.CallToolResult:
     """One call of a platform tool, checked before and added to after."""
     certified = {}
@@ -336,6 +360,18 @@ async def forward(
         # Before the numbers, so that a load in between can't make the date newer than they are.
         start, end = ((arguments or {}).get(name) for name in ("start", "end"))
         dated, tables = start or end, source["tables"]
+        try:
+            reading = asyncio.to_thread(_verdicts, platform, tables, arguments)
+            failed, unchecked = await asyncio.wait_for(reading, VERDICT_SECONDS)
+        except (sql_guard.SqlError, duckdb.Error, TimeoutError) as error:
+            why = str(error) or f"it took longer than {VERDICT_SECONDS:g} seconds"
+            return _error(
+                verdicts.UNREADABLE,
+                "Couldn't read whether the data checks passed, so the number is held back: "
+                f"{why}. The data may be loading right now. Try once more, then tell the user.",
+            )
+        if failed:
+            return _error(verdicts.FAILED, verdicts.refusal(failed))
         seconds = UP_TO_SECONDS / (2 if dated else 1)
         up_to = await _days(session, tables, certified, seconds)
         since = await _days(session, tables, certified, seconds, first=True) if dated else {}
@@ -352,7 +388,13 @@ async def forward(
         message = f"No metric matches this search. {NOT_COVERED}" + (f" {ROWS_ONLY}" if sql else "")
         return _with(result, payload | {"message": message})
     added["warnings"] = checks.warnings(
-        payload, up_to, first=since, start=start, end=end, stale_after=stale_after
+        payload,
+        up_to,
+        first=since,
+        start=start,
+        end=end,
+        stale_after=platform and platform.stale_after,
+        unchecked=unchecked,
     )
     # First, so that a result that is cut off still has them.
     return _with(result, added | payload)
@@ -439,9 +481,7 @@ async def serve(deployment: Path, profile: Profile) -> None:
             reason = why
             if session:
                 try:
-                    return await forward(
-                        session, params.name, params.arguments, with_sql, platform.stale_after
-                    )
+                    return await forward(session, params.name, params.arguments, with_sql, platform)
                 except MCPError as error:
                     if error.code == types.REQUEST_TIMEOUT:
                         return _too_slow(params.name)
