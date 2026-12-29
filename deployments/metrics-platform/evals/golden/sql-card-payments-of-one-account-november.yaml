@@ -1,0 +1,17 @@
+id: sql-card-payments-of-one-account-november
+question: How much did account acc_20261111_001 pay by card in November 2026?
+category: sql
+behaviour: answer
+reference:
+  sql: >
+    SELECT sum(amount_eur)
+    FROM core_metrics.revenue_events
+    WHERE event_type = 'card_payment' AND account_id = 'acc_20261111_001'
+    AND event_date >= DATE '2026-11-01' AND event_date <= DATE '2026-11-30'
+must_say:
+  - the amount is the sum of this account's card payments
+why: >
+  The certified metric card_payments is a count, and no certified metric can be split by account.
+  The sum of the account's card payments answers it, if the answer says that this is what it added
+  up. It isn't the account's net revenue, which takes off refunds and lost chargebacks.
+status: draft

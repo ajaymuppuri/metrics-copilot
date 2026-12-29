@@ -100,6 +100,7 @@ def test_the_copilot_adds_its_rules_and_the_source_to_the_platform_server(platfo
             sources[name] = payload.pop("source")
             up_to[name] = payload.pop("data_up_to")
             definitions |= payload.pop("definitions")
+            assert isinstance(payload.pop("warnings"), list)
             assert payload == before["structured_content"]
         else:
             assert result == before

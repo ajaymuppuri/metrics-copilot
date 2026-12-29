@@ -9,9 +9,11 @@ platform's server. The platform's tools are passed on with the copilot's rules a
 - a result with numbers gets `source`, the metrics and tables it comes from, and `data_up_to`, the
   latest day of each table (ADR-0030);
 - it also gets `definitions`, what each of its metrics counts (ADR-0032);
+- it also gets `warnings`, such as a period the data doesn't cover (`copilot.checks`, ADR-0036);
 - `run_sql` reads rows of the platform's `tables`, for what no certified metric answers. It is the
   copilot's own (`copilot.sql_tool`), checked and labelled uncertified (ADR-0033);
-- the queries and results need the graph: without it they answer `graph_unavailable`.
+- the queries and results need the graph: without it they answer `graph_unavailable`;
+- each query gets a line in a log (`copilot.query_log`).
 
 Who is asking is settled at startup (`copilot.profile`), never by a tool's parameter. `get_context`
 answers for the asker's team.
@@ -40,12 +42,13 @@ from mcp.client.stdio import stdio_client
 from mcp.server.lowlevel import Server
 from mcp.server.stdio import stdio_server
 
-from copilot import sql_guard
+from copilot import checks, query_log, sql_guard
 from copilot.context import ContextError, certified_metrics, described_tables, get_context
 from copilot.profile import VARIABLE, Profile, ProfileError, resolve_profile
-from copilot.sql_tool import ROWS, run_sql
+from copilot.sql_tool import FAILURES, ROWS, run_sql
 
 NAME = "metrics-copilot"
+NOBODY = Profile()
 # Whether Claude gets `run_sql`: it does if this isn't set, or is "on". Any other value turns it off.
 SQL_VARIABLE = "COPILOT_SQL"
 # The error code of a call that never got an answer from the platform's server.
@@ -101,6 +104,12 @@ UP_TO = (
     "a date. For an A/B test it is the last day a visitor first saw a test, so say it that way; on "
     "its own it is no reason to call the test unsettled or its data old."
 )
+WARNINGS = (
+    "Say everything in a result's `warnings` in the answer, next to the number it is about. Leave "
+    "out only what can't matter: `cut_off` if they asked for the top few, `day_not_over` and "
+    "`data_is_old` if they asked only about days before the one it names. If nothing was found, "
+    "call only a sum or count zero, and only for days the data covers."
+)
 TEAMS = (
     "When get_context gives an `assumption`, state it in the answer. If the user asks for another "
     "team's definition, use that reading and name the team. Never add up or average two teams' "
@@ -128,6 +137,7 @@ Answers questions about business metrics from certified metric definitions. Quer
 {CITE}
 {MEANS}
 {UP_TO}
+{WARNINGS}
 
 Then use list_metrics to search the certified metrics, describe_metric for a definition and the
 exact dimension names, and run_metric_query for numbers (group_by such as metric_time__month;
@@ -136,8 +146,8 @@ metric's `currency`.
 """
 # Added to the platform's descriptions, after FIRST.
 NOTES = {
-    "run_metric_query": f"{NEVER} {CITE} {MEANS} {UP_TO}",
-    "get_experiment_results": f"{CITE} {MEANS} {UP_TO}",
+    "run_metric_query": f"{NEVER} {CITE} {MEANS} {UP_TO} {WARNINGS}",
+    "get_experiment_results": f"{CITE} {MEANS} {UP_TO} {WARNINGS}",
 }
 
 READ_ONLY = types.ToolAnnotations(
@@ -163,7 +173,7 @@ SQL_TOOL = types.Tool(
     name="run_sql",
     description=(
         f"Reads rows of one table with a DuckDB SELECT, at most {ROWS}. {FIRST} {UNCERTIFIED} "
-        f"{CITE} {UP_TO} `column_definitions` says what the columns it read hold.\n\n"
+        f"{CITE} {UP_TO} {WARNINGS} `column_definitions` says what the columns it read hold.\n\n"
         f"{sql_guard.SHAPE} {sql_guard.CALCULATION}"
     ),
     input_schema={
@@ -203,14 +213,25 @@ def context_result(
     return _result(context)
 
 
-def sql_result(arguments: dict | None, platform: Platform) -> types.CallToolResult:
+def sql_result(
+    arguments: dict | None, platform: Platform, profile: Profile = NOBODY
+) -> types.CallToolResult:
+    entry = query_log.Entry(SQL_TOOL.name, arguments, profile)
     sql = str((arguments or {}).get("sql", ""))
+    versions, refused = [], False
     try:
-        return _result(run_sql(sql, platform.data_dir, described_tables(platform.tables)))
+        tables = described_tables(platform.tables)
+        payload = run_sql(sql, platform.data_dir, tables, versions.append)
+        # The period is in the query's text, so only `data_up_to` can say what it doesn't cover.
+        found = checks.warnings(payload, payload["data_up_to"], stale_after=platform.stale_after)
+        result = _result({"warnings": found} | payload)
     except sql_guard.SqlError as error:
-        return _error(error.code, str(error))
+        result = _error(error.code, str(error))
+        refused = error.code not in FAILURES
     except (ContextError, duckdb.Error) as error:
-        return _no_graph(error)
+        result = _no_graph(error)
+    entry.write(result, refused=refused, engine=("duckdb", versions[0]) if versions else None)
+    return result
 
 
 def sql_tool(platform: Platform) -> types.Tool:
@@ -258,8 +279,10 @@ def _with(result: types.CallToolResult, payload: dict) -> types.CallToolResult:
     return changed
 
 
-async def _up_to(session: ClientSession, tables: list[str], certified: dict) -> dict:
-    """The latest day of each of `tables`, or None where that can't be told.
+async def _days(
+    session: ClientSession, tables: list[str], certified: dict, seconds: float, *, first=False
+) -> dict:
+    """The latest day of each of `tables`, or the `first` one, or None where that can't be told.
 
     Asked for each result: the lake can be loaded again while this server runs.
     """
@@ -268,12 +291,12 @@ async def _up_to(session: ClientSession, tables: list[str], certified: dict) -> 
         query = {
             "metrics": [name for name, metric in certified.items() if metric["tables"] == [table]],
             "group_by": ["metric_time__day"],
-            "order_by": ["-metric_time__day"],
+            "order_by": ["metric_time__day" if first else "-metric_time__day"],
             "limit": 1,
         }
         try:
             result = await session.call_tool(
-                "run_metric_query", query, read_timeout_seconds=UP_TO_SECONDS / len(tables)
+                "run_metric_query", query, read_timeout_seconds=seconds / len(tables)
             )
         except MCPError:
             continue
@@ -284,7 +307,11 @@ async def _up_to(session: ClientSession, tables: list[str], certified: dict) -> 
 
 
 async def forward(
-    session: ClientSession, name: str, arguments: dict | None, sql: bool = False
+    session: ClientSession,
+    name: str,
+    arguments: dict | None,
+    sql: bool = False,
+    stale_after: dict[str, int] | None = None,
 ) -> types.CallToolResult:
     """One call of a platform tool, checked before and added to after."""
     certified = {}
@@ -307,7 +334,11 @@ async def forward(
             ]
         source = _source(asked, certified)
         # Before the numbers, so that a load in between can't make the date newer than they are.
-        up_to = await _up_to(session, source["tables"], certified)
+        start, end = ((arguments or {}).get(name) for name in ("start", "end"))
+        dated, tables = start or end, source["tables"]
+        seconds = UP_TO_SECONDS / (2 if dated else 1)
+        up_to = await _days(session, tables, certified, seconds)
+        since = await _days(session, tables, certified, seconds, first=True) if dated else {}
         definitions = {m: text for m in asked if (text := certified[m]["definition"])}
         added = {"source": source, "data_up_to": up_to, "definitions": definitions}
 
@@ -320,6 +351,9 @@ async def forward(
             return result
         message = f"No metric matches this search. {NOT_COVERED}" + (f" {ROWS_ONLY}" if sql else "")
         return _with(result, payload | {"message": message})
+    added["warnings"] = checks.warnings(
+        payload, up_to, first=since, start=start, end=end, stale_after=stale_after
+    )
     # First, so that a result that is cut off still has them.
     return _with(result, added | payload)
 
@@ -391,12 +425,23 @@ async def serve(deployment: Path, profile: Profile) -> None:
         async def call_tool(_context, params) -> types.CallToolResult:
             if params.name == CONTEXT_TOOL.name:
                 return context_result(params.arguments, profile.team, with_sql)
-            reason = why
             if session and with_sql and params.name == SQL_TOOL.name:
-                return await asyncio.to_thread(sql_result, params.arguments, platform)
+                return await asyncio.to_thread(sql_result, params.arguments, platform, profile)
+            logged = (*NUMBERS, *([SQL_TOOL.name] if with_sql else []))
+            if params.name not in logged:
+                return await platform_result(params)
+            entry = query_log.Entry(params.name, params.arguments, profile)
+            result = await platform_result(params)
+            entry.write(result)
+            return result
+
+        async def platform_result(params) -> types.CallToolResult:
+            reason = why
             if session:
                 try:
-                    return await forward(session, params.name, params.arguments, with_sql)
+                    return await forward(
+                        session, params.name, params.arguments, with_sql, platform.stale_after
+                    )
                 except MCPError as error:
                     if error.code == types.REQUEST_TIMEOUT:
                         return _too_slow(params.name)

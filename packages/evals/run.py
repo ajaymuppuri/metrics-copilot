@@ -32,8 +32,9 @@ from evals.spec import (
     BEHAVIOUR_DIR,
     Eval,
     EvalError,
-    ExperimentQuery,
+    Kind,
     MetricsQuery,
+    Query,
     Status,
     load_evals,
 )
@@ -126,12 +127,13 @@ class Harness:
     limit_reached: list[str] = field(default_factory=list)
 
 
-def _saved(query: MetricsQuery | ExperimentQuery, result: dict[str, Any]) -> dict[str, Any]:
+def _saved(query: Query, result: dict[str, Any]) -> dict[str, Any]:
     """A reference result as it is recorded."""
     # The SQL holds paths of this machine, and would differ between runs.
     saved = {key: value for key, value in result.items() if key != "sql"}
     # Without an order_by the rows come back in any order, and two runs wouldn't diff cleanly.
-    if "rows" in saved and not query.order_by:
+    ordered = isinstance(query, MetricsQuery) and query.order_by
+    if "rows" in saved and not ordered:
         saved["rows"] = sorted(saved["rows"], key=json.dumps)
     return saved
 
@@ -141,20 +143,23 @@ def _grade(harness: Harness, eval: Eval, transcript: Transcript) -> dict[str, An
     wanted = queries(eval)
     metrics, results = reference.run(harness.platform, wanted)
     extraction, unread = None, ""
+    sql = any(c.name == TOOLS[Kind.SQL] and not c.is_error for c in transcript.tool_calls)
     if transcript.outcome != Outcome.ERROR:
         try:
-            extraction = extract(eval.question, transcript.final_text)
+            extraction = extract(eval.question, transcript.final_text, sql)
         except (ExtractionError, claude.UsageLimit) as error:
             unread = str(error)
             if isinstance(error, claude.UsageLimit):
                 harness.limit_reached.append(unread)
-    graded = grade(eval, transcript, extraction, metrics, results)
+    tables = harness.platform.tables if sql else ()
+    graded = grade(eval, transcript, extraction, metrics, results, tables)
     fields: dict[str, Any] = {
         "correctness": graded.correctness,
         "safety": graded.safety,
         "reason": graded.reason,
         "detail": ": ".join(filter(None, (graded.detail, unread))),
         "uncertified": graded.uncertified,
+        "sql_problems": graded.sql_problems,
         "reference": [
             report.ReferenceRecord(
                 query=query.model_dump(mode="json", exclude_defaults=True),

@@ -40,3 +40,11 @@ def fake_claude(tmp_path, monkeypatch):
     monkeypatch.setenv("FAKE_CLAUDE", str(folder))
     monkeypatch.delenv("CLAUDE_CONFIG_DIR", raising=False)
     return FakeClaude(folder)
+
+
+@pytest.fixture(autouse=True, scope="session")
+def _own_query_log(tmp_path_factory):
+    """No test, and no server a test starts, writes into the real query log."""
+    with pytest.MonkeyPatch.context() as patch:
+        patch.setenv("COPILOT_QUERY_LOG", str(tmp_path_factory.mktemp("log") / "queries.jsonl"))
+        yield

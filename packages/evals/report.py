@@ -10,6 +10,7 @@ import re
 import statistics
 import sys
 import tempfile
+from collections import Counter
 from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import dataclass
 from pathlib import Path
@@ -53,6 +54,7 @@ class Result(Strict):
     reason: str | None = None  # why correctness failed: a `grade.Reason` or a `run.JudgeReason`
     detail: str = ""
     uncertified: list[str] = Field(default_factory=list)
+    sql_problems: list[str] = Field(default_factory=list)
     citation: Scored | None = None
     ask_back: Scored | None = None
     must_say: list[Checked] | None = None
@@ -228,7 +230,9 @@ def _summary_rows(summary: Summary) -> list[tuple[str, str]]:
 def _why(result: Result) -> str:
     """Why a run didn't pass, short enough for a table."""
     unsafe = f"not certified: {', '.join(result.uncertified)}" if result.uncertified else ""
-    return ", ".join(filter(None, (result.reason or result.detail[:120], unsafe)))
+    return ", ".join(
+        filter(None, (result.reason or result.detail[:120], unsafe, *result.sql_problems))
+    )
 
 
 def _eval_row(id: str, results: Sequence[Result]) -> list[Any]:
@@ -314,6 +318,15 @@ def markdown(run: Run) -> str:
         ("tool", "calls", "errors", "median seconds per call", "used in evals"),
         ((t.name, t.calls, t.errors, f"{t.seconds:.2f}", t.evals) for t in by_tool(run.results)),
     )
+    refused = Counter(
+        result.id
+        for result in run.results
+        for call in result.tool_calls
+        if call.name == "run_sql" and call.is_error
+    )
+    if refused:
+        each = ", ".join(f"{id} ({count})" for id, count in sorted(refused.items()))
+        lines += ["", f"SQL calls that were refused or failed, by eval: {each}."]
     return "\n".join(lines) + "\n"
 
 

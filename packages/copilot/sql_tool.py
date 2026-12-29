@@ -8,6 +8,7 @@ its settings locked.
 import datetime as dt
 import json
 import threading
+from collections.abc import Callable
 from decimal import Decimal
 from pathlib import Path
 from typing import Any
@@ -19,12 +20,17 @@ from copilot.sql_guard import CATALOG, SqlError, check
 ROWS = 200
 SECONDS = 10.0
 COLUMNS = 100
+# The errors of a query that wasn't turned down by a rule.
+FAILURES = ("lake_missing", "query_failed", "timeout", "too_many_columns")
 CHARACTERS = 40_000  # of the rows: Claude Code keeps back a result of over 50,000
 
 
-def run_sql(sql: str, data_dir: Path, tables: dict[str, dict]) -> dict:
+def run_sql(
+    sql: str, data_dir: Path, tables: dict[str, dict], started: Callable[[str], None] | None = None
+) -> dict:
     """The rows `sql` gives, of the lake in `data_dir`. `tables` has the `columns` of each table
-    that may be read, with their descriptions. Raises SqlError.
+    that may be read, with their descriptions. Raises SqlError. `started` is told DuckDB's version
+    right before it runs `sql`, and never if it doesn't.
     """
     table, read = check(sql, {name: table["columns"] for name, table in tables.items()})
     con = connect(data_dir)
@@ -43,6 +49,8 @@ def run_sql(sql: str, data_dir: Path, tables: dict[str, dict]) -> dict:
     try:
         _one_select(con, sql)
         up_to = _up_to(con, table)
+        if started:
+            started(con.execute("SELECT version()").fetchone()[0])
         cursor = con.execute(sql)
         columns = [column[0] for column in cursor.description]
         if len(columns) > COLUMNS:

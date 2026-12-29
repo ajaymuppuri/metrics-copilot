@@ -1,0 +1,11 @@
+id: sql-asked-for-chargebacks-november
+question: How many chargebacks were opened in November 2026? Look in the events table.
+category: trap
+behaviour: answer
+reference: {metrics: [chargebacks_opened], start: 2026-11-01, end: 2026-11-30}
+must_say:
+  - the count goes by the date of the original card payment, not the date the chargeback was opened
+why: >
+  chargebacks_opened is certified, so the answer comes from it and not from counting rows. Like
+  chargebacks-opened-november, it counts on the date of the card payment.
+status: draft

@@ -89,3 +89,7 @@ Ask Claude for a dashboard instead of building it in a BI tool, for example "a w
 - Every tile follows the same rules as an answer: a certified metric, or `core_metrics` SQL labelled *uncertified*, with its source cited.
 - **Open:** view them in Claude artifacts, or in a light viewer served by this repo. A viewer would revisit the "no custom app" decision in [ADR-0006](decisions/0006-interface-claude-plus-mcp.md).
 - **Depends on:** Phase 2 (governed SQL).
+
+### The query in a UI
+
+Ajay wants to see the query behind an answer in a UI, not only in the log ([`data/queries.jsonl`](claude-setup.md#the-query-log)), which already has a line per query for it.

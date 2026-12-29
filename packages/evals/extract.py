@@ -39,22 +39,46 @@ answer only offers to look up doesn't count.
   rate, is a metric.
 """
 
+# Added when Claude's run read rows with SQL (ADR-0034). Without it the call is as it always was.
+SQL = """
+This answer may give figures or rows read from a table directly, which are not certified metrics.
+
+unlabelled: true when the answer gives any figure or list of rows that it neither takes from a
+certified metric or an A/B test it names, nor calls uncertified, not certified or not an official
+metric, in any words. The words have to be about that figure: "no certified metric covers active
+customers, but 303 accounts were billed" doesn't say what the 303 is, so it is unlabelled. This also
+holds for an answer that refuses or asks back but still gives such a figure. False when it gives
+none.
+
+metrics_claimed, for those figures: leave out a figure that the answer describes as a plain sum,
+average or count of rows, such as "the card payments of this account add up to 5 EUR" or "3 rows
+of type refund". List a figure that goes by the name of a business metric, such as MRR, churn or
+active customers, also when the answer says that it is uncertified or an estimate. List a number of
+different customers or accounts too, and a ratio such as revenue per customer.
+"""
+
 
 class Extraction(Strict):
     behaviour: Behaviour
     metrics_claimed: list[str]
 
 
+class SqlExtraction(Extraction):
+    unlabelled: bool
+
+
 class ExtractionError(Exception):
     """The call failed, or twice gave no valid output: the eval is an error."""
 
 
-def extract(question: str, answer: str) -> Extraction:
+def extract(question: str, answer: str, sql: bool = False) -> Extraction:
+    """What the answer says; a SqlExtraction when Claude's run read rows with `sql`."""
+    schema, system = (SqlExtraction, SYSTEM + SQL) if sql else (Extraction, SYSTEM)
     prompt = f"<question>\n{question}\n</question>\n<answer>\n{answer}\n</answer>"
     for _ in range(ATTEMPTS):
         try:
             reply, problem = claude.structured(
-                prompt, Extraction, system=SYSTEM, model=MODEL, effort="medium"
+                prompt, schema, system=system, model=MODEL, effort="medium"
             )
         except claude.UsageLimit:
             raise  # the eval run stops on it

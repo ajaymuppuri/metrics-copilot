@@ -16,3 +16,8 @@ tables:
   - core_metrics.revenue_events
   - core_metrics.daily_revenue
   - core_metrics.experiment_visitors
+# The copilot warns when a table's latest day is more than this many days ago (ADR-0036). Only for
+# tables that get rows every day: an A/B test that has ended gets no new visitors.
+stale_after_days:
+  core_metrics.revenue_events: 2
+  core_metrics.daily_revenue: 2

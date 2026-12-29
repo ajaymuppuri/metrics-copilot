@@ -10,6 +10,7 @@ import sys
 from pathlib import Path
 
 import pytest
+from copilot import query_log
 from copilot import server as copilot
 from mcp import ClientSession, MCPError, StdioServerParameters, types
 from mcp.client.stdio import stdio_client
@@ -23,7 +24,10 @@ async def _ask(deployment, checkout):
     params = StdioServerParameters(
         command=sys.executable,
         args=[copilot.__file__, str(deployment)],
-        env={"METRICS_PLATFORM_DIR": str(checkout)},
+        env={
+            "METRICS_PLATFORM_DIR": str(checkout),
+            query_log.VARIABLE: str(checkout.parent / "queries.jsonl"),
+        },
     )
     async with stdio_client(params) as streams, ClientSession(*streams) as session:
         instructions = (await session.initialize()).instructions
@@ -46,6 +50,9 @@ def test_every_tool_says_what_to_run_when_the_platform_is_not_there(tmp_path):
         assert error["code"] == copilot.UNAVAILABLE
         assert "No metrics checkout" in error["message"]
         assert "Run `make install` and `make lake`" in error["message"]
+    lines = [json.loads(line) for line in (tmp_path / "queries.jsonl").read_text().splitlines()]
+    assert [line["tool"] for line in lines] == [*copilot.NUMBERS, "run_sql"]
+    assert {(line["status"], line["error"]) for line in lines} == {("failed", copilot.UNAVAILABLE)}
 
 
 # The platform's server: it answers up to the request named in its argument, then hangs.
@@ -77,7 +84,7 @@ from copilot.profile import Profile
 from mcp import StdioServerParameters
 
 server.START_SECONDS, server.CALL_SECONDS = map(float, sys.argv[3:])
-platform = SimpleNamespace(python=sys.executable, server=sys.argv[1], env=dict)
+platform = SimpleNamespace(python=sys.executable, server=sys.argv[1], env=dict, stale_after={})
 server.find = lambda deployment: platform
 server.StdioServerParameters = lambda command, args, env: StdioServerParameters(
     command=command, args=[*args, sys.argv[2]]
@@ -172,7 +179,7 @@ def _numbers(monkeypatch, lake, metric="sales", tool="run_metric_query"):
     answer = asyncio.run(copilot.forward(lake, tool, arguments))
     assert not answer.is_error
     payload = json.loads(answer.content[0].text)
-    assert list(payload) == ["source", "data_up_to", "definitions", "rows"]
+    assert list(payload) == ["source", "data_up_to", "definitions", "warnings", "rows"]
     named = metric if tool == "run_metric_query" else "visits"
     definition = CERTIFIED[named]["definition"]
     assert payload["definitions"] == ({named: definition} if definition else {})
@@ -207,10 +214,43 @@ def test_numbers_come_without_a_date_when_it_cannot_be_told(monkeypatch, day):
     assert _numbers(monkeypatch, lake, "both") == {"m.sales": None, "m.visits": "2026-11-04"}
 
 
-@pytest.mark.parametrize("rule", [copilot.UP_TO, copilot.MEANS], ids=["up to", "means"])
+RULES = {"up to": copilot.UP_TO, "warnings": copilot.WARNINGS, "means": copilot.MEANS}
+
+
+@pytest.mark.parametrize("rule", RULES.values(), ids=RULES)
 def test_claude_is_told_what_to_say_with_a_number(rule):
     assert rule in copilot.INSTRUCTIONS
     assert all(rule in copilot.NOTES[name] for name in copilot.NUMBERS)
+    # A result of SQL has no metric's definition.
+    assert (rule in copilot.SQL_TOOL.description) == (rule != copilot.MEANS)
+
+
+@pytest.mark.parametrize(
+    ("arguments", "codes"),
+    [
+        ({}, ["data_is_old"]),
+        ({"start": "2020-01-01"}, ["starts_before_data", "data_is_old"]),
+        ({"start": "2020-01-02", "end": "2020-01-31"}, []),
+        ({"end": "2020-02-01"}, ["ends_after_data", "data_is_old"]),
+        ({"end": "2020-01-01"}, ["starts_before_data"]),
+        ({"start": "2020-02-01"}, ["ends_after_data", "data_is_old"]),
+    ],
+)
+def test_a_metric_query_gets_the_warnings_of_its_period(monkeypatch, arguments, codes):
+    class Lake(_Lake):
+        async def call_tool(self, name, arguments, read_timeout_seconds):
+            self.days["sales"] = (
+                "2020-01-02" if arguments.get("order_by") == ["metric_time__day"] else "2020-01-31"
+            )
+            return await super().call_tool(name, arguments, read_timeout_seconds)
+
+    lake = Lake()
+    monkeypatch.setattr(copilot, "certified_metrics", lambda: CERTIFIED)
+    arguments = {"metrics": ["sales"]} | arguments
+    limits = {"m.sales": 2}
+    answer = asyncio.run(copilot.forward(lake, "run_metric_query", arguments, stale_after=limits))
+    assert [w["code"] for w in json.loads(answer.content[0].text)["warnings"]] == codes
+    assert sum(lake.limits) * 1000 < int(claude.SETTINGS["MCP_TOOL_TIMEOUT"])
 
 
 def test_get_context_without_a_graph_says_how_to_build_it(tmp_path, monkeypatch):

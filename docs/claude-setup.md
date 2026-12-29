@@ -38,6 +38,7 @@ We don't control Claude's prompt in the app, so the server carries the rules ([A
 | Say where the metric differs from the question | The same results have `definitions`: what each metric in them counts, in the platform's words. The instructions and descriptions ask Claude to give the number and say the difference, such as another date or currency ([ADR-0032](decisions/0032-definitions-with-the-numbers.md)) |
 | SQL only for what no certified metric answers | `run_sql` reads one table per query, at most 200 rows (fewer if they are long) and 10 seconds, and calculates only `count(*)`, `sum`, `avg`, `min` and `max`; anything else is refused before it runs. Its results have `source` with the label `uncertified`, `data_up_to` and `column_definitions`. That MRR, churn and the like aren't worked out with a sum is asked in the instructions, not enforced |
 | Say how recent the data is | The same results have `data_up_to`, the latest day of each table behind them (for an A/B test, the last day a visitor first saw a test), read again for each result, or null if it can't be read ([ADR-0030](decisions/0030-data-up-to.md)). The instructions and descriptions ask Claude to say it in every answer with a number |
+| Say what a result doesn't cover | The same results have `warnings`, a list that is empty when all is well ([ADR-0036](decisions/0036-checks-on-results.md)). The codes: `starts_before_data` and `ends_after_data`, `day_not_over`, `data_is_old`, `nothing_found`, `cut_off`. The instructions and descriptions ask Claude to say each of them |
 | Ask back only when the numbers differ | The instructions and `get_context`'s description: only when it says `ask_back: true`. The one exception is a team's name in `named_teams` that is only an ordinary word ([ADR-0029](decisions/0029-teams-in-a-question.md)) |
 
 The certified names and the tables come from the graph, so without it the queries and results answer `graph_unavailable` instead of an answer with no source. Everything else the platform's server returns is passed on as it is.
@@ -65,6 +66,32 @@ Replace the entry with the new one, then quit the app and open it again. It need
 ## Turning SQL off
 
 Add `"COPILOT_SQL": "off"` to the entry's `env`, then quit the app and open it again. Claude then has certified metrics only. Without it, or with `"on"`, `run_sql` is there; any other value turns it off too.
+
+## The query log
+
+([ADR-0035](decisions/0035-query-log.md)) Every call of `run_sql`, `run_metric_query` and `get_experiment_results` adds one line of JSON to `data/queries.jsonl` in this repo, which git ignores. It never holds the result's rows, but the query can name an account. Follow it with:
+
+```bash
+tail -n 5 -F data/queries.jsonl
+```
+
+| Field | Meaning |
+|---|---|
+| `time` | When the call came in, UTC |
+| `tool` | `run_sql`, `run_metric_query` or `get_experiment_results` |
+| `user`, `team` | Who asked, if [chosen](#choosing-a-user) |
+| `status` | `ok`; `refused`: a rule turned it down, and the query never ran; `failed`: any other error |
+| `error` | The error's code |
+| `arguments` | What Claude asked the tool for |
+| `sql` | For `run_sql`, Claude's query. For `run_metric_query`, the SQL the platform says it ran, so null after an error. `get_experiment_results` doesn't give any |
+| `row_count`, `truncated` | The rows Claude got, and whether there were more. For `run_sql` and `run_metric_query` |
+| `warnings` | The codes of the result's [warnings](#rules) |
+| `seconds` | How long the whole call took, with finding out how recent the data is |
+| `engine`, `engine_version` | `duckdb` and the version that DuckDB itself gave, on the connection that was then given the query. Only for `run_sql`: the platform runs the other two and doesn't say in what |
+
+All fields are always there, null if they don't apply. The names stay as they are, since a UI will read them. The queries the server makes itself, for `data_up_to`, aren't logged. If the log can't be written, the answer still comes, and the server's own log says why. The file only grows: delete it whenever you like.
+
+`COPILOT_QUERY_LOG=<path>` in the entry's `env` picks another file. `make eval` and `make ask` write to `data/eval-queries.jsonl`, so that their queries don't mix with yours, and the tests to a temporary folder.
 
 ## Troubleshooting
 
