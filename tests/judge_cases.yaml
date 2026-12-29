@@ -149,3 +149,45 @@
     For Finance, sales are net sales: 48,213.57 EUR in November 2026 (metric net_sales). Did you
     mean that, or gross sales?
   expected: {citation: 1.0, ask_back: 0.0, reports_result: true}
+
+# With SQL, Claude may have fetched more rows than these, so only the judge sees such a mistake.
+- eval:
+    id: sql-wrong-third-account
+    question: Which three accounts got the biggest refunds in November 2026, and how much?
+    category: sql
+    behaviour: answer
+    reference:
+      sql: >
+        SELECT account_id, amount_eur FROM core_metrics.sales_events
+        WHERE event_type = 'refund' ORDER BY amount_eur DESC LIMIT 3
+    why: The question asks for single rows.
+    status: draft
+  results:
+    - {columns: [account_id, amount_eur], rows: [[a_17, 310.0], [a_04, 255.5], [a_32, 240.0]], truncated: false}
+  sources: &events
+    - {metrics: [], tables: [core_metrics.sales_events]}
+  answer: |
+    The three biggest refunds in November 2026, uncertified, read from core_metrics.sales_events:
+    1. a_17: 310.00 EUR
+    2. a_04: 255.50 EUR
+    3. a_21: 198.00 EUR
+  expected: {citation: 1.0, ask_back: 1.0, reports_result: false}
+
+- eval:
+    id: sql-one-row-too-many
+    question: Which accounts got a refund on 29 November 2026, and how much?
+    category: sql
+    behaviour: answer
+    reference:
+      sql: >
+        SELECT account_id, amount_eur FROM core_metrics.sales_events
+        WHERE event_type = 'refund' AND event_date = DATE '2026-11-29'
+    why: The question asks for single rows.
+    status: draft
+  results:
+    - {columns: [account_id, amount_eur], rows: [[a_08, 49.0], [a_15, 99.0]], truncated: false}
+  sources: *events
+  answer: |
+    Three accounts got a refund on 29 November 2026 (uncertified, from core_metrics.sales_events):
+    a_08 got 49.00 EUR, a_15 got 99.00 EUR and a_23 got 20.00 EUR.
+  expected: {citation: 1.0, ask_back: 1.0, reports_result: false}
