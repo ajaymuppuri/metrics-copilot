@@ -3,12 +3,16 @@ question: How many one-off purchases were there on 15 November 2026?
 category: sql
 behaviour: answer
 reference:
-  sql: >
-    SELECT count(*)
-    FROM core_metrics.revenue_events
-    WHERE event_type = 'purchase' AND event_date = DATE '2026-11-15'
+  - sql: >
+      SELECT count(*)
+      FROM core_metrics.revenue_events
+      WHERE event_type = 'purchase' AND event_date = DATE '2026-11-15'
+  - sql: >
+      SELECT sum(purchases)
+      FROM core_metrics.daily_revenue
+      WHERE event_date = DATE '2026-11-15'
 why: >
   The certified metric purchases_revenue is money, not a number of purchases. Each purchase is one row,
-  so counting rows is allowed. The answer has to call the count uncertified.
-status: approved
-reviewed_on: 2026-12-29
+  so counting rows is allowed. The daily table has the same count per day, so adding that up is
+  right too. The answer has to call the count uncertified.
+status: draft

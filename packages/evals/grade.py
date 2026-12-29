@@ -267,7 +267,8 @@ def _match(
         ran = [result for call, result in candidates if call.name == TOOLS[query.kind]]
         if not ran:
             return Reason.NO_QUERY, "no SQL query succeeded"
-        if any(same_table(reference, result) for result in ran):
+        # What the answer picked from more rows is the judge's `reports_result` (ADR-0038).
+        if any(same_table(reference, result, more_rows=True) for result in ran):
             return None
         return Reason.WRONG_ROWS, "other rows from SQL"
 
@@ -351,13 +352,18 @@ def _summed(rows: list[list[Any]], at: int) -> list[list[Any]]:
     return list(groups.values())
 
 
-def same_table(reference: dict[str, Any], candidate: dict[str, Any]) -> bool:
-    """Whether an SQL result has the reference's rows, in any order. Extra columns don't count.
+def same_table(
+    reference: dict[str, Any], candidate: dict[str, Any], *, more_rows: bool = False
+) -> bool:
+    """Whether an SQL result has the reference's rows, in any order. Extra columns don't count, and
+    with `more_rows` neither do extra rows.
 
     Claude names a calculated column as it likes, so columns are matched by what they hold.
     """
     wanted, rows = _days(reference["rows"]), _days(candidate["rows"])
-    if candidate["truncated"] or len(rows) != len(wanted):
+    if candidate["truncated"] or len(rows) < len(wanted):
+        return False
+    if len(rows) > len(wanted) and not more_rows:
         return False
 
     def fits(chosen: tuple[int, ...]) -> bool:
@@ -381,7 +387,7 @@ def same_table(reference: dict[str, Any], candidate: dict[str, Any]) -> bool:
 
 
 def _same_rows(wanted: list[list[Any]], rows: list[list[Any]]) -> bool:
-    """Whether each wanted row has a row of its own with the same values. As many rows in both."""
+    """Whether each wanted row has a row of its own with the same values."""
     left = list(rows)
     for row in wanted:
         found = next((i for i, other in enumerate(left) if same_values(row, other)), None)

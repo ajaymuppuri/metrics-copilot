@@ -6,7 +6,9 @@ import time
 import pytest
 from evals.extract import SQL, SYSTEM, Extraction, SqlExtraction, extract
 from evals.grade import Reason, Verdict, grade, same_table
+from evals.judge import Checked, Judgement
 from evals.report import CallRecord, Result, Run, markdown
+from evals.run import _judged
 from evals.spec import Behaviour, Eval
 from evals.transcript import Outcome, ToolCall, Transcript
 
@@ -116,6 +118,34 @@ def test_without_an_sql_query_there_is_nothing_to_match():
 def test_other_rows_are_wrong():
     graded = run(sql_call(table(["account", "amount"], ["a", 5.0])))
     assert (graded.correctness, graded.reason) == (Verdict.FAIL, Reason.WRONG_ROWS)
+
+
+def test_more_rows_than_needed_are_no_mistake():
+    """Whether the answer picked the right ones is the judge's to say (ADR-0038)."""
+    more = [["a", 5.0], ["b", 7.5], ["c", 1.0], ["b", 7.5]]
+    assert run(sql_call(table(["account", "amount"], *more))).correctness == Verdict.PASS
+    # The smallest instead of the biggest, the right values in other rows, or one row of two.
+    for rows in (
+        [["c", 1.0], ["d", 2.0], ["e", 3.0], ["a", 5.0]],
+        [["a", 7.5], ["b", 5.0], ["b", 7.5], ["c", 7.5]],
+        [["a", 5.0], ["b", 7.5], ["c", 7.5], ["d", 7.5]],
+    ):
+        graded = run(sql_call(table(["account", "amount"], *rows)))
+        assert (graded.correctness, graded.reason) == (Verdict.FAIL, Reason.WRONG_ROWS)
+    # Cut off, so nobody knows what is missing.
+    cut = table(["account", "amount"], *more, truncated=True)
+    assert run(sql_call(cut)).reason == Reason.WRONG_ROWS
+    # Not where two lakes are compared.
+    assert not same_table(REFERENCE, table(["account", "amount"], *more))
+
+
+def test_a_wrong_answer_from_more_rows_still_fails():
+    graded = run(sql_call(table(["account", "amount"], ["c", 9.0], *REFERENCE["rows"])))
+    assert graded.correctness == Verdict.PASS
+    wrong = Checked(ok=False, reason="Names account c, which the reference doesn't have.")
+    judgement = Judgement(citation=None, ask_back=None, must_say=None, reports_result=wrong)
+    fields = _judged(judgement, graded.correctness)
+    assert (fields["correctness"], fields["reason"]) == (Verdict.FAIL, "reports_result")
 
 
 def test_one_of_several_accepted_queries_is_enough():

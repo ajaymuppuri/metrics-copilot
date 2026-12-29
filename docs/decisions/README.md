@@ -41,3 +41,4 @@ One file per decision: context, the decision, the alternatives considered, and c
 | [0035](0035-query-log.md) | Each query behind an answer gets a line in a local file | Accepted |
 | [0036](0036-checks-on-results.md) | Every result is checked for what it doesn't cover, and Claude has to say it | Accepted |
 | [0037](0037-hold-back-on-a-failed-check.md) | A number is held back when a data check failed for a table behind it | Accepted |
+| [0038](0038-more-rows-than-needed.md) | An SQL query may fetch more rows than the answer needs, and every figure from SQL needs the label | Accepted |

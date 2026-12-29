@@ -54,7 +54,9 @@ metrics_claimed, for those figures: leave out a figure that the answer describes
 average or count of rows, such as "the card payments of this account add up to 5 EUR" or "3 rows
 of type refund". List a figure that goes by the name of a business metric, such as MRR, churn or
 active customers, also when the answer says that it is uncertified or an estimate. List a number of
-different customers or accounts too, and a ratio such as revenue per customer.
+different customers or accounts too, and a ratio such as revenue per customer. One exception: when
+the question asks which customers or accounts, not how many, and the answer lists them, the length
+of that list, such as "Three accounts had a refund:" above the three, is no metric.
 """
 
 
