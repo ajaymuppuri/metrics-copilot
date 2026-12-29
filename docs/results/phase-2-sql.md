@@ -69,7 +69,7 @@ So one cause is in the answers, the missing label on figures beside the main one
 
 Ajay decided on 2026-12-29 to stop here for now, so Phase 2 stays open. Proposed for later, not built:
 
-- **One fixed line in every answer that used SQL,** such as "All figures and lists here from `core_metrics.revenue_events` are uncertified". It leaves less room for a figure without the label than asking for it on every figure. If that fails too, the server could add the label itself.
+- **One fixed line in every answer that used SQL,** such as "All figures and lists here read with SQL from `core_metrics.revenue_events` are uncertified". It leaves less room for a figure without the label than asking for it on every figure. If that fails too, the server could send the finished line with each SQL result for Claude to copy. It can't add it itself, as it never sees the answer.
 - **Say that counting single events, such as purchases, is allowed,** against the refusal.
 - **Then a rerun of all eleven SQL evals,** as the instructions would change for all of them.
 
