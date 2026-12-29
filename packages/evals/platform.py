@@ -11,7 +11,7 @@ import os
 import subprocess
 import sys
 import warnings
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
@@ -35,6 +35,8 @@ class Platform:
     data_dir: Path  # the folder of the lake
     python: Path  # the checkout's own Python
     tables: tuple[str, ...]  # the only tables Claude may read
+    # How many days a table may lag behind before the copilot warns. Without an entry, any number.
+    stale_after: dict[str, int] = field(default_factory=dict)
 
     @property
     def server(self) -> Path:
@@ -114,7 +116,14 @@ def find(deployment: Path, checkout: Path | None = None) -> Platform:
         warnings.warn(
             f"{checkout} is at {commit[:7]}, not the pinned {source['commit'][:7]}", stacklevel=2
         )
-    return Platform(checkout, commit, data_dir, python, tuple(source["tables"]))
+    return Platform(
+        checkout,
+        commit,
+        data_dir,
+        python,
+        tuple(source["tables"]),
+        source.get("stale_after_days") or {},
+    )
 
 
 # The latest day any certified metric has a row for.

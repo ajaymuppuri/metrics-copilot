@@ -54,6 +54,7 @@ class Entry:
                 "sql": payload.get("sql", self.arguments.get("sql")),
                 "row_count": len(payload["rows"]) if "rows" in payload else None,
                 "truncated": payload.get("truncated"),
+                "warnings": [w["code"] for w in payload.get("warnings", [])],
                 "seconds": round(time.perf_counter() - self.start, 3),
                 "engine": name,
                 "engine_version": version,
