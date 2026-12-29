@@ -20,6 +20,8 @@ from copilot.sql_guard import CATALOG, SqlError, check
 ROWS = 200
 SECONDS = 10.0
 COLUMNS = 100
+# The errors of a query that wasn't turned down by a rule.
+FAILURES = ("lake_missing", "query_failed", "timeout", "too_many_columns")
 CHARACTERS = 40_000  # of the rows: Claude Code keeps back a result of over 50,000
 
 

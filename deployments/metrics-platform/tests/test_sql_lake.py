@@ -49,7 +49,7 @@ def use_graph(graph, monkeypatch):
 def log(tmp_path, monkeypatch):
     """Reads the lines of the query log, which is a new one for each test."""
     path = tmp_path / "logs" / "queries.jsonl"
-    monkeypatch.setattr(query_log, "PATH", path)
+    monkeypatch.setenv(query_log.VARIABLE, str(path))
     return lambda: [json.loads(line) for line in path.read_text().splitlines()]
 
 
@@ -248,8 +248,20 @@ def test_the_log_says_what_ran_in_duckdb_and_what_was_refused(platform, log, mon
         patch.setattr(sql_tool, "SECONDS", 0.3)
         copilot.sql_result({"sql": SLOW}, platform)
     copilot.sql_result({"sql": good}, replace(platform, data_dir=Path("/nowhere")))
+    # Finding the latest day can fail too, and then nothing was turned down.
+    for error in (duckdb.IOException("broken"), duckdb.InterruptException("late")):
+        with monkeypatch.context() as patch:
 
-    [ok, refused, failed, two, slow, no_lake] = log()
+            def up_to(con, table, error=error):
+                if isinstance(error, duckdb.InterruptException):
+                    con.execute(SLOW)
+                raise error
+
+            patch.setattr(sql_tool, "_up_to", up_to)
+            patch.setattr(sql_tool, "SECONDS", 0.3)
+            copilot.sql_result({"sql": good}, platform)
+
+    [ok, refused, failed, two, slow, no_lake, broken, late] = log()
     assert ok.pop("time").endswith("+00:00")
     assert 0 < ok.pop("seconds") < 10
     assert isinstance(ok.pop("warnings"), list)  # they depend on today
@@ -278,6 +290,8 @@ def test_the_log_says_what_ran_in_duckdb_and_what_was_refused(platform, log, mon
     assert end(two) == ("refused", "not_a_select", None)
     assert end(slow) == ("failed", "timeout", "duckdb")
     assert end(no_lake) == ("failed", "lake_missing", None)
+    assert end(broken) == ("failed", "query_failed", None)
+    assert end(late) == ("failed", "timeout", None)
     assert all(line.keys() == refused.keys() for line in log())
 
 
@@ -285,20 +299,27 @@ def test_the_log_has_the_platforms_queries_too(platform, graph, tmp_path):
     path = tmp_path / "served.jsonl"
     code = (
         "import sys; sys.path.insert(0, sys.argv[1]); from pathlib import Path; "
-        "from copilot import context, query_log, server; context.GRAPH = Path(sys.argv[2]); "
-        "query_log.PATH = Path(sys.argv[3]); server.main(sys.argv[4:])"
+        "from copilot import context, server; context.GRAPH = Path(sys.argv[2]); "
+        "server.main(sys.argv[3:])"
     )
     server = mcp_server("copilot", DEPLOYMENT, platform)
     packages = Path(copilot.__file__).parents[1]
-    args = ["-c", code, str(packages), str(graph), str(path), *server.args[1:]]
+    args = ["-c", code, str(packages), str(graph), *server.args[1:]]
     params = StdioServerParameters(
-        command=server.command, args=args, env=dict(os.environ) | server.env
+        command=server.command,
+        args=args,
+        env=os.environ | server.env | {query_log.VARIABLE: str(path)},
     )
     calls = [
         ("run_metric_query", {"metrics": ["refunds"]}),
         ("run_metric_query", {"metrics": ["mrr"]}),
         ("run_metric_query", {"metrics": ["refunds"], "group_by": ["nope"]}),
-        ("get_experiment_results", {"experiment": "nope"}),
+        ("run_metric_query", {"metrics": ["refunds"], "start": "soon"}),
+        (
+            "get_experiment_results",
+            {"experiment": "pricing_button_text", "start": "2026-12-01", "end": "2026-11-01"},
+        ),
+        ("get_experiment_results", {"experiment": "nope", "sql": "SELECT 1"}),
         ("get_experiment_results", {}),
         ("run_sql", {"sql": f"SELECT count(*) FROM {EVENTS}"}),
         ("list_metrics", {}),
@@ -313,26 +334,29 @@ def test_the_log_has_the_platforms_queries_too(platform, graph, tmp_path):
 
     results = asyncio.run(ask())
     lines = [json.loads(line) for line in path.read_text().splitlines()]
-    assert [(line["tool"], line["arguments"]) for line in lines] == calls[:6]
+    assert [(line["tool"], line["arguments"]) for line in lines] == calls[:8]
     assert [(line["status"], line["error"]) for line in lines] == [
         ("ok", None),
         ("refused", "unknown_metric"),
         ("refused", "invalid_query"),
+        ("refused", "invalid_date"),
+        ("refused", "invalid_date_range"),
         ("failed", "unknown_experiment"),
         ("failed", "tool_error"),
         ("ok", None),
     ]
     assert lines[0]["sql"] == json.loads(results[0].content[0].text)["sql"]
     assert (lines[0]["row_count"], lines[0]["truncated"]) == (1, False)
+    assert [line["sql"] for line in lines[1:7]] == [None] * 6
     # The platform doesn't say what it ran the query in.
-    assert [line["engine"] for line in lines] == [None] * 5 + ["duckdb"]
+    assert [line["engine"] for line in lines] == [None] * 7 + ["duckdb"]
 
 
 def test_results_say_what_they_dont_cover(platform, events, log):
     nothing = f"SELECT event_id FROM {EVENTS} WHERE event_type = 'none'"
     calls = [
         ({"start": "2020-01-01", "end": "2020-01-31"}, {"starts_before_data", "nothing_found"}),
-        ({"start": "2020-01-01", "end": "2999-12-31"}, {"starts_before_data", "ends_after_data"}),
+        ({"start": "2020-01-01", "end": "2040-12-31"}, {"starts_before_data", "ends_after_data"}),
     ]
 
     async def ask():
@@ -363,7 +387,7 @@ def test_results_say_what_they_dont_cover(platform, events, log):
 
 
 def test_an_answer_comes_even_if_the_log_cant_be_written(platform, tmp_path, monkeypatch, capsys):
-    monkeypatch.setattr(query_log, "PATH", tmp_path)  # a folder
+    monkeypatch.setenv(query_log.VARIABLE, str(tmp_path))  # a folder
     answer = copilot.sql_result({"sql": f"SELECT count(*) FROM {EVENTS}"}, platform)
     assert not answer.is_error
     out, err = capsys.readouterr()
