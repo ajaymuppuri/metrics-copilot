@@ -99,8 +99,8 @@ UP_TO = (
 WARNINGS = (
     "Say everything in a result's `warnings` in the answer, next to the number it is about. Leave "
     "out only what can't matter: `cut_off` if they asked for the top few, `day_not_over` and "
-    "`data_is_old` if they asked only about earlier days. If nothing was found, call it zero only "
-    "for days the data covers."
+    "`data_is_old` if they asked only about days before the one it names. If nothing was found, "
+    "call only a sum or count zero, and only for days the data covers."
 )
 TEAMS = (
     "When get_context gives an `assumption`, state it in the answer. If the user asks for another "

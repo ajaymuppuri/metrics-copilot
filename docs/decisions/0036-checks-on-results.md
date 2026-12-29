@@ -18,7 +18,7 @@ Code checks every result of `run_metric_query`, `get_experiment_results` and `ru
 | `starts_before_data`, `ends_after_data` | The period asked about reaches beyond the first or last day of a table behind the result, or lies wholly outside it |
 | `day_not_over` | The data includes today, and so does the period |
 | `data_is_old` | The latest day is more days ago than `stale_after_days` in `source.yaml` allows, and the period isn't over before it |
-| `nothing_found` | No rows, or only empty values. That can mean zero only for days the data covers |
+| `nothing_found` | No rows, or only empty values. That can mean zero only for a sum or count, and only for days the data covers |
 | `cut_off` | There are more rows than the result shows |
 
 - **It warns, and doesn't hold a number back.** The numbers are right for the days they cover.

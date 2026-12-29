@@ -55,7 +55,8 @@ def warnings(
     if _nothing(payload):
         warn(
             "nothing_found",
-            "No data matches this. For days the data covers that can mean zero, or that a filter has a value that doesn't exist.",
+            "No data matches this. For days the data covers, a sum or count can then be zero, or a "
+            "filter has a value that doesn't exist.",
         )
     if payload.get("truncated"):
         shown = len(payload["rows"])
