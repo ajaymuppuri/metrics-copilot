@@ -94,8 +94,8 @@ def test_each_table_is_checked_on_its_own():
     [
         ("week", "from 2026-11-09 until 2026-11-15"),
         ("month", "from 2026-11-01 until 2026-11-30"),
-        ("quarter", "from 2026-10-01 until 2026-12-31"),
-        ("year", "from 2026-01-01 until 2026-12-31"),
+        ("quarter", "from 2026-11-01 until 2026-12-28"),
+        ("year", "from 2026-11-01 until 2026-12-28"),
     ],
 )
 def test_whole_periods_have_more_days_than_asked(grain, days):
@@ -111,6 +111,7 @@ def test_whole_periods_have_more_days_than_asked(grain, days):
         ("2026-11-10", "2026-11-12", None, []),
         ("2026-11-10", "2026-11-12", ["metric_time__day"], []),
         ("2026-11-10", "2026-11-12", ["metric_time__month", "metric_time__day"], []),
+        ("2026-11-10", "2026-11-12", ["metric_time__month", "metric_time"], []),
         ("2026-11-10", "2026-11-12", ["revenue__country_code"], []),
         ("2026-11-01", "2026-11-30", ["metric_time__month"], []),
         ("2026-11-10", None, ["metric_time__month"], ["more_days_than_asked"]),

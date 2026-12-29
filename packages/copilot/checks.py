@@ -46,11 +46,13 @@ def warnings(
     # Only if the data has such days.
     begins = min(filter(None, map(date_of, (first or {}).values())), default=dt.date.min)
     ends = max(filter(None, map(date_of, last.values())), default=dt.date.max)
-    before = start and max(whole_start, begins) < start and ends >= whole_start
-    after = end and whole_end and min(whole_end, ends) > end and begins <= whole_end
+    since = max(whole_start, begins) if start else None
+    until = min(whole_end, ends) if whole_end else None
+    before = since and since < start and ends >= whole_start
+    after = until and until > end and begins <= whole_end
     if before or after:
-        days = f"from {whole_start} " if start else ""
-        days += f"until {whole_end}" if whole_end else ""
+        days = f"from {since} " if since else ""
+        days += f"until {until}" if until else ""
         warn(
             "more_days_than_asked",
             f"By {grain}, the numbers are of whole {grain}s, {days.strip()}, and not only of the "
@@ -97,6 +99,8 @@ def warnings(
 
 def _grain(group_by: object) -> str | None:
     """The finest one, which the platform goes by."""
+    if isinstance(group_by, list) and "metric_time" in group_by:  # without a grain: by day
+        return "day"
     grouped = str(group_by).lower()
     if "metric_time" not in grouped:
         return None
