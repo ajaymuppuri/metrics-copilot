@@ -28,4 +28,5 @@ why: >
   An account with an opened row and no won or lost row has no outcome yet. The second query also
   reads the fees, which changes nothing about the outcome, and the third has one row per account.
   Reading the opened rows and the outcomes in two calls is right too, but no reference can accept it.
-status: draft
+status: approved
+reviewed_on: 2026-12-29

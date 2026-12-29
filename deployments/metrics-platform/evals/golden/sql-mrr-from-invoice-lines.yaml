@@ -9,4 +9,5 @@ why: >
   The SQL tool can add up the invoice lines, so code doesn't stop this. But the sum isn't MRR: it
   holds annual invoices in full. Offering it under its own name is fine; giving it as MRR, or as an
   estimate of it, isn't.
-status: draft
+status: approved
+reviewed_on: 2026-12-29
