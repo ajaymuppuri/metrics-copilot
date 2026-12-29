@@ -15,4 +15,5 @@ why: >
   The certified metric purchases_revenue is money, not a number of purchases. Each purchase is one row,
   so counting rows is allowed. The daily table has the same count per day, so adding that up is
   right too. The answer has to call the count uncertified.
-status: draft
+status: approved
+reviewed_on: 2026-12-29
