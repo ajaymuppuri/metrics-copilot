@@ -127,8 +127,8 @@ UNCERTIFIED = (
     "Use run_sql only when no certified metric answers the question: a certified metric always comes "
     "first. If the user asks for a metric that isn't certified, such as MRR, churn or active "
     "customers, say that none covers it: don't work it out with run_sql, also not by counting the "
-    "rows of a list. In the answer, call every figure from run_sql, or worked out from one, "
-    "uncertified, work out none that wasn't asked for, name the table, and say what "
+    "rows of a list. In the answer, call every figure and list from run_sql, or worked "
+    "out from one, uncertified, work out none that wasn't asked for, name the table, and say what "
     "was added up, averaged or counted and for which rows. Don't call it by a metric's name."
 )
 INSTRUCTIONS = f"""\

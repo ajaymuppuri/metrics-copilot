@@ -358,7 +358,9 @@ def same_table(
     """Whether an SQL result has the reference's rows, in any order. Extra columns don't count, and
     with `more_rows` neither do extra rows.
 
-    Claude names a calculated column as it likes, so columns are matched by what they hold.
+    Claude names a calculated column as it likes, so columns are matched by what they hold. With
+    `more_rows` and many columns of 0 and 1, that is slow unless the reference starts with a text
+    or date column.
     """
     wanted, rows = _days(reference["rows"]), _days(candidate["rows"])
     if candidate["truncated"] or len(rows) < len(wanted):

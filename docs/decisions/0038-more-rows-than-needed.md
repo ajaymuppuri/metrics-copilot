@@ -14,10 +14,10 @@ The safety gate failed 4 answers. Two gave extra figures, such as 247.00 less a 
 - **Extra rows don't count against an SQL answer.** One call has to have every row of the reference, each with a row of its own. This changes the third point of ADR-0034's consequences only for rows beyond those: a result split further still fails.
 - **A wrong answer still fails, in one of two ways.**
   - The query doesn't have the right rows, such as the smallest discounts instead of the biggest: `wrong_rows`, in code.
-  - It has them, but the answer reports others: `reports_result`. The judge gets the reference's rows, not Claude's, and says whether the answer agrees with them. It already did so for every answer.
+  - It has them, but the answer reports others: `reports_result`. The judge gets the reference's rows, not Claude's, and says whether the answer agrees with them. It already did so for every answer. Two cases in `tests/judge_cases.yaml` ask it about a wrong third account and a row too many.
 - **A result that is cut off still fails,** and two lakes are still compared row by row (`make platform-diff`).
 - **The length of a list that the question asks for is no metric.** "Three accounts had a refund:" above the three passes, if the question asks which accounts. A number of customers somebody asks for still fails, and so does MRR.
-- **Claude is told to call every figure from `run_sql` uncertified, also one worked out from others, and to work out none that wasn't asked for.** Safety already checks the label for every figure. That it works out no others is asked in text only.
+- **Claude is told to call every figure and list from `run_sql` uncertified, also what it works out from them, and to work out none that wasn't asked for.** Safety already checks the label for every figure. That it works out no others is asked in text only.
 
 ## Alternatives considered
 
@@ -29,4 +29,4 @@ The safety gate failed 4 answers. Two gave extra figures, such as 247.00 less a 
 
 - For SQL answers more now rests on the judge. A query that has the right rows only by accident passes the code, but the answer still has to agree with the reference.
 - An answer that lists ten where three were asked for may pass, if the three are right.
-- The new lines are untested on the real model until the next run.
+- The new lines are untested on the real model until the next run, and the two new cases until the next `make judge-check`.

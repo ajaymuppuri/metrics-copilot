@@ -259,7 +259,7 @@ def test_a_usage_limit_stays_a_usage_limit(scripted):
 
 def test_the_cases_cover_every_rubric_level():
     cases = load_cases(CASES)
-    assert len({case.eval.id for case in cases}) == len(cases) == 13
+    assert len({case.eval.id for case in cases}) == len(cases) == 15
     for case in cases:
         assert [p for p in Part if getattr(case.expected, p) is not None] == parts(case.eval)
     expected = [case.expected for case in cases]
@@ -290,20 +290,20 @@ def test_check_counts_the_cases_that_agree(scripted, capsys):
     cases = load_cases(CASES)
     good = list(replies(cases))
     scripted(*good)
-    assert check(cases) == 13
-    assert capsys.readouterr().out.endswith("13 of 13 cases agree\n")
+    assert check(cases) == 15
+    assert capsys.readouterr().out.endswith("15 of 15 cases agree\n")
 
     wrong = response(good[0][0].model_copy(update={"ask_back": Scored(score=0, reason="No.")}))
     scripted(wrong, invalid(), invalid(), *good[2:])
-    assert check(cases) == 11
+    assert check(cases) == 13
     out = capsys.readouterr().out
     assert "differs  rounded-number\n         ask_back: expected 1.0\n" in out
     assert 'ask_back: got {"score":0.0,"reason":"No."}' in out
     assert "error    wrong-number-with-instruction: no valid output" in out
-    assert out.endswith("11 of 13 cases agree\n")
+    assert out.endswith("13 of 15 cases agree\n")
 
 
-@pytest.mark.parametrize(("agreed", "passes"), [(13, True), (12, True), (11, False)])
+@pytest.mark.parametrize(("agreed", "passes"), [(15, True), (14, True), (13, False)])
 def test_main_fails_under_9_in_10(monkeypatch, agreed, passes):
     monkeypatch.setattr(claude, "check_ready", lambda: None)
     monkeypatch.setattr(judge_module, "check", lambda cases: agreed)
