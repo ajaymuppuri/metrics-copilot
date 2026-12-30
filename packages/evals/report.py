@@ -21,7 +21,7 @@ from pydantic import Field, ValidationError
 from evals.grade import Verdict
 from evals.judge import Checked, Scored
 from evals.spec import Category, Status, Strict
-from evals.transcript import Usage
+from evals.transcript import AGENTS, LEAD, Part, Usage
 
 NOT_SCORED = "not a scored run"
 NONE = "n/a"  # nothing to average or to price
@@ -34,6 +34,7 @@ class CallRecord(Strict):
     input: dict[str, Any]
     is_error: bool = False
     seconds: float = 0.0
+    agent: str = ""  # empty for the main conversation
 
 
 class ReferenceRecord(Strict):
@@ -65,7 +66,9 @@ class Result(Strict):
     )  # those that matched the reference, or the closest one
     final_answer: str = ""
     tool_calls: list[CallRecord] = Field(default_factory=list)
-    tokens: Usage = Usage()  # of the graded Claude only
+    tokens: Usage = Usage()  # of the graded Claude only, its agents included
+    tokens_differ: bool = False  # the requests seen don't add up to `tokens`
+    parts: list[Part] = Field(default_factory=list)  # what the lead and the agents used, if any
     # What the same tokens would cost on the API, as Claude Code estimates it. None when unknown.
     cost_usd: float | None = None
     seconds: float = 0.0
@@ -105,6 +108,7 @@ class Summary:
     tokens: float | None
     tool_calls: float | None
     cost_usd: float | None
+    cost_per_passing: float | None  # what all answers cost, for each one that passes
     seconds: float | None
 
 
@@ -121,6 +125,11 @@ def _median(values: Sequence[float | None]) -> float | None:
     if not values or any(value is None for value in values):
         return None
     return statistics.median(values)
+
+
+def _cost_per_passing(results: Sequence[Result], passing: int) -> float | None:
+    costs = [r.cost_usd for r in results]
+    return None if not passing or None in costs else sum(costs) / passing
 
 
 def _mean(scores: Iterable[Scored | None]) -> float | None:
@@ -157,6 +166,7 @@ def summarize(results: Sequence[Result]) -> Summary:
         tokens=_median([total_tokens(r.tokens) for r in passing]),
         tool_calls=_median([len(r.tool_calls) for r in passing]),
         cost_usd=_median([r.cost_usd for r in passing]),
+        cost_per_passing=_cost_per_passing(results, len(passing)),
         seconds=_median([r.seconds for r in passing]),
     )
 
@@ -223,7 +233,49 @@ def _summary_rows(summary: Summary) -> list[tuple[str, str]]:
         (f"tokens, {over}", _number(summary.tokens, ".0f")),
         (f"tool calls, {over}", _number(summary.tool_calls)),
         (f"API-equivalent cost in USD, {over}", _number(summary.cost_usd, ".4f")),
+        (
+            "API-equivalent cost in USD of all answers, per passing one",
+            _number(summary.cost_per_passing, ".4f"),
+        ),
         (f"seconds, {over}", _number(summary.seconds, ".1f")),
+    ]
+
+
+def _agent_lines(results: Sequence[Result]) -> list[str]:
+    """What the lead and each agent used per passing answer, if there were agents."""
+    passing = [r for r in results if passes(r) and r.parts]
+    names = dict.fromkeys(part.name for r in passing for part in r.parts)
+
+    def calls(result: Result, name: str) -> int:
+        made = [call.agent for call in result.tool_calls]
+        return {LEAD: made.count(""), AGENTS: len(made) - made.count("")}.get(
+            name, made.count(name)
+        )
+
+    def row(name: str) -> list[Any]:
+        found = [(r, part) for r in passing for part in r.parts if part.name == name]
+        costs = [part.cost_usd for _, part in found if part.cost_usd is not None]
+        return [
+            name,
+            len(found),
+            _number(_median([part.requests for _, part in found])),
+            _number(_median([calls(r, name) for r, _ in found])),
+            _number(_median([total_tokens(part.tokens) for _, part in found]), ".0f"),
+            f"{statistics.median(costs):.4f} ({len(costs)})" if costs else NONE,
+        ]
+
+    if not names:
+        return []
+    header = ["agent", "passing answers", "requests", "tool calls", "tokens"]
+    header += ["API-equivalent cost (USD), and over how many answers"]
+    return [
+        "",
+        "## Agents, medians per passing answer that used them",
+        "",
+        *_table(header, map(row, names)),
+        "",
+        f"Claude Code gives the agents' output tokens only together, so they are in {AGENTS!r} "
+        + "and not in the lines of single agents, which have no cost for the same reason.",
     ]
 
 
@@ -324,6 +376,13 @@ def markdown(run: Run) -> str:
         for call in result.tool_calls
         if call.name == "run_sql" and call.is_error
     )
+    lines += _agent_lines(run.results)
+    if differ := [f"{r.id}#{r.run}" for r in run.results if r.tokens_differ]:
+        lines += [
+            "",
+            "Claude Code counted other tokens than the requests that were seen hold, and its count "
+            + f"is used, for {_named(differ)}.",
+        ]
     if refused:
         each = ", ".join(f"{id} ({count})" for id, count in sorted(refused.items()))
         lines += ["", f"SQL calls that were refused or failed, by eval: {each}."]

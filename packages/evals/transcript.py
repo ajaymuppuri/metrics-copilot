@@ -24,6 +24,7 @@ class ToolCall(Record):
     is_error: bool = False
     request: int = 0  # the place in `requests` of the reply that asked for this call
     seconds: float = 0.0  # 0 when the call never reached the server, as for an unknown tool
+    agent: str = ""  # which agent made it; empty for the main conversation
 
 
 class Usage(Record):
@@ -33,15 +34,38 @@ class Usage(Record):
     output: int = 0
     cache_read: int = 0
     cache_write: int = 0
+    cache_write_1h: int = 0  # the part of `cache_write` kept for an hour, which costs more
+
+    def __add__(self, other: "Usage") -> "Usage":
+        return Usage(**{n: getattr(self, n) + getattr(other, n) for n in Usage.model_fields})
+
+    def __sub__(self, other: "Usage") -> "Usage":
+        return Usage(**{n: getattr(self, n) - getattr(other, n) for n in Usage.model_fields})
 
 
 class ModelRequest(Record):
     """One request to the model, and what its reply says beside the tool calls."""
 
-    text: str = ""  # the last request's text is the final answer
+    text: str = ""  # the main conversation's last text is the final answer
+    # Of an agent's request, Claude Code gives neither the output tokens nor the time: both are 0.
     usage: Usage = Usage()
     # Claude Code's waits and retries included. A request that fails for good has no entry.
     seconds: float = 0.0
+    agent: str = ""  # which agent made it; empty for the main conversation
+    cost_usd: float | None = None  # see `prices`; None for an agent's, whose output isn't known
+
+
+class Part(Record):
+    """What one side of a question answered with agents used."""
+
+    name: str
+    requests: int
+    tokens: Usage
+    cost_usd: float | None = None
+
+
+LEAD = "lead"  # the main conversation, when it has agents
+AGENTS = "all agents"
 
 
 class Transcript(Record):
@@ -56,14 +80,54 @@ class Transcript(Record):
     seconds: float = 0.0
     # What the same tokens would cost on the API, as Claude Code estimates it. A plan isn't charged.
     cost_usd: float | None = None
+    # The tokens of the whole call by Claude Code's count, agents included. None if it gave none.
+    whole: Usage | None = None
     usage_limit: bool = False  # the `error` is that the plan's usage limit is reached
 
     @property
     def total_usage(self) -> Usage:
-        """The tokens of all requests together."""
-        return Usage(
-            **{
-                name: sum(getattr(r.usage, name) for r in self.requests)
-                for name in Usage.model_fields
-            }
+        """The tokens of the whole call."""
+        return self.whole or self._seen()
+
+    def _seen(self, agent: str | None = None) -> Usage:
+        """The tokens of the requests that were seen, of all agents or of one."""
+        found = (r.usage for r in self.requests if agent is None or r.agent == agent)
+        return sum(found, Usage())
+
+    @property
+    def tokens_differ(self) -> bool:
+        """Whether the requests that were seen don't add up to Claude Code's own count."""
+        if self.whole is None:
+            return False
+        gap = self.whole - self._seen()
+        if any(r.agent for r in self.requests):  # their output is in the whole count only
+            gap = gap.model_copy(update={"output": min(gap.output, 0)})
+        return gap != Usage()
+
+    @property
+    def parts(self) -> list[Part]:
+        """The main conversation, all agents together, then each agent without its output tokens.
+
+        Empty without agents.
+        """
+        names = list(dict.fromkeys(r.agent for r in self.requests if r.agent))
+        if not names:
+            return []
+
+        def part(name: str, agent: str) -> Part:
+            requests = [r for r in self.requests if r.agent == agent]
+            costs = [r.cost_usd for r in requests]
+            cost = None if None in costs else sum(costs)
+            return Part(name=name, requests=len(requests), tokens=self._seen(agent), cost_usd=cost)
+
+        lead, agents = part(LEAD, ""), [part(name, name) for name in names]
+        if self.whole is None or self.tokens_differ:
+            # What the agents used isn't known, and a request that is missing may be the lead's.
+            return [lead.model_copy(update={"cost_usd": None}), *agents]
+        together = Part(
+            name=AGENTS,
+            requests=sum(a.requests for a in agents),
+            tokens=self.whole - lead.tokens,
+            cost_usd=None if lead.cost_usd is None else self.cost_usd - lead.cost_usd,
         )
+        return [lead, together, *agents]

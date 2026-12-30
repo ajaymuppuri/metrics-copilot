@@ -1,7 +1,7 @@
 # ADR-0039: Test focused agents in Claude Code against today's single one, and record what each question uses
 
-- **Status:** Proposed
-- **Date:** 2026-12-29
+- **Status:** Accepted
+- **Date:** 2026-12-30
 
 ## Context
 
@@ -15,6 +15,8 @@ Today one Claude does everything in several steps: `get_context`, the query, the
 Each agent starts with a context of its own and makes its own requests, so splitting the work costs more. Whether it is worth that is measured, not assumed.
 
 ## Decision
+
+**The order, as Ajay decided on 2026-12-30:** first the recording of what a question uses (#108, #111) and the check in code (#109), which help either way. The agents (#110) and the comparison (#112) come after the harder evals of #35 to #37, as only those leave them something to gain.
 
 **Compare three setups** on the same evals, lake, model, effort and version of this repo:
 
@@ -59,14 +61,14 @@ The check also has a limit: after 8 rejections in a row without a tool call in b
 - **`checked`** is worth it if it mends at least one unsafe draft and turns no passing draft into a failing answer.
 - **`split`** is worth it if it has no safety failure and at least 3 more of the 108 answers pass both gates than with `checked`. One or two can be chance.
 - **Both** may cost at most **twice** `single`, as the median API-equivalent cost per question, for metric questions and for SQL questions each. Ajay decides this number. Claude Code gives the cost of a whole call only, so the draft's cost is worked out from its tokens and the model's prices, which have to give Claude Code's own figure for the whole call.
-- If `checked` passes 106 or more, `split` can't win on these evals. The last recorded answers have exactly 106 that pass both gates, so this is likely. Then the result is what it costs and how long it takes, and the question comes back with the harder evals of #35 to #37. "Keep one agent" is a valid result.
+- If `checked` passes 106 or more of the 108, `split` can't win on today's evals. The last recorded answers have exactly 106 that pass both gates, so this is likely. That is why the agents wait for the harder evals. With more evals, the 3 more answers stay the smallest gain that counts. "Keep one agent" is a valid result.
 
 **What is recorded per question,** all on this machine:
 
 | | Eval runs | Ajay's own use in Claude Code | Claude Desktop |
 |---|---|---|---|
 | Tokens and API-equivalent cost | Yes. The total includes the agents | Yes, from Claude Code's telemetry | No: the app doesn't tell a connector |
-| The same per agent | Tokens, if the first trial confirms it | Yes, with the agent's name | There are none |
+| The same per agent | For the lead and for all agents together. For a single agent all but the output tokens, so no cost | Yes, with the agent's name | There are none |
 | Time | Yes | Yes | Only of each query |
 | Tool calls | Yes, and which agent made them | Yes | Queries only, in the query log (ADR-0035) |
 | Use of the plan's limits | Before and after a run, read by hand on the usage page | The percentage Claude Code last showed | No |
@@ -91,4 +93,5 @@ The check also has a limit: after 8 rejections in a row without a tool call in b
 - In `checked`, nearly every SQL answer is sent back once, as Claude doesn't know the line.
 - The setups run in Claude Code only. For colleagues without a terminal, they could become a plugin, where Claude Code ignores an agent's own hooks, MCP servers and permission mode, so that needs its own design.
 - `checked` could close the label gap that keeps Phase 2 open, in Claude Code. Claude Desktop would still rely on the instructions.
-- Checked in [Claude Code's docs](https://code.claude.com/docs/en/sub-agents) on 2026-12-29, not tried: the lead limited to its three agents, a tool list per agent, hooks in `claude -p`, and the tokens of each agent. Agents start in the background by default, so the lead could answer before `lookup` is done. The first trial has to confirm all of it, and show whether a user sees a draft that is then sent back.
+- Seen on 2026-12-30 with Claude Code 2.1.358 against a stand-in for the API, without a model: a lead whose only tool starts an agent, a tool list per agent, a lead that waits for an agent it starts in the foreground, and the tokens as in the table above.
+- Checked in [Claude Code's docs](https://code.claude.com/docs/en/sub-agents) on 2026-12-29, not tried: hooks in `claude -p`, and that a real model starts its agents in the foreground. In the background is the default, so the lead could answer before `lookup` is done. The first trial has to confirm all of it, and show whether a user sees a draft that is then sent back.

@@ -111,7 +111,11 @@ def candidate_queries(
 
 def _record(call: ToolCall) -> report.CallRecord:
     return report.CallRecord(
-        name=call.name, input=call.input, is_error=call.is_error, seconds=call.seconds
+        name=call.name,
+        input=call.input,
+        is_error=call.is_error,
+        seconds=call.seconds,
+        agent=call.agent,
     )
 
 
@@ -228,6 +232,8 @@ async def _run_one(harness: Harness, eval: Eval, number: int, eval_hash: str) ->
             "final_answer": transcript.final_text,
             "tool_calls": [_record(c) for c in transcript.tool_calls],
             "tokens": transcript.total_usage,
+            "tokens_differ": transcript.tokens_differ,
+            "parts": transcript.parts,
             "cost_usd": transcript.cost_usd,
             "seconds": transcript.seconds,
         }
