@@ -59,7 +59,7 @@ def ingest(checkout: Path, tables: Sequence[str]) -> tuple[list[tuple], set[tupl
                 key,
                 agg=m["agg"],
                 expr=m["expr"],
-                semi_additive=bool(m.get("non_additive_dimension")),
+                adds_up=not m.get("non_additive_dimension"),
             )
             edge(f"measure:{key}", "reads_table", f"table:{table}")
             measures[m["name"]] = f"measure:{key}"
@@ -76,7 +76,7 @@ def ingest(checkout: Path, tables: Sequence[str]) -> tuple[list[tuple], set[tupl
             type=metric["type"],
             label=metric["label"],
             expr=params["expr"],
-            shifted=any(
+            unshifted=not any(
                 m.get("offset_window") or m.get("offset_to_grain") for m in params["metrics"] or []
             ),
             filter=metric["filter"],

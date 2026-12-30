@@ -74,8 +74,11 @@ def test_a_result_that_is_cut_off_is_asked_for_in_parts():
         run(platform(most=1))
 
 
-def test_the_same_split_twice_and_a_split_with_one_part_are_left_out():
-    assert list(run(platform(), ["m__id", "m__name", "m__all"])["by"]) == ["m__name"]
+def test_a_breakdown_is_left_out_only_for_its_name_and_one_part_is_named():
+    result = run(platform(), ["m__copy", "m__id", "m__name", "m__all"])
+    # `m__copy` happens to have the values of `m__name`, and is still another split.
+    assert list(result["by"]) == ["m__copy", "m__name"]
+    assert result["one_part_only"] == {"m__all": "all"}
 
 
 def test_only_full_weeks_that_the_data_covers_count():
@@ -97,22 +100,22 @@ def metric(name, **properties):
 
 
 NODES = {
-    "measure:sum": ("measure", "sum", "", {"agg": "sum"}),
-    "measure:users": ("measure", "users", "", {"agg": "count_distinct"}),
-    "measure:balance": ("measure", "balance", "", {"agg": "sum", "semi_additive": True}),
+    "measure:sum": ("measure", "sum", "", {"agg": "sum", "adds_up": True}),
+    "measure:users": ("measure", "users", "", {"agg": "count_distinct", "adds_up": True}),
+    "measure:balance": ("measure", "balance", "", {"agg": "sum"}),
     **metric("a", type="simple"),
     **metric("b", type="simple"),
     **metric("users", type="simple"),
     **metric("balance", type="simple"),
     **metric("rate", type="ratio"),
     **metric("running", type="cumulative"),
-    **metric("net", type="derived", expr="a - b"),
-    **metric("minus", type="derived", expr="-a + net"),
-    **metric("times", type="derived", expr="a * b"),
-    **metric("half", type="derived", expr="a - 2"),
-    **metric("alias", type="derived", expr="a - b_last_week"),
-    **metric("of_rate", type="derived", expr="a - rate"),
-    **metric("growth", type="derived", expr="a - b", shifted=True),
+    **metric("net", type="derived", expr="a - b", unshifted=True),
+    **metric("minus", type="derived", expr="-a + net", unshifted=True),
+    **metric("times", type="derived", expr="a * b", unshifted=True),
+    **metric("half", type="derived", expr="a - 2", unshifted=True),
+    **metric("alias", type="derived", expr="a - b_last_week", unshifted=True),
+    **metric("of_rate", type="derived", expr="a - rate", unshifted=True),
+    **metric("growth", type="derived", expr="a - b"),
 }
 EDGES = {
     ("metric:a", "uses_measure"): ["measure:sum"],
@@ -202,7 +205,7 @@ def test_a_comparison_has_all_that_goes_with_a_certified_number(ask):
     ("earlier", "codes"),
     [
         (("2026-11-01", "2026-11-29"), ["periods_differ"]),
-        (("2026-10-01", "2026-10-14"), ["starts_before_data", "nothing_found"]),
+        (("2026-10-01", "2026-10-14"), ["starts_before_data", "nothing_found", "periods_differ"]),
     ],
 )
 def test_a_comparison_warns_about_its_periods(ask, earlier, codes):
@@ -238,13 +241,47 @@ def test_an_error_of_the_platform_is_passed_on(ask):
     assert ask(Session("no such filter"), **PERIOD)["message"] == "no such filter"
 
 
-def test_a_comparison_is_held_back_when_a_check_failed_in_one_of_its_periods(ask, monkeypatch):
+USUAL = "2026-11-02"  # the first of the usual weeks
+
+
+@pytest.mark.parametrize("bad", [[BEFORE[0]], [AFTER[0]], [USUAL], [BEFORE[0], AFTER[0]]], ids=str)
+def test_a_comparison_is_held_back_when_a_check_failed_for_any_of_its_days(ask, monkeypatch, bad):
     def failed(_platform, _tables, arguments):
-        bad = arguments["start"] == str(BEFORE[0])
-        return ({"s.t": {"adds_up": BEFORE}} if bad else {}), []
+        start = arguments["start"]
+        wrong = start in map(str, bad)
+        return ({"s.t": {f"check of {start}": BEFORE}} if wrong else {}), []
 
     monkeypatch.setattr(copilot, "_verdicts", failed)
-    assert ask(**PERIOD)["code"] == copilot.verdicts.FAILED
+    error = ask(**PERIOD)
+    assert error["code"] == copilot.verdicts.FAILED
+    assert all(f"check of {day}" in error["message"] for day in bad)
+
+
+def test_a_day_is_compared_without_what_is_usual_in_a_week(ask, monkeypatch):
+    read = []
+    monkeypatch.setattr(
+        copilot, "_verdicts", lambda _p, _t, query: (read.append(query), ({}, []))[1]
+    )
+    assert ask(start="2026-12-01", end="2026-12-01")["warnings"] == []
+    assert [query["start"] for query in read] == ["2026-11-30", "2026-12-01"]
+
+
+def test_only_days_the_data_covers_make_periods_equal(ask):
+    result = ask(
+        start="2026-12-30", end="2027-01-12", before_start="2026-11-01", before_end="2026-11-14"
+    )
+    [warning] = [w for w in result["warnings"] if w["code"] == "periods_differ"]
+    assert "14 days of the earlier period and 2 of the later" in warning["message"]
+
+
+def test_a_week_that_is_not_over_is_no_full_week(ask, monkeypatch):
+    class Today(dt.date):
+        @classmethod
+        def today(cls):
+            return cls(2026, 12, 13)  # the last day of PERIOD
+
+    monkeypatch.setattr(copilot.dt, "date", Today)
+    assert len(ask(**PERIOD)["weeks_after"]) == 1
 
 
 def test_a_comparison_that_takes_too_long_says_so(ask, monkeypatch):

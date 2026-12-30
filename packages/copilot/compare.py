@@ -28,9 +28,9 @@ def additive(node_id: str, nodes: Mapping, edges: Mapping) -> bool:
     if properties.get("type") == "simple":
         measures = [nodes[m][3] for m in edges.get((node_id, "uses_measure"), [])]
         return bool(measures) and all(
-            m.get("agg") in ("sum", "count") and not m.get("semi_additive") for m in measures
+            m.get("agg") in ("sum", "count") and m.get("adds_up") for m in measures
         )
-    if properties.get("type") != "derived" or properties.get("shifted"):
+    if properties.get("type") != "derived" or not properties.get("unshifted"):
         return False
     inputs = {nodes[m][1]: m for m in edges.get((node_id, "uses_metric"), [])}
     formula = re.sub(r"\s", "", properties.get("expr") or "")
@@ -120,6 +120,8 @@ async def compare(
     """`metric` in the two periods. The data goes from the day `first` to the day `last`."""
     weeks = weeks_in(after, last)
     usual = weeks_before(after[0], first) if weeks else []  # a day is no match for a week
+    # A unit's name says the same as its id, and more.
+    breakdowns = [b for b in breakdowns if f"{b.removesuffix('_id')}_name" not in breakdowns]
     spans = _joined([before, after, *usual])
     base = {"metrics": [metric]} | ({"where": where} if where else {})
     by_day = "metric_time__day"
@@ -143,19 +145,16 @@ async def compare(
         inside.sort(key=lambda item: (-abs(item[1]), item[0]))
         return [[str(day), value] for day, value in inside[:DAYS]]
 
-    # Two breakdowns can be the same split, such as a unit's id and its name. The last one stays.
-    distinct = {
-        frozenset(tuple(sorted(series.items())) for series in parts.values()): (name, parts)
-        for name, parts in zip(breakdowns, split, strict=True)
-    }
-    by = {}
-    for name, parts in distinct.values():
+    by, one_part_only = {}, {}
+    for name, parts in zip(breakdowns, split, strict=True):
         found = [
             {"part": part} | _summary(series, before, after, usual, weeks)
             for part, series in parts.items()
         ]
-        found.sort(key=lambda part: (-abs(part["change"]), str(part["part"])))
-        if len(found) > 1:  # one part alone is the total again
+        if len(found) == 1:  # the total again
+            one_part_only[name] = found[0]["part"]
+        elif found:
+            found.sort(key=lambda part: (-abs(part["change"]), str(part["part"])))
             by[name] = {"parts": found[:PARTS]}
             if len(found) > PARTS:
                 by[name]["smaller_changes_left_out"] = len(found) - PARTS
@@ -172,5 +171,6 @@ async def compare(
         "total": _summary(days, before, after, usual, weeks),
         "largest_days": {"before": largest(before), "after": largest(after)},
         "by": by,
+        "one_part_only": one_part_only,
         "queries": [query | text(span) for query in queries for span in spans],
     }

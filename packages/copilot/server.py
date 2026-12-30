@@ -198,8 +198,10 @@ COMPARE_TOOL = types.Tool(
         "periods, the change of each part of every breakdown (`by`), and the largest days. "
         "`usual_week` is the lowest and highest of the last full weeks before the later period, and "
         "`weeks` says for each week of the later period whether it lies below, above or inside "
-        "that range. A change that stays inside it is nothing unusual: say so. When one day or one "
-        "part stands out, compare again with only that day or part, to see what is in it. This "
+        "that range. If they all lie inside it, "
+        "the later period is normal: then look for what was unusual in the earlier one, such as its "
+        "largest days. When one day or one part stands out in either, compare again with only that "
+        "day or part, to see what is in it. This "
         "shows where a change is and what it is made of. A cause outside the metric it can't show, "
         "so don't make one up. Only for metrics that can be added up, so not for a rate. "
         f"{FIRST} {NEVER} {CITE} {MEANS} {UP_TO} {WARNINGS}"
@@ -390,7 +392,8 @@ async def _behind(
     async def read() -> None:
         for query in queries:
             wrong, unsure = await asyncio.to_thread(_verdicts, platform, tables, query)
-            failed.update(wrong)
+            for table, found in wrong.items():
+                failed.setdefault(table, {}).update(found)
             unchecked.extend(table for table in unsure if table not in unchecked)
 
     try:
@@ -463,6 +466,7 @@ async def compare_periods(
     try:
         before, after = _periods(arguments)
         weeks = compare.weeks_before(after[0], dt.date.min)
+        full_weeks = after[1] - after[0] >= 6 * compare.DAY
     except (ValueError, OverflowError) as error:
         return _error("invalid_query", str(error))
 
@@ -482,13 +486,17 @@ async def compare_periods(
 
     try:
         async with asyncio.timeout(CALL_SECONDS):
-            asked = [query(span) for span in (before, after, (weeks[0][0], weeks[-1][1]))]
+            spans = [before, after, *([(weeks[0][0], weeks[-1][1])] if full_weeks else [])]
+            asked = [query(span) for span in spans]
             found = await _behind(session, [metric], certified, platform, asked, dated=True)
             if isinstance(found, types.CallToolResult):
                 return found
             added, since, unchecked = found
             up_to = added["data_up_to"]
             firsts, lasts = ([checks.date_of(d) for d in days.values()] for days in (since, up_to))
+            begins = None if None in firsts else max(firsts)
+            ends = None if None in lasts else min(lasts)
+            yesterday = dt.date.today() - compare.DAY  # today can still grow
             payload = await compare.compare(
                 ask,
                 metric,
@@ -496,8 +504,8 @@ async def compare_periods(
                 before,
                 after,
                 where,
-                None if None in firsts else max(firsts),
-                None if None in lasts else min(lasts),
+                begins,
+                ends and min(ends, yesterday),
             )
     except _Failed as error:
         return error.result
@@ -520,15 +528,21 @@ async def compare_periods(
             if warning["code"] == "nothing_found":
                 warning["message"] = f"From {span[0]} to {span[1]}: {warning['message']}"
         warned += found
-    lengths = [(span[1] - span[0]).days + 1 for span in (before, after)]
+    lengths = [
+        max((min(span[1], ends or span[1]) - max(span[0], begins or span[0])).days + 1, 0)
+        for span in (before, after)
+    ]
     if lengths[0] != lengths[1]:
-        message = f"The periods have {lengths[0]} and {lengths[1]} days, so part of the change is only that."
+        message = (
+            f"The data covers {lengths[0]} days of the earlier period and {lengths[1]} of the "
+            "later one, so part of the change is only that."
+        )
         warned.append({"code": "periods_differ", "message": message})
-    if (count := len(payload["usual_weeks"])) < compare.WEEKS:
+    if full_weeks and (count := len(payload["usual_weeks"])) < compare.WEEKS:
         message = (
             f"What is usual rests on {count} weeks instead of {compare.WEEKS}: the data starts then."
             if count
-            else "What is usual isn't known: that needs a full week in the later period and one before."
+            else "What is usual isn't known: the data has no full week before the later period, or none in it."
         )
         warned.append({"code": "few_usual_weeks", "message": message})
     warned = list({warning["message"]: warning for warning in warned}.values())

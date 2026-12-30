@@ -54,6 +54,9 @@ def answers(platform, graph, tmp_path_factory):  # noqa: F811
                                 "run_metric_query", query | period
                             )
                 found[name] = compared, own
+            days = {"start": "2026-12-01", "end": "2026-12-01"}
+            days |= {"before_start": "2026-11-01", "before_end": "2026-11-01"}
+            found["one day"] = await call("compare_periods", {"metric": "net_revenue"} | days), {}
         return found
 
     return asyncio.run(ask()), [json.loads(line) for line in log.read_text().splitlines()]
@@ -62,7 +65,7 @@ def answers(platform, graph, tmp_path_factory):  # noqa: F811
 def test_a_comparison_has_the_numbers_of_the_platforms_own_queries(answers):
     compared, _ = answers
     split = set()
-    for name in compared.keys() - RATES:
+    for name in compared.keys() - RATES - {"one day"}:
         result, own = compared[name]
         for (by, start), direct in own.items():
             side = "before" if start == NOVEMBER["start"] else "after"
@@ -82,6 +85,15 @@ def test_a_comparison_has_the_numbers_of_the_platforms_own_queries(answers):
     assert not {"revenue__org_id", "revenue__parent_org_id"} & split
 
 
+def test_the_annual_plans_of_the_first_day_stand_out(answers):
+    """What the eval `why-net-revenue-december` rests on."""
+    compared, _ = answers
+    result, _ = compared["one day"]
+    first, second = result["by"]["revenue__billing_interval"]["parts"]
+    assert first["part"] == "annual" and first["before"] > 5 * abs(first["after"])
+    assert abs(second["change"]) < abs(first["change"]) / 10
+
+
 def test_a_rate_is_refused(answers):
     compared, _ = answers
     refused = {name for name, (result, _) in compared.items() if "error" in result}
@@ -94,7 +106,9 @@ def test_a_comparison_is_one_line_in_the_log_with_all_its_sql(answers):
     [line] = [
         line
         for line in lines
-        if line["tool"] == "compare_periods" and line["arguments"]["metric"] == "net_revenue"
+        if line["tool"] == "compare_periods"
+        and line["arguments"]["metric"] == "net_revenue"
+        and "before_start" not in line["arguments"]
     ]
     assert line["status"] == "ok"
     assert line["sql"].upper().count("SELECT") > 5
