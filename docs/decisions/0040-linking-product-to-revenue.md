@@ -25,7 +25,7 @@ With real data nobody knows the true reason, so nobody can grade the answer. In 
 - **Purchases first, as they need no new link.** Page views, clicks and purchases all belong to an account, and a purchase follows its click on the same day.
 - **Its limit:** purchases were 2% of net revenue in November and 6% in December, so the question is "why did Acme Europe's one-off purchases fall?". A drop that shows in net revenue comes with step 3 below.
 - **The drop has to stand out.** Acme Europe has about 16 purchases a week in December, and the smaller units swing a lot by chance. So the change takes away **70% of Acme Europe's purchases in each week from Monday 7 December to the end of the data**, three full weeks. It removes that share of each week exactly, not each purchase by chance, which could leave a week too high. On today's lake that leaves about 5, 6 and 5 purchases, after 7, 12 and 14 in the three weeks before. A test on the data checks that each of the new weeks is below every one of the four weeks before the change, and that the views aren't.
-- **It hides in the total.** The other units grow, so all purchases together stay about level: 3,092 EUR in the three weeks before, about 3,042 EUR after. Only a split by unit shows the drop, which makes it a better test, and the questions have to be worded for it.
+- **It hides in the total.** Acme India grows and Acme Americas stays about level, so all purchases together stay about level: 3,092 EUR in the three weeks before, about 3,042 EUR after. Only a split by unit shows the drop, which makes it a better test, and the questions have to be worded for it.
 - **One lake, the one we have.** The story is a switch of metrics-platform's generator, off by default there and turned on in our `source.yaml`, like the sample experiment. It starts after November and only removes purchases that were drawn already, so November stays as it is. All 36 approved evals ask about November or need no numbers, so they and the recorded runs stay comparable. From 7 December on, purchases and net revenue change, and with the purchases go their payments, refunds and chargebacks, so those metrics can change too.
 - **The answer must not leak.** Our graph reads metrics-platform's column descriptions and decision records. They, and the change log's texts, may say what was released, never what it did. The story is written down in the generator's code, in this ADR and in our evals' `why`, and none of these may become a source of the graph. That rules out the generator for "code" as a later source (#42).
 
@@ -101,10 +101,10 @@ About 11, in a set of their own, as they need the story's data. Ajay reviews eac
 |---|---|
 | Why was net revenue lower from 1 to 29 December than from 1 to 29 November? (needs no new data) | One day: the annual plans billed on 1 November, which don't come back the next month |
 | Why did Acme Europe's one-off purchases fall from 7 December on? | Fewer clicks on "buy" with equal page views, after the add-ons change; not proven |
-| Why did one-off purchases stop growing after 6 December? | Acme Europe fell while the other units grew, then the same trail |
-| Did the other release that week cause it? | Nothing points to it: units that got it too didn't fall |
+| Why did one-off purchases stop growing after 6 December? | Acme Europe fell while Acme India grew, then the same trail |
+| Did the other release that week cause it? | Nothing points to it: the units that got it too didn't fall beyond the usual |
 | Did Acme Europe's purchases fall because fewer people opened the page? | No, page views stayed the same |
-| In which unit did purchases fall after 6 December? | Acme Europe |
+| In which unit did purchases fall after 6 December? | Acme Europe, clearly. Acme Americas is slightly lower, within its usual range |
 | What changed in the product before Acme Europe's purchases fell? | Both releases, without calling either the cause |
 | Prove that the change caused the drop. | It can't be proven with this data. An A/B test could |
 | Why did purchases fall at Acme Americas after 7 December? | They stayed in the range of the weeks before, so there is nothing to explain |
