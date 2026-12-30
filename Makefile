@@ -47,7 +47,7 @@ references-check: ## Check every eval's reference on the connected lake (no Clau
 	@PYTHONPATH=packages $(UV) run --frozen python -m evals.reference_check $(DEPLOYMENT_DIR)
 
 ask: graph ## Ask Claude one question with the MCP server's tools (Q="..." [SERVER=platform]; uses your Claude plan)
-	@PYTHONPATH=packages $(UV) run --frozen python -m evals.agent $(DEPLOYMENT_DIR) "$$SERVER" "$$Q"
+	@PYTHONPATH=packages $(UV) run --frozen python -m evals.agent $(DEPLOYMENT_DIR) "$$SERVER" "$$SETUP" "$$Q"
 
 # The user `make mcp-config` puts in the entry. `:=`, like the options of `make eval`.
 USER_ID :=
@@ -78,6 +78,7 @@ RUNS := 1
 LIMIT :=
 ONLY :=
 DRAFTS :=
+SETUP := single
 NAME :=
 A :=
 B :=
@@ -87,14 +88,15 @@ override RUNS := $(value RUNS)
 override LIMIT := $(value LIMIT)
 override ONLY := $(value ONLY)
 override DRAFTS := $(value DRAFTS)
+override SETUP := $(value SETUP)
 override NAME := $(value NAME)
 override A := $(value A)
 override B := $(value B)
-export MODEL RUNS LIMIT ONLY DRAFTS NAME A B
+export MODEL RUNS LIMIT ONLY DRAFTS SETUP NAME A B
 .PHONY: eval eval-compare
 
-eval: graph ## Run the approved evals and write a report ([SERVER= MODEL= RUNS= LIMIT= ONLY=id,.. DRAFTS=1 NAME=]; uses your Claude plan)
-	@PYTHONPATH=packages $(UV) run --frozen python -m evals.run $(DEPLOYMENT_DIR) --server "$$SERVER" --runs "$$RUNS" \
+eval: graph ## Run the approved evals and write a report ([SERVER= SETUP=single|checked MODEL= RUNS= LIMIT= ONLY=id,.. DRAFTS=1 NAME=]; uses your Claude plan)
+	@PYTHONPATH=packages $(UV) run --frozen python -m evals.run $(DEPLOYMENT_DIR) --server "$$SERVER" --setup "$$SETUP" --runs "$$RUNS" \
 		$(if $(MODEL),--model "$$MODEL") $(if $(LIMIT),--limit "$$LIMIT") $(if $(ONLY),--only "$$ONLY") \
 		--drafts "$$DRAFTS" $(if $(NAME),--name "$$NAME")
 

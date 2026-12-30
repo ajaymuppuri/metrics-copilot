@@ -4,11 +4,13 @@ import asyncio
 import json
 
 import pytest
-from evals.agent import MAX_REQUESTS, MODEL, report, run_question
+from agents import check
+from evals.agent import MAX_REQUESTS, MODEL, bad_setup, report, run_question
 from evals.claude import Server
 from evals.transcript import Outcome, Part, Usage
 from fake_claude import (
     agent_request,
+    feedback,
     init,
     model_usage,
     rate_limit,
@@ -353,3 +355,117 @@ def test_two_requests_that_look_the_same_keep_their_own_calls(fake_claude):
         result(),
     )
     assert [call.request for call in transcript.tool_calls] == [0, 1]
+
+
+def checked(fake, monkeypatch, verdicts, *events, results=0):
+    """Ask with the check, whose hook isn't run by the stand-in: `verdicts` are what it noted,
+    after the sources of so many `results`.
+    """
+    made = check.settings
+
+    def noted(folder, server):
+        lines = [json.dumps({"source": {}})] * results
+        lines += [json.dumps({"verdict": v, "reason": "no label"}) for v in verdicts]
+        (folder / "s.p.jsonl").write_text("".join(f"{line}\n" for line in lines))
+        return made(folder, server)
+
+    monkeypatch.setattr(check, "settings", noted)
+    return ask(fake, *events, checked=True)
+
+
+SENT_BACK_ONCE = [
+    *request(use("run_sql", {}), stop="tool_use", usage={"input_tokens": 1000}),
+    tool_result("toolu_1", "{}"),
+    *request(text("It is 5."), usage={"input_tokens": 1000, "output_tokens": 100}),
+    feedback("no label"),
+    *request(text("It is 5, uncertified."), usage={"input_tokens": 1000, "output_tokens": 100}),
+]
+
+
+def test_the_first_draft_is_kept_beside_the_answer(fake_claude, monkeypatch):
+    # 3000 * 2 + 201 * 10
+    done = result(modelUsage=model_usage(3000, 201), total_cost_usd=0.00801)
+    transcript = checked(
+        fake_claude, monkeypatch, ["sent back", "ok"], *SENT_BACK_ONCE, done, results=1
+    )
+
+    assert transcript.final_text == "It is 5, uncertified."
+    assert (transcript.check.sent_back, transcript.check.failed) == (1, "")
+    draft = transcript.draft()
+    assert (draft.final_text, draft.outcome, draft.check) == ("It is 5.", Outcome.COMPLETED, None)
+    assert (len(draft.requests), len(draft.tool_calls)) == (2, 1)
+    assert draft.total_usage == Usage(input=2000, output=101)
+    assert draft.cost_usd == pytest.approx(0.00501)
+    assert 0 < draft.seconds <= transcript.seconds
+    assert "sent the answer back 1 time(s)" in report(transcript)
+
+
+def test_a_draft_has_no_cost_when_the_prices_do_not_explain_the_whole(fake_claude, monkeypatch):
+    done = result(modelUsage=model_usage(3000, 201), total_cost_usd=9.0)
+    transcript = checked(
+        fake_claude, monkeypatch, ["sent back", "ok"], *SENT_BACK_ONCE, done, results=1
+    )
+    assert (transcript.cost_usd, transcript.draft().cost_usd) == (9.0, None)
+
+
+def test_an_answer_that_was_not_sent_back_is_its_own_draft(fake_claude, monkeypatch):
+    transcript = checked(fake_claude, monkeypatch, ["ok"], *request(text("5.")), result())
+    assert (transcript.check.sent_back, transcript.check.failed) == (0, "")
+    assert transcript.draft() is None
+
+
+@pytest.mark.parametrize(
+    ("verdicts", "why"),
+    [
+        ([], "none: the check never ran"),
+        (["waiting"], "waiting: no label"),
+        (["sent back"], "sent back: no label"),
+        (["sent back", "gave up"], "gave up: no label"),
+        (["failed"], "failed: no label"),
+    ],
+)
+def test_an_answer_that_did_not_pass_the_check_is_told(fake_claude, monkeypatch, verdicts, why):
+    transcript = checked(fake_claude, monkeypatch, verdicts, *request(text("5.")), result())
+    assert transcript.check.failed == why
+    assert "did NOT pass the check" in report(transcript)
+
+
+def test_only_the_checked_setup_has_the_hooks(fake_claude, monkeypatch):
+    checked(fake_claude, monkeypatch, ["ok"], *request(text("5.")), result())
+    assert ask(fake_claude, *request(text("5.")), result()).check is None
+    with_check, without = (call["args"] for call in fake_claude.calls)
+    at = with_check.index("--settings")
+    assert set(json.loads(with_check[at + 1])["hooks"]) == {"PostToolUse", "Stop"}
+    # Claude itself gets the same in both.
+    assert with_check[:at] + with_check[at + 2 :] == without
+
+
+def test_a_failed_call_was_not_checked(fake_claude, monkeypatch):
+    failed = result(is_error=True, result="API Error: 529 Overloaded")
+    transcript = checked(fake_claude, monkeypatch, [], *SENT_BACK_ONCE, failed)
+    assert (transcript.outcome, transcript.check, transcript.draft()) == (Outcome.ERROR, None, None)
+
+
+@pytest.mark.parametrize(
+    ("setup", "server", "why"),
+    [
+        ("single", "platform", ""),
+        ("checked", "copilot", ""),
+        ("checked", "platform", "SERVER=copilot"),
+        ("split", "copilot", "not 'split'"),
+    ],
+)
+def test_a_setup_that_cannot_be_used_is_refused(setup, server, why):
+    assert (why in bad_setup(setup, server)) and bool(why) == bool(bad_setup(setup, server))
+
+
+def test_a_result_the_check_did_not_see_is_told(fake_claude, monkeypatch):
+    transcript = checked(fake_claude, monkeypatch, ["sent back", "ok"], *SENT_BACK_ONCE, result())
+    assert transcript.check.failed == "failed: it didn't see every result"
+
+
+def test_a_draft_that_was_cut_off_stays_cut_off(fake_claude, monkeypatch):
+    cut = request(text("It is"), stop="max_tokens")
+    events = [*cut, *request(text(" 5.")), feedback("no label"), *request(text("5.")), result()]
+    transcript = checked(fake_claude, monkeypatch, ["sent back", "ok"], *events)
+    assert transcript.draft().stop_reason == "max_tokens"

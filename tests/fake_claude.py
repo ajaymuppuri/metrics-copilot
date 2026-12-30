@@ -119,6 +119,12 @@ def result(subtype="success", **fields):
     return done | {"stop_reason": "end_turn", "total_cost_usd": 0.003} | fields
 
 
+def feedback(reason):
+    """What Claude is told when a `Stop` hook sends its answer back."""
+    message = {"role": "user", "content": [text(f"Stop hook feedback:\n{reason}")]}
+    return {"type": "user", "message": message, "isSynthetic": True, "parent_tool_use_id": None}
+
+
 def rate_limit(status="rejected", **info):
     return {"type": "rate_limit_event", "rate_limit_info": {"status": status} | info}
 
