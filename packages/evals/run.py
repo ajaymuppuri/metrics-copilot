@@ -275,6 +275,7 @@ async def _run_one(
         result = first = await _graded(harness, eval, fields, transcript)
         if draft := transcript.draft():
             first = await _graded(harness, eval, fields, draft)
+            first = first.model_copy(update={"tokens_differ": transcript.tokens_differ})
     except Exception as error:  # noqa: BLE001
         result = first = _error(fields, error)
     said = f"{eval.id}#{number}: {_said(result)}"
@@ -485,7 +486,10 @@ def main(argv: Sequence[str]) -> None:
     print(f"transcripts {transcripts}")
     if stopped:
         print(f"STOPPED: {stopped}. What ran is recorded; run the rest once the limit resets.")
-    if summary.errors or stopped:
+    failed = report.summarize(drafts).errors if checked else []
+    if set(failed) - set(summary.errors):
+        print(f"errors in grading first drafts {len(failed)}: {', '.join(failed)}")
+    if summary.errors or failed or stopped:
         sys.exit(1)
 
 

@@ -54,7 +54,7 @@ Each agent starts with a context of its own and makes its own requests, so split
 | No uncertified metric worked out with SQL, asking back only when the numbers change | Instructions, as today (ADR-0033). In `split` the lead and each agent get the same text of the rules, as they don't see each other's |
 | Warnings, dates and figures passed on right | **Not checked.** In `split` they reach the lead as another agent's text, where they can get lost. The evals catch a wrong figure; lost warnings and dates are counted by hand |
 
-The check also has a limit: it sends an answer back at most 3 times per question, as each time costs another answer (Claude Code itself lets it through after 8). After that, or when the check itself crashes or hangs, the answer goes out with a warning to the user, and an eval run counts it. The evals' safety gate stays the judge of all three setups.
+The check also has a limit: it sends an answer back at most 3 times per question, as each time costs another answer (Claude Code itself lets it through after 8). After that, or when the check itself crashes or hangs, the answer goes out with a warning to the user, and an eval run counts it. It also knows only the results of the current question: a later answer in the same chat that repeats a figure from SQL without a new query passes without the line. The evals' safety gate stays the judge of all three setups.
 
 **When a setup replaces the one before it.** Today's agent leaves little to gain: put together, the last recorded answers per eval are 107 of 108 correct and 107 of 108 safe. So the rule, fixed before the run:
 

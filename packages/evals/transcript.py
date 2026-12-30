@@ -146,7 +146,8 @@ class Transcript(Record):
     def draft(self) -> "Transcript | None":
         """The first answer, as if there were no check. None if it is the answer that was given.
 
-        Its tokens are those of the requests that were seen.
+        Its tokens are those of the requests that were seen. When Claude Code counted others, one
+        may be missing here, so there is no cost.
         """
         if self.check is None or not self.check.drafted:
             return None
@@ -164,6 +165,6 @@ class Transcript(Record):
                 "whole": None,
                 "check": None,
                 "seconds": self.check.draft_seconds,
-                "cost_usd": None if None in costs else sum(costs),
+                "cost_usd": None if self.tokens_differ or None in costs else sum(costs),
             }
         )

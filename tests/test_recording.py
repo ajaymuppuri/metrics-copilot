@@ -469,3 +469,21 @@ def test_a_draft_that_was_cut_off_stays_cut_off(fake_claude, monkeypatch):
     events = [*cut, *request(text(" 5.")), feedback("no label"), *request(text("5.")), result()]
     transcript = checked(fake_claude, monkeypatch, ["sent back", "ok"], *events)
     assert transcript.draft().stop_reason == "max_tokens"
+    assert transcript.stop_reason == "end_turn"  # the answer that replaced it is whole
+
+
+def test_an_answer_that_is_cut_off_after_it_was_sent_back_stays_cut_off(fake_claude, monkeypatch):
+    cut = [*request(text("It is"), stop="max_tokens"), *request(text(" 5."))]
+    events = [*request(text("It is 5.")), feedback("no label"), *cut, result()]
+    transcript = checked(fake_claude, monkeypatch, ["sent back", "ok"], *events)
+    assert (transcript.stop_reason, transcript.draft().stop_reason) == ("max_tokens", "end_turn")
+
+
+def test_a_draft_has_no_cost_when_a_request_was_not_seen(fake_claude, monkeypatch):
+    # The prices do explain the whole: 9000 * 2 + 201 * 10.
+    done = result(modelUsage=model_usage(9000, 201), total_cost_usd=0.02001)
+    transcript = checked(
+        fake_claude, monkeypatch, ["sent back", "ok"], *SENT_BACK_ONCE, done, results=1
+    )
+    assert transcript.tokens_differ and transcript.cost_usd == 0.02001
+    assert transcript.draft().cost_usd is None

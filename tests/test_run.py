@@ -807,3 +807,31 @@ def test_a_checked_run_stops_before_it_starts(deployment, platform, fakes):
     with pytest.raises(SystemExit, match="first-draft exists already"):
         eval_main(deployment, "--setup", "checked", "--name", "first")
     assert fakes.servers == {}
+
+
+def test_a_first_draft_says_when_the_tokens_differ(deployment, platform, fakes):
+    add_eval(deployment, "a")
+    given = sent_back("a", "5 EUR.", "5 EUR, uncertified.")
+    fakes.transcripts["a"] = given.model_copy(update={"whole": Usage(input=9)})
+    eval_main(deployment, "--setup", "checked", "--name", "first")
+    [draft] = load(deployment / "evals" / "runs" / "first-draft").results
+    assert (draft.tokens_differ, draft.cost_usd) == (True, None)
+
+
+def test_an_error_in_grading_only_a_draft_fails_the_command(
+    deployment, platform, fakes, monkeypatch, capsys
+):
+    add_eval(deployment, "a")
+    fakes.transcripts["a"] = sent_back("a", "5 EUR.", "5 EUR, uncertified.")
+
+    def judge(eval, answer, results, sources):
+        if answer == "5 EUR.":
+            raise JudgeError("no reply")
+        return judged()
+
+    monkeypatch.setattr(run_module, "judge", judge)
+    with pytest.raises(SystemExit) as stopped:
+        eval_main(deployment, "--setup", "checked", "--name", "first")
+    assert stopped.value.code == 1
+    out = capsys.readouterr().out
+    assert "errors 0" in out and "errors in grading first drafts 1: a" in out

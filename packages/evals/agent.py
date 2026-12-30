@@ -84,6 +84,7 @@ class _Recorder:
         self.drafted = 0  # how many requests there were when an answer was first sent back
         self.draft_seconds = 0.0
         self.draft_stop = "end_turn"
+        self.answer_from = 0  # the first request after an answer was last sent back
 
     def __call__(self, event: dict[str, Any]) -> None:
         now = time.monotonic()
@@ -101,11 +102,13 @@ class _Recorder:
         elif kind == "user" and isinstance(event["message"]["content"], list):
             self._results(event, now)
             said = "".join(b.get("text", "") for b in event["message"]["content"])
-            if event.get("isSynthetic") and said.startswith(SENT_BACK) and not self.drafted:
-                self.drafted = len(self.requests)
-                self.draft_seconds = now - self.started
-                if any(r["stop"] == "max_tokens" for r in self.requests):
-                    self.draft_stop = "max_tokens"
+            if event.get("isSynthetic") and said.startswith(SENT_BACK):
+                self.answer_from = len(self.requests)
+                if not self.drafted:
+                    self.drafted = len(self.requests)
+                    self.draft_seconds = now - self.started
+                    if any(r["stop"] == "max_tokens" for r in self.requests):
+                        self.draft_stop = "max_tokens"
 
     def _agent(self, event: dict[str, Any], now: float) -> None:
         """An event of an agent. Its replies come without the API's events, so without their time,
@@ -243,7 +246,8 @@ async def _ask(
         usage_limit = isinstance(failure, claude.UsageLimit)
     seconds = time.monotonic() - recorder.started if recorder.started else 0.0
     main = [r for r in recorder.requests if not r["agent"]]
-    stops = [r["stop"] for r in main]
+    # An answer that was sent back and cut off says nothing about the one that replaced it.
+    stops = [r["stop"] for r in recorder.requests[recorder.answer_from :] if not r["agent"]]
     stops.append(result.get("stop_reason"))
     stop_reason = stops[-2] if len(stops) > 1 else None
     if error:
