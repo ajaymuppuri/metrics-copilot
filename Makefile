@@ -49,7 +49,14 @@ references-check: ## Check every eval's reference on the connected lake (no Clau
 ask: graph ## Ask Claude one question with the MCP server's tools (Q="..." [SERVER=platform]; uses your Claude plan)
 	@PYTHONPATH=packages $(UV) run --frozen python -m evals.agent $(DEPLOYMENT_DIR) "$$SERVER" "$$SETUP" "$$Q"
 
-# The user `make mcp-config` puts in the entry. `:=`, like the options of `make eval`.
+.PHONY: chat usage
+chat: graph ## Chat with the copilot in Claude Code, and log what each question used ([SETUP=single|checked USER_ID=<user>]; uses your Claude plan)
+	@PYTHONPATH=packages $(UV) run --frozen python -m agents.chat $(DEPLOYMENT_DIR) "$$SETUP" "$$USER_ID"
+
+usage: ## What your own questions used, per day and setup (from data/usage.jsonl)
+	@$(UV) run --frozen python packages/agents/usage.py summary data/usage.jsonl
+
+# The user `make chat` asks as, and `make mcp-config` puts in the entry. `:=`, like the options of `make eval`.
 USER_ID :=
 override USER_ID := $(value USER_ID)
 export USER_ID

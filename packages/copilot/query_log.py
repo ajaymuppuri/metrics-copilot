@@ -34,6 +34,17 @@ def path() -> Path:
     return Path(os.environ.get(VARIABLE) or ROOT / "data" / "queries.jsonl")
 
 
+def append(file: Path, line: dict) -> None:
+    """Add a line to a log that only its owner can read."""
+    file.parent.mkdir(parents=True, exist_ok=True)
+    # In one write to the end of the file, as several servers can run at once.
+    opened = os.open(file, os.O_WRONLY | os.O_APPEND | os.O_CREAT, 0o600)
+    try:
+        os.write(opened, (json.dumps(line) + "\n").encode())
+    finally:
+        os.close(opened)
+
+
 class Entry:
     """One query, from its start. `write` adds how it ended."""
 
@@ -74,13 +85,7 @@ class Entry:
                 "engine": name,
                 "engine_version": version,
             }
-            path().parent.mkdir(parents=True, exist_ok=True)
-            # In one write to the end of the file, as several servers can run at once.
-            file = os.open(path(), os.O_WRONLY | os.O_APPEND | os.O_CREAT, 0o600)
-            try:
-                os.write(file, (json.dumps(line) + "\n").encode())
-            finally:
-                os.close(file)
+            append(path(), line)
         except Exception as problem:  # noqa: BLE001 - whatever it is, the answer still goes out
             print(f"Couldn't write {path()}: {problem}", file=sys.stderr, flush=True)
 
