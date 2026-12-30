@@ -74,7 +74,7 @@ The check also has a limit: it sends an answer back at most 3 times per question
 | Use of the plan's limits | Before and after a run, read by hand on the usage page | The percentage Claude Code last showed | No |
 
 - **Nobody can say how much of the plan one question used.** Claude Code gives a percentage of the 5-hour and the weekly limit, for everything the account does. The cost is an estimate at API prices, not a bill.
-- **For own use:** `make chat` starts Claude Code with a chosen setup, and a small receiver on this machine writes one line per question to `data/usage.jsonl`. It keeps numbers, tool and agent names; never the question, the answer or the account's email address, which the telemetry carries.
+- **For own use:** `make chat` starts Claude Code with a chosen setup, and a small receiver on this machine writes one line per question to `data/usage.jsonl`. It keeps numbers and the models' names; never the question, the answer or the account's email address, which the telemetry carries.
 
 ## Alternatives considered
 
@@ -93,5 +93,5 @@ The check also has a limit: it sends an answer back at most 3 times per question
 - In `checked`, nearly every SQL answer is sent back once, as Claude doesn't know the line.
 - The setups run in Claude Code only. For colleagues without a terminal, they could become a plugin, where Claude Code ignores an agent's own hooks, MCP servers and permission mode, so that needs its own design.
 - `checked` could close the label gap that keeps Phase 2 open, in Claude Code. Claude Desktop would still rely on the instructions.
-- Seen on 2026-12-30 with Claude Code 2.1.358 against a stand-in for the API, without a model: a lead whose only tool starts an agent, a tool list per agent, a lead that waits for an agent it starts in the foreground, and the tokens as in the table above. Also hooks in `claude -p`: Claude gets the same as without the check up to its first answer, then the reason and a new turn. `onFailure: "block"`, which would hold an answer back when a hook fails, is ignored on `Stop`.
-- Checked in [Claude Code's docs](https://code.claude.com/docs/en/sub-agents) on 2026-12-29, not tried: that a real model starts its agents in the foreground, and gives its whole answer again when it is sent back. In the background is the default, so the lead could answer before `lookup` is done. The first trial has to confirm all of it, and show whether a user sees a draft that is then sent back.
+- Seen on 2026-12-30 with Claude Code 2.1.358 against a stand-in for the API, without a model: a lead whose only tool starts an agent, a tool list per agent, a lead that waits for an agent it starts in the foreground, and the tokens as in the table above. Also hooks in `claude -p`: Claude gets the same as without the check up to its first answer, then the reason and a new turn. `onFailure: "block"`, which would hold an answer back when a hook fails, is ignored on `Stop`. In a chat the user sees the draft, the reason, and then the new answer.
+- Checked in [Claude Code's docs](https://code.claude.com/docs/en/sub-agents) on 2026-12-29, not tried: that a real model starts its agents in the foreground, and gives its whole answer again when it is sent back. In the background is the default, so the lead could answer before `lookup` is done. The first trial has to confirm both.

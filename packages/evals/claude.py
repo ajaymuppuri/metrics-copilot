@@ -138,6 +138,18 @@ def _check_start(event: dict[str, Any], server: Server | None) -> None:
         raise ClaudeError(f"Claude Code gave the model tools of its own: {', '.join(extra)}")
 
 
+def limits(server: Server | None) -> list[str]:
+    """The options that leave Claude only the server's tools, and nothing of this machine's setup."""
+    args = ["--tools", "", "--setting-sources", "", "--strict-mcp-config"]
+    args += ["--disable-slash-commands", "--permission-mode", "dontAsk"]
+    if server:
+        config = {"type": "stdio", "command": server.command, "args": server.args}
+        config |= {"env": server.env, "alwaysLoad": True}
+        args += ["--mcp-config", json.dumps({"mcpServers": {server.name: config}})]
+        args += ["--allowedTools", f"mcp__{server.name}"]
+    return args
+
+
 async def run(
     prompt: str,
     *,
@@ -155,14 +167,7 @@ async def run(
     """
     args = ["-p", "--output-format", "stream-json", "--verbose", "--include-partial-messages"]
     args += ["--model", model, "--effort", effort, "--system-prompt", system]
-    args += ["--tools", "", "--setting-sources", "", "--strict-mcp-config"]
-    args += ["--disable-slash-commands", "--no-session-persistence", "--permission-mode", "dontAsk"]
-    if server:
-        config = {"type": "stdio", "command": server.command, "args": server.args}
-        config |= {"env": server.env, "alwaysLoad": True}
-        args += ["--mcp-config", json.dumps({"mcpServers": {server.name: config}})]
-        args += ["--allowedTools", f"mcp__{server.name}"]
-    args += options
+    args += ["--no-session-persistence", *limits(server), *options]
     result = None
     rejected = False
     with tempfile.TemporaryDirectory() as temporary, tempfile.TemporaryFile() as errors:

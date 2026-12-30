@@ -117,9 +117,20 @@ def _verdict(event: dict[str, Any], notes: list[dict[str, Any]]) -> tuple[str, s
     return SENT_BACK, reason
 
 
+def _file(folder: Path, session: str, prompt: str) -> Path:
+    return folder / f"{Path(session).name}.{Path(prompt).name}.jsonl"
+
+
+def sent_back(folder: Path, session: str, prompt: str) -> int:
+    """How often answers to this question were sent back."""
+    file = _file(folder, session, prompt)
+    lines = file.read_text(encoding="utf-8").splitlines() if file.exists() else []
+    return sum(json.loads(line).get("verdict") == SENT_BACK for line in lines)
+
+
 def handle(event: dict[str, Any], folder: Path) -> dict[str, Any]:
     """Note a result, or judge an answer. What Claude Code is told, if anything."""
-    file = folder / f"{Path(event['session_id']).name}.{Path(event['prompt_id']).name}.jsonl"
+    file = _file(folder, event["session_id"], event["prompt_id"])
     if event["hook_event_name"] == "PostToolUse":
         try:
             note = {"source": _source(event["tool_response"])}

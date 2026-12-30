@@ -94,6 +94,31 @@ All fields are always there, null if they don't apply. The names stay as they ar
 
 `COPILOT_QUERY_LOG=<path>` in the entry's `env` picks another file. `make eval` and `make ask` write to `data/eval-queries.jsonl`, so that their queries don't mix with yours, and the tests to a temporary folder.
 
+## Chat in Claude Code
+
+```bash
+make chat                 # as today; Ctrl-C twice to end it
+make chat SETUP=checked   # code checks each answer's label and source first (ADR-0039)
+make usage                # what your questions used, per day and setup
+```
+
+`make chat` opens Claude Code on your Claude plan with the copilot's tools and nothing else: no shell, files, web or other servers. `USER_ID=<user>` asks as [that user](#choosing-a-user). With `checked` you see the first answer, then the reason it was sent back, then the new one: the last one counts. The check knows only the results of the current question: an answer that repeats an earlier SQL figure without a new query goes out without the label.
+
+When the chat ends, it adds one line per question to `data/usage.jsonl`, which only you can read. The queries themselves are in the [query log](#the-query-log) as always.
+
+| Field | Meaning |
+|---|---|
+| `time`, `day` | When you asked: UTC, and your local day |
+| `setup`, `models` | How Claude was set up, and which models answered |
+| `requests`, `tool_calls` | How many requests to a model and calls of the copilot's tools it took. A small request with which Claude Code names the chat counts too |
+| `tokens` | `input`, `output`, `cache_read`, `cache_write` |
+| `cost_usd` | What the tokens would cost on the API, by Claude Code's estimate. Your plan isn't billed for it |
+| `seconds` | From your question to the end of the last answer |
+| `sent_back` | How often the check sent an answer back |
+| `plan` | The use of your plan's limits, `five_hour` and `seven_day` in percent, as Claude Code last showed it. It is of your whole account, not of the question, and null when unknown |
+
+The numbers are Claude Code's telemetry, sent to `make chat` on this machine only. The question, the answer, the tools' inputs and your account are never in the file. Claude Code itself keeps the chat's text in `~/.claude`, like any other chat. A chat that is killed (`kill -9`) isn't logged. In Claude Desktop there is only the query log: the app tells a connector no tokens or cost.
+
 ## Troubleshooting
 
 | Symptom | Fix |
