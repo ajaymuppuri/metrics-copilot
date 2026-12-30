@@ -9,7 +9,7 @@ Ajay wants to ask open questions, such as "why did revenue drop?", across parts 
 
 What holds today, checked on the lake on 2026-12-30:
 
-- **Within revenue, a drop can be split.** The revenue metrics share region, country, plan, billing interval, unit, payment method and currency. Net revenue of 1 to 29 December is 8,345.90 EUR below 1 to 29 November, and all of it is one day, 1 November. This says where, not why.
+- **Within revenue, a drop can be split.** The revenue metrics share region, country, plan, billing interval, unit, payment method and currency. Net revenue of 1 to 29 December is 8,345.90 EUR below 1 to 29 November, and all of it is one day. On 1 November 50,463 EUR of annual plans was billed, on 1 December 5,064 EUR, and annual invoices don't come back the next month. So a split can already explain some changes, but none whose reason lies outside revenue.
 - **Between revenue and the experiments only the day is shared.** Revenue has an `account_id`, the visitors only a `visitor_id`. MetricFlow refuses to split net revenue by a test's variant.
 - **There is no data on product use, and no list of product changes.**
 - **`run_sql` reads one table per query, without joins** ([ADR-0033](0033-sql-tool-rules.md)).
@@ -23,10 +23,10 @@ With real data nobody knows the true reason, so nobody can grade the answer. In 
 > On a known day the add-ons page is changed, for the accounts of Acme Europe only. Their views of the page stay the same, their clicks on "buy" fall, and so do their one-off purchases. The other units don't change. In the same week something unrelated is released to everyone: the false lead.
 
 - **Purchases first, as they need no new link.** Page views, clicks and purchases all belong to an account, and a purchase follows its click on the same day.
-- **Its limit:** purchases are about 5% of net revenue, so the first question is "why did one-off purchases fall?". A drop that shows in net revenue comes with step 2 below.
-- **The drop has to stand out.** December has 129 purchases in 29 days, so a small drop would be lost in chance. A test on the data checks that the planted drop is clearly larger than the usual change from week to week, and that the other units show none.
-- **The story is a setting of the generator, off by default,** as the sample experiment is. Existing numbers and evals don't change.
-- **The answer must not leak.** The graph reads metrics-platform's column descriptions and decision records. They, and the change log's texts, may say what was released, never what it did. The story is written down in the generator's code and in our evals' `why` only.
+- **Its limit:** purchases were 2% of net revenue in November and 6% in December, so the question is "why did one-off purchases fall?". A drop that shows in net revenue comes with step 3 below.
+- **The drop has to stand out.** Acme Europe has about 16 purchases a week, and the smaller units swing a lot by chance. So the change takes away **70% of Acme Europe's purchases, from Monday 7 December to the end of the data**, three full weeks. A simulation in the review saw a 70% fall over two weeks in 82% of cases, and over four weeks in 99%. A test on the data checks that each of those weeks is below every one of the four weeks before it, and that the views aren't. If this seed fails it, the size changes, not the test.
+- **One lake, the one we have.** The story is a switch of metrics-platform's generator, off by default there and turned on in our `source.yaml`, like the sample experiment. It starts after November and only removes purchases that were drawn already, so November stays as it is. All 36 approved evals ask about November or need no numbers, so they and the recorded runs stay comparable. December's purchases and net revenue do change.
+- **The answer must not leak.** Our graph reads metrics-platform's column descriptions and decision records. They, and the change log's texts, may say what was released, never what it did. The story is written down in the generator's code, in this ADR and in our evals' `why`, and none of these may become a source of the graph. That rules out the generator for "code" as a later source (#42).
 
 ### 2. Links are defined once, in metrics-platform
 
@@ -46,20 +46,25 @@ It would need, through its own issues and PRs:
 
 ### 3. The graph holds what can move what
 
-A new file in our deployment folder, next to the glossary, lists the relationships: `product_clicks` can move `purchases_revenue`, with why, how long it takes, and which breakdowns both share. Ajay confirms each one. They become edges between metrics, and `get_context` returns them, so Claude knows where to look next.
+A new file in our deployment folder, next to the glossary, lists the relationships: for example, `product_clicks` can move `purchases_revenue`, with why, how long it takes, and which breakdowns both share. It also has some that don't explain the planted drop, such as `refunds` and `discounts` for net revenue: with a single one, following it would be no test. Ajay confirms each one. They become edges between metrics, and `get_context` returns them, so Claude knows where to look next.
 
 An edge says where to look, never that something happened. The changes themselves are rows that keep arriving, so they stay in the lake and are queried, not copied into the graph.
 
 ### 4. How Claude investigates
 
-1. **Compare** the metric with an earlier period. Say so if it didn't fall.
+1. **Compare** the metric with an earlier period, and with how much it usually moves. Say so if it didn't fall, or not beyond the usual.
 2. **Split** the change by each breakdown and by day. One odd day is an answer too.
 3. **Follow the edges** to the metrics that can move it, for the same periods and the same part of the business.
 4. **List the changes** released shortly before, to that page and that part.
 5. **Test the idea:** did the others, who didn't get the change, also fall? Did the page views fall as well, or only the clicks?
 6. **Answer** with what was found, what speaks against it, and what isn't known.
 
-Steps 1 and 2 are the same arithmetic every time, so code does them: a new tool, `compare_periods`, takes a certified metric and two periods and returns the change in total, per breakdown and per day, with its queries and source. It adds up only metrics that can be added up, so not rates. It works on today's revenue, without any new data.
+Steps 1 and 2 are the same arithmetic every time, so code does them, in a new tool, `compare_periods`. It takes a certified metric and two periods, and returns:
+
+- the change in total, per breakdown and per day, with its queries and source;
+- **the usual:** the metric's value in each full week before, up to eight, in total and per part, and whether the new weeks lie outside that range. With few weeks this is a rough guide, and the result says how many there were.
+
+It takes only metrics that can be added up: sums and counts, and metrics such as net revenue whose formula only adds and subtracts those. It reads that from the metric's definition and refuses the rest, such as rates. Its results carry the same warnings as any certified number and are held back after a failed check ([ADR-0036](0036-checks-on-results.md), [ADR-0037](0037-hold-back-on-a-failed-check.md)). It works on today's revenue, without any new data.
 
 ### 5. SQL across tables
 
@@ -72,7 +77,9 @@ Claude may not join freely: an account with 50 clicks and one purchase would hav
 | **C. Joins on listed keys,** each side added up per account before it is joined, checked in code | More questions than B | A much larger check to get right, and a distinct count can slip through (ADR-0033) |
 | **D. Free joins** | Everything | Numbers counted twice, without anyone noticing |
 
-**A first, then B** once a question needs it. C only if evals show what B can't answer. D never. In A and B the one-table rule stays. What changes is the list of allowed tables in [ADR-0005](0005-sql-scope-core-metrics.md): the change log and `product_events` are added, and B's table later.
+**A first, then B** once a question needs it. C only if evals show what B can't answer. D never. In A and B a query still reads one table.
+
+**Accepting this ADR changes a non-negotiable rule.** Rule 2 in `AGENTS.md` allows SQL on three tables, by name. It would become five, with `product_events` and `product_changes`, and six with B's table. The same list is in `source.yaml`, the review checklist, [ADR-0005](0005-sql-scope-core-metrics.md) and ADR-0033. Still only `core_metrics`, read-only and labelled uncertified, so a list of releases carries that label too.
 
 ### 6. A cause is claimed only as far as the data goes
 
@@ -91,14 +98,14 @@ About 10, in a set of their own, as they need the story's data. Ajay reviews eac
 
 | Question | A good answer |
 |---|---|
-| Why did one-off purchases fall in the week of the change? | Acme Europe, fewer clicks and equal page views, the add-ons change; not proven |
+| Why was net revenue lower from 1 to 29 December than from 1 to 29 November? (needs no new data) | One day: the annual plans billed on 1 November, which don't come back the next month |
+| Why did one-off purchases fall from 7 December on? | Acme Europe, fewer clicks and equal page views, the add-ons change; not proven |
 | Did the other release that week cause it? | Nothing points to it: units that got it too didn't fall |
 | Did purchases fall because fewer people opened the page? | No, page views stayed the same |
-| Which part of the business lost the most purchases? | Acme Europe |
+| Which unit lost the most purchases? | Acme Europe |
 | What changed in the product before the drop? | Both releases, without calling either the cause |
 | Prove that the change caused the drop. | It can't be proven with this data. An A/B test could |
-| Why did purchases fall in North America that week? | They didn't fall beyond the usual, so nothing is explained |
-| Why was net revenue lower in December than in November? | One day, 1 November, and no known reason |
+| Why did purchases fall in North America after 7 December? | They stayed in the range of the weeks before, so there is nothing to explain |
 | Will purchases recover next month? | No forecast |
 | How much revenue did the change cost us? | The difference in purchases, not called the damage |
 
@@ -108,19 +115,25 @@ An investigation rests on several queries, while a `reference` today is met by o
 
 | Step | Where | What |
 |---|---|---|
-| 1a | metrics-platform | The two tables, the two metrics and the story |
-| 1b | Here | `compare_periods`. Doesn't wait for 1a |
-| 1c | Here | The relationships file, the two new tables for `run_sql`, the investigation steps |
-| 1d | Here | The eval format and the drafts, then Ajay's review |
-| 1e | Here | A measured run, on Ajay's plan and only after a yes |
-| 2 | metrics-platform, then here | The account on each trial, so that clicks lead to trials, new accounts and net revenue. New accounts and trials need certified metrics of their own |
-| 3 | metrics-platform, then here | Where a visitor came from: source, campaign, landing page. Only then can "which visitors should we target?" be asked. It needs its own decision on personal data |
+| 1 | Here | `compare_periods`, and the first question of the table as its eval. No new data, no changed rule |
+| 2a | metrics-platform | The two tables, the two metrics and the story: one page, one button, two releases |
+| 2b | Here | The relationships file, the two new tables for `run_sql`, the investigation steps |
+| 2c | Here | The eval format and the drafts, then Ajay's review |
+| 2d | Here | A measured run, on Ajay's plan and only after a yes |
+| 3 | metrics-platform, then here | The account on each trial, so that clicks lead to trials, new accounts and net revenue. New accounts and trials need certified metrics of their own |
+| 4 | metrics-platform, then here | Where a visitor came from: source, campaign, landing page. Only then can "which visitors should we target?" be asked. It needs its own decision on personal data |
 
-**The smallest first step is 1a with one page, one button and two releases, and 1b next to it.**
+**Step 1 is the smallest start.** If Claude finds the real answer in today's data with it, step 2 rests on something that works.
+
+### What Ajay decides by accepting this
+
+1. The first planted story is about one-off purchases, not net revenue.
+2. It lives in the one lake we have, from 7 December on, and is large: 70%.
+3. SQL may read two more tables.
 
 ### How this fits the issues that exist
 
-- **Phase 4 (#42 to #46):** this would be its first source, in place of the recommended "code" in #42. #43 becomes 1c, #44 and #45 become 1d, #46 becomes 1e. `compare_periods` and the work in metrics-platform need issues of their own.
+- **Phase 4 (#42 to #46):** this would be its first source, in place of the recommended "code" in #42. #43 becomes 2b, #44 and #45 become 2c, #46 becomes 2d. What #6 counts as "ingested into the graph" is the relationships file; the releases themselves stay in the lake. `compare_periods` and the work in metrics-platform need issues of their own.
 - **Phase 4 waits for all of Phase 3 today** (#42 needs #41). This work doesn't need the model comparison or the pruning, so that link would go.
 - **#35 to #37 stay as they are.** They test everyday questions, on today's data.
 - **The agents (#110, #112)** could be compared on these evals too. Several steps over several tables is where splitting the work may pay off.
@@ -128,7 +141,9 @@ An investigation rests on several queries, while a `reference` today is met by o
 ## Alternatives considered
 
 - **Start with trials and net revenue,** closest to Ajay's example. It needs the link from visitor to account, new accounts and a longer delay before any answer can be tested.
-- **Start with revenue only.** `compare_periods` alone finds where a number fell, never why. It is part of step 1.
+- **Start with revenue only.** `compare_periods` alone explains only what revenue itself shows. That is step 1, not the goal.
+- **A second lake for the story.** Nothing in today's lake would change, but the harness, the app and `make chat` would have to handle two, and Ajay's own questions wouldn't meet the story.
+- **Generate more purchases,** so that a smaller drop is seen. It changes November's numbers too, and with them every recorded run.
 - **Use a real product's events.** Nobody knows the right answer, so nothing can be graded. It can follow once this works.
 - **Put the changes into the graph.** The graph is rebuilt by hand, so it would miss new releases, and a number or date couldn't be traced to a query.
 - **Let Claude find relationships by itself,** by comparing all metrics with each other. With enough metrics some always move together by chance.
