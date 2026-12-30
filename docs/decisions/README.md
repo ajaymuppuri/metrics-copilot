@@ -43,3 +43,4 @@ One file per decision: context, the decision, the alternatives considered, and c
 | [0037](0037-hold-back-on-a-failed-check.md) | A number is held back when a data check failed for a table behind it | Accepted |
 | [0038](0038-more-rows-than-needed.md) | An SQL query may fetch more rows than the answer needs, and every figure from SQL needs the label | Accepted |
 | [0039](0039-focused-agents-in-claude-code.md) | Test focused agents in Claude Code against today's single one, and record what each question uses | Accepted |
+| [0040](0040-linking-product-to-revenue.md) | Link product use to revenue, so Claude can look for why a number moved | Proposed |
