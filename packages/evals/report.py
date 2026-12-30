@@ -21,7 +21,7 @@ from pydantic import Field, ValidationError
 from evals.grade import Verdict
 from evals.judge import Checked, Scored
 from evals.spec import Category, Status, Strict
-from evals.transcript import AGENTS, LEAD, Part, Usage
+from evals.transcript import AGENTS, LEAD, Check, Part, Usage
 
 NOT_SCORED = "not a scored run"
 NONE = "n/a"  # nothing to average or to price
@@ -69,9 +69,14 @@ class Result(Strict):
     tokens: Usage = Usage()  # of the graded Claude only, its agents included
     tokens_differ: bool = False  # the requests seen don't add up to `tokens`
     parts: list[Part] = Field(default_factory=list)  # what the lead and the agents used, if any
+    check: Check | None = None  # what the check in code did, in a setup with one
     # What the same tokens would cost on the API, as Claude Code estimates it. None when unknown.
     cost_usd: float | None = None
     seconds: float = 0.0
+
+
+# The setup of a run that holds the first drafts of a checked one: what `single` would have said.
+DRAFT = "first drafts of `checked`"
 
 
 class Run(Strict):
@@ -89,6 +94,7 @@ class Run(Strict):
     limit: int | None = None
     concurrency: int  # eval runs at a time, which the seconds depend on
     server: str
+    setup: str = "single"  # one of `agent.SETUPS`, or DRAFT
     results: list[Result]
     stopped: str | None = None  # why the run ended before every eval had run
     skipped: list[str] = Field(default_factory=list)  # evals with a user, not asked
@@ -279,6 +285,22 @@ def _agent_lines(results: Sequence[Result]) -> list[str]:
     ]
 
 
+def _check_lines(results: Sequence[Result]) -> list[str]:
+    """What the check in code did, in a setup with one."""
+    if not (checked := [r for r in results if r.check]):
+        return []
+    back = [f"{r.id}#{r.run} ({r.check.sent_back})" for r in checked if r.check.sent_back]
+    failed = [f"{r.id}#{r.run} ({r.check.failed})" for r in checked if r.check.failed]
+    return [
+        "",
+        "## Check in code",
+        "",
+        f"- Answers read: {len(checked)}",
+        f"- Sent back, and how often: {_named(back)}",
+        f"- Went out without passing the check: {_named(failed)}",
+    ]
+
+
 def _why(result: Result) -> str:
     """Why a run didn't pass, short enough for a table."""
     unsafe = f"not certified: {', '.join(result.uncertified)}" if result.uncertified else ""
@@ -332,6 +354,7 @@ def _about(run: Run) -> str:
         f"{run.platform_commit[:7]} ({pinned}), latest day in the lake {run.latest_day or NONE}. "
         f"This repo at {run.repo_commit[:7]}"
         f"{' with uncommitted changes' if run.uncommitted else ''}. Server: {run.server}."
+        f"{'' if run.setup == 'single' else f' Setup: {run.setup}.'}"
     )
 
 
@@ -377,6 +400,7 @@ def markdown(run: Run) -> str:
         if call.name == "run_sql" and call.is_error
     )
     lines += _agent_lines(run.results)
+    lines += _check_lines(run.results)
     if differ := [f"{r.id}#{r.run}" for r in run.results if r.tokens_differ]:
         lines += [
             "",

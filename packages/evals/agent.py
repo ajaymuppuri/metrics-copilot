@@ -3,7 +3,7 @@
 `run_question` has Claude Code answer it with the server's tools and no others (ADR-0023), and
 reads what it did from the events. It grades nothing: it returns the Transcript that grading reads.
 
-    python -m evals.agent <deployment folder> <server> "<question>"    (`make ask Q="..."`)
+    python -m evals.agent <deployment folder> <server> <setup> "<question>"    (`make ask Q="..."`)
 """
 
 import asyncio
@@ -12,19 +12,21 @@ import json
 import math
 import os
 import sys
+import tempfile
 import textwrap
 import time
 from dataclasses import replace
 from pathlib import Path
 from typing import Any
 
+from agents import check
 from copilot import query_log
 from copilot import server as copilot
 from copilot.profile import VARIABLE
 
 from evals import claude, prices
 from evals.platform import ROOT, Platform, PlatformError, find
-from evals.transcript import ModelRequest, Outcome, ToolCall, Transcript, Usage
+from evals.transcript import Check, ModelRequest, Outcome, ToolCall, Transcript, Usage
 
 MODEL = "claude-sonnet-5-6"
 EFFORT = "medium"
@@ -36,6 +38,10 @@ MAX_REQUESTS = 15
 CUT_OFF = ("<persisted-output>", "Error: result (")
 # The MCP servers Claude can be given (`SERVER=`), the default first.
 SERVERS = ("copilot", "platform")
+# How Claude is set up to answer (`SETUP=`, ADR-0039), the default first.
+SETUPS = ("single", "checked")
+# How Claude Code starts the text that gives Claude the reason of a `Stop` hook.
+SENT_BACK = "Stop hook feedback:"
 
 
 def platform_server(platform: Platform) -> claude.Server:
@@ -75,6 +81,10 @@ class _Recorder:
         self.calls: dict[str, ToolCall | None] = {}
         self.started = None  # when the server was connected and the question went out
         self.mark = 0.0  # when the last request or tool result ended
+        self.drafted = 0  # how many requests there were when an answer was first sent back
+        self.draft_seconds = 0.0
+        self.draft_stop = "end_turn"
+        self.answer_from = 0  # the first request after an answer was last sent back
 
     def __call__(self, event: dict[str, Any]) -> None:
         now = time.monotonic()
@@ -91,6 +101,14 @@ class _Recorder:
             self._blocks(event, self.main_at, now)
         elif kind == "user" and isinstance(event["message"]["content"], list):
             self._results(event, now)
+            said = "".join(b.get("text", "") for b in event["message"]["content"])
+            if event.get("isSynthetic") and said.startswith(SENT_BACK):
+                self.answer_from = len(self.requests)
+                if not self.drafted:
+                    self.drafted = len(self.requests)
+                    self.draft_seconds = now - self.started
+                    if any(r["stop"] == "max_tokens" for r in self.requests):
+                        self.draft_stop = "max_tokens"
 
     def _agent(self, event: dict[str, Any], now: float) -> None:
         """An event of an agent. Its replies come without the API's events, so without their time,
@@ -169,11 +187,43 @@ async def run_question(
     server: claude.Server,
     *,
     model: str = MODEL,
+    checked: bool = False,
     timeout: float = claude.TIMEOUT_SECONDS,
 ) -> Transcript:
     """One question, one turn. A failure of the call or the server is an outcome, not an
     exception. A server that isn't connected stops the call before Claude is asked.
+
+    `checked` has the check in code read each answer, which can send it back (ADR-0039).
     """
+    if not checked:
+        return await _ask(question, server, model, timeout, None)
+    with tempfile.TemporaryDirectory() as notes:
+        return await _ask(question, server, model, timeout, Path(notes))
+
+
+def _check(notes: Path, recorder: _Recorder) -> Check:
+    """What the check did, from what it wrote down."""
+    lines = [json.loads(x) for f in notes.glob("*.jsonl") for x in f.read_text().splitlines()]
+    verdicts = [line for line in lines if "verdict" in line]
+    last = verdicts[-1] if verdicts else {"verdict": "none", "reason": "the check never ran"}
+    results = [c for c in recorder.calls.values() if c and c.name in check.TOOLS and not c.is_error]
+    if len(lines) - len(verdicts) < len(results):
+        last = {"verdict": check.FAILED, "reason": "it didn't see every result"}
+    return Check(
+        sent_back=sum(v["verdict"] == check.SENT_BACK for v in verdicts),
+        failed="" if last["verdict"] == check.OK else f"{last['verdict']}: {last['reason']}",
+        drafted=recorder.drafted,
+        draft_seconds=recorder.draft_seconds,
+        draft_stop=recorder.draft_stop,
+    )
+
+
+async def _ask(
+    question: str, server: claude.Server, model: str, timeout: float, notes: Path | None
+) -> Transcript:
+    options = ["--max-turns", str(MAX_REQUESTS)]
+    if notes:
+        options += ["--settings", json.dumps(check.settings(notes, server.name))]
     recorder = _Recorder(server)
     result: dict[str, Any] = {}
     error = None
@@ -187,7 +237,7 @@ async def run_question(
             # (ADR-0006), so no other help is added.
             system=f"Today is {dt.date.today().isoformat()}.",
             server=server,
-            options=("--max-turns", str(MAX_REQUESTS)),
+            options=tuple(options),
             on_event=recorder,
             timeout=timeout,
         )
@@ -196,7 +246,8 @@ async def run_question(
         usage_limit = isinstance(failure, claude.UsageLimit)
     seconds = time.monotonic() - recorder.started if recorder.started else 0.0
     main = [r for r in recorder.requests if not r["agent"]]
-    stops = [r["stop"] for r in main]
+    # An answer that was sent back and cut off says nothing about the one that replaced it.
+    stops = [r["stop"] for r in recorder.requests[recorder.answer_from :] if not r["agent"]]
     stops.append(result.get("stop_reason"))
     stop_reason = stops[-2] if len(stops) > 1 else None
     if error:
@@ -238,6 +289,8 @@ async def run_question(
             for r in recorder.requests
         ],
         whole=whole,
+        # A call that failed may have ended before there was an answer to check.
+        check=_check(notes, recorder) if notes and outcome != Outcome.ERROR else None,
         seconds=seconds,
         cost_usd=result.get("total_cost_usd"),
     )
@@ -296,23 +349,38 @@ def report(transcript: Transcript) -> str:
     )
     if transcript.cost_usd is not None:
         lines.append(f"API-equivalent cost ${transcript.cost_usd:.4f}, not what a plan is charged")
+    if transcript.check:
+        lines.append(f"The check sent the answer back {transcript.check.sent_back} time(s)")
+        if transcript.check.failed:
+            lines.append(f"The answer did NOT pass the check: {transcript.check.failed}")
     if transcript.error:
         lines.append(transcript.error)
     return "\n".join(lines)
 
 
-def main(deployment: Path, server_name: str, question: str) -> None:
+def bad_setup(setup: str, server: str) -> str:
+    """Why this setup can't be used with this server, if it can't."""
+    if setup not in SETUPS:
+        return f"SETUP is {' or '.join(SETUPS)}, not {setup!r}"
+    if setup == "checked" and server != "copilot":
+        return "SETUP=checked reads the source in the copilot's results: it needs SERVER=copilot"
+    return ""
+
+
+def main(deployment: Path, server_name: str, setup: str, question: str) -> None:
     if not question.strip():
         sys.exit('Ask a question: make ask Q="..."')
     if server_name not in SERVERS:
         sys.exit(f"SERVER is {' or '.join(SERVERS)}, not {server_name!r}")
+    if wrong := bad_setup(setup, server_name):
+        sys.exit(wrong)
     try:
         claude.check_ready()
         server = mcp_server(server_name, deployment, find(deployment))
     except (claude.ClaudeError, PlatformError) as error:
         sys.exit(str(error))
     print(claude.USES_PLAN, file=sys.stderr)
-    transcript = asyncio.run(run_question(question, server))
+    transcript = asyncio.run(run_question(question, server, checked=setup == "checked"))
     print(report(transcript))
     if transcript.outcome != Outcome.COMPLETED:
         sys.exit(1)

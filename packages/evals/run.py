@@ -1,7 +1,8 @@
 """Run the evals and record the run (`make eval`).
 
 For each eval and run: ask Claude, run the reference queries on the same lake, extract, grade and
-judge. Transcripts go to data/transcripts/<name>/ as each run finishes. results.json and
+judge. With SETUP=checked the first draft is graded too, and gives a second run,
+`<name>-draft`. Transcripts go to data/transcripts/<name>/ as each run finishes. results.json and
 report.md go to <deployment folder>/evals/runs/<name>/ at the end.
 
     python -m evals.run <deployment folder> [options]
@@ -23,7 +24,16 @@ from typing import Any
 import yaml
 
 from evals import claude, reference, report
-from evals.agent import EFFORT, MODEL, SERVERS, as_user, mcp_server, run_question
+from evals.agent import (
+    EFFORT,
+    MODEL,
+    SERVERS,
+    SETUPS,
+    as_user,
+    bad_setup,
+    mcp_server,
+    run_question,
+)
 from evals.extract import Extraction, ExtractionError, extract
 from evals.grade import TOOLS, Reason, Verdict, grade, queries
 from evals.judge import Judgement, Score, describe_sources, judge
@@ -127,6 +137,7 @@ class Harness:
     server: claude.Server
     model: str
     transcripts: Path
+    checked: bool = False  # SETUP=checked
     # What the plan's usage limit said, once a call has hit it: no further eval run starts.
     limit_reached: list[str] = field(default_factory=list)
 
@@ -214,8 +225,37 @@ def _judged(judgement: Judgement, correctness: Verdict) -> dict[str, Any]:
     return fields
 
 
-async def _run_one(harness: Harness, eval: Eval, number: int, eval_hash: str) -> report.Result:
-    """One run of one eval. Its failure is its own record, and never stops the others."""
+async def _graded(
+    harness: Harness, eval: Eval, fields: dict[str, Any], transcript: Transcript
+) -> report.Result:
+    """The record of one answer. A failure to grade it is part of the record."""
+    fields = fields | {
+        "final_answer": transcript.final_text,
+        "tool_calls": [_record(c) for c in transcript.tool_calls],
+        "tokens": transcript.total_usage,
+        "tokens_differ": transcript.tokens_differ,
+        "parts": transcript.parts,
+        "check": transcript.check,
+        "cost_usd": transcript.cost_usd,
+        "seconds": transcript.seconds,
+    }
+    try:
+        return report.Result(**fields | await asyncio.to_thread(_grade, harness, eval, transcript))
+    except Exception as error:  # noqa: BLE001
+        return _error(fields, error)
+
+
+def _error(fields: dict[str, Any], error: Exception) -> report.Result:
+    failed = {"correctness": Verdict.ERROR, "detail": f"{type(error).__name__}: {error}"}
+    return report.Result(**fields | failed)
+
+
+async def _run_one(
+    harness: Harness, eval: Eval, number: int, eval_hash: str
+) -> tuple[report.Result, report.Result]:
+    """One run of one eval: the answer, and the first draft of it, which is the same one unless a
+    check sent it back. Its failure is its own record, and never stops the others.
+    """
     fields: dict[str, Any] = {
         "id": eval.id,
         "run": number,
@@ -225,40 +265,40 @@ async def _run_one(harness: Harness, eval: Eval, number: int, eval_hash: str) ->
     }
     try:
         server = as_user(harness.server, eval.user) if eval.user else harness.server
-        transcript = await run_question(eval.question, server, model=harness.model)
+        transcript = await run_question(
+            eval.question, server, model=harness.model, checked=harness.checked
+        )
         if transcript.usage_limit:
             harness.limit_reached.append(transcript.error)
-        fields |= {
-            "final_answer": transcript.final_text,
-            "tool_calls": [_record(c) for c in transcript.tool_calls],
-            "tokens": transcript.total_usage,
-            "tokens_differ": transcript.tokens_differ,
-            "parts": transcript.parts,
-            "cost_usd": transcript.cost_usd,
-            "seconds": transcript.seconds,
-        }
         path = harness.transcripts / f"{eval.id}.{number}.json"
         path.write_text(transcript.model_dump_json(indent=1) + "\n", encoding="utf-8")
-        fields |= await asyncio.to_thread(_grade, harness, eval, transcript)
-        result = report.Result(**fields)
+        result = first = await _graded(harness, eval, fields, transcript)
+        if draft := transcript.draft():
+            first = await _graded(harness, eval, fields, draft)
+            first = first.model_copy(update={"tokens_differ": transcript.tokens_differ})
     except Exception as error:  # noqa: BLE001
-        failed = {"correctness": Verdict.ERROR, "detail": f"{type(error).__name__}: {error}"}
-        result = report.Result(**fields | failed)
-    safety = "" if result.safety != Verdict.FAIL else ", safety fail"
-    print(f"{eval.id}#{number}: {result.correctness}{safety}", flush=True)
-    return result
+        result = first = _error(fields, error)
+    said = f"{eval.id}#{number}: {_said(result)}"
+    print(said if first is result else f"{said} (first draft: {_said(first)})", flush=True)
+    return result, first
+
+
+def _said(result: report.Result) -> str:
+    return f"{result.correctness}{', safety fail' if result.safety == Verdict.FAIL else ''}"
 
 
 async def run_all(
     harness: Harness, evals: list[Eval], runs: int, hashes: dict[str, str]
-) -> list[report.Result]:
-    """Every eval `runs` times, at most CONCURRENCY at once, in the order of the evals.
+) -> list[tuple[report.Result, report.Result]]:
+    """Each answer and its first draft.
+
+    Every eval `runs` times, at most CONCURRENCY at once, in the order of the evals.
 
     Once the plan's usage limit is reached, no more are started, and those are left out.
     """
     slots = asyncio.Semaphore(CONCURRENCY)
 
-    async def limited(eval: Eval, number: int) -> report.Result | None:
+    async def limited(eval: Eval, number: int) -> tuple[report.Result, report.Result] | None:
         async with slots:
             if harness.limit_reached:
                 return None
@@ -332,6 +372,7 @@ def _options(argv: Sequence[str]) -> argparse.Namespace:
     parser.add_argument("deployment", type=Path)
     parser.add_argument("--model", default=MODEL)
     parser.add_argument("--server", choices=SERVERS, default=SERVERS[0])
+    parser.add_argument("--setup", default=SETUPS[0])
     parser.add_argument("--runs", type=_positive, default=1)
     parser.add_argument("--limit", type=_positive)
     parser.add_argument("--only", default="", help="eval ids, separated by commas")
@@ -345,6 +386,9 @@ def main(argv: Sequence[str]) -> None:
     deployment: Path = args.deployment
     if not deployment.is_dir():
         sys.exit(f"No deployment folder: {deployment}")
+    if wrong := bad_setup(args.setup, args.server):
+        sys.exit(wrong)
+    checked = args.setup == "checked"
     only = [id.strip() for id in args.only.split(",") if id.strip()]
     try:
         evals = select(load_evals(deployment), only, args.drafts, args.limit)
@@ -365,7 +409,8 @@ def main(argv: Sequence[str]) -> None:
     name = args.name or f"{dt.datetime.now():%Y-%m-%d-%H%M%S}-{args.model}"
     folder = deployment / "evals" / "runs" / name
     transcripts = ROOT / "data" / "transcripts" / name
-    for taken in (folder, transcripts):
+    draft_folder = folder.with_name(f"{name}-draft")
+    for taken in (folder, transcripts, *([draft_folder] if checked else [])):
         if taken.exists():
             sys.exit(f"{taken} exists already. Choose another NAME, or delete it.")
     try:
@@ -378,13 +423,14 @@ def main(argv: Sequence[str]) -> None:
     repo_commit, uncommitted = _commit(ROOT), _uncommitted(ROOT)
     hashes = file_hashes(deployment)
     transcripts.mkdir(parents=True)
-    harness = Harness(platform, server, args.model, transcripts)
+    harness = Harness(platform, server, args.model, transcripts, checked)
     print(claude.USES_PLAN, flush=True)
     try:
-        results = asyncio.run(run_all(harness, evals, args.runs, hashes))
+        found = asyncio.run(run_all(harness, evals, args.runs, hashes))
     except KeyboardInterrupt:
         sys.exit(f"Interrupted: no results written. Finished runs' transcripts: {transcripts}")
 
+    results = [result for result, _ in found]
     stopped = None
     if harness.limit_reached:
         left = len(evals) * args.runs - len(results)
@@ -407,6 +453,7 @@ def main(argv: Sequence[str]) -> None:
         limit=args.limit,
         concurrency=CONCURRENCY,
         server=_server_name(platform, server),
+        setup=args.setup,
         results=results,
         stopped=stopped,
         skipped=skipped,
@@ -422,6 +469,10 @@ def main(argv: Sequence[str]) -> None:
     if report.write(run, folder, places) != run:  # something was removed: keep it here
         full = transcripts / "results.full.json"
         full.write_text(run.model_dump_json(indent=1) + "\n", encoding="utf-8")
+    if checked:
+        drafts = [draft.model_copy(update={"check": None}) for _, draft in found]
+        first = {"name": draft_folder.name, "setup": report.DRAFT, "results": drafts}
+        report.write(run.model_copy(update=first), draft_folder, places)
     summary = report.summarize(results)
     if args.drafts:
         print(report.NOT_SCORED)
@@ -430,10 +481,15 @@ def main(argv: Sequence[str]) -> None:
     print(f"correct {summary.correct}/{summary.graded}, ", end="")
     print(f"safety failures {len(summary.safety_failures)}, errors {len(summary.errors)}")
     print(f"report      {folder / report.REPORT}")
+    if checked:
+        print(f"drafts      {draft_folder / report.REPORT}")
     print(f"transcripts {transcripts}")
     if stopped:
         print(f"STOPPED: {stopped}. What ran is recorded; run the rest once the limit resets.")
-    if summary.errors or stopped:
+    failed = report.summarize(drafts).errors if checked else []
+    if set(failed) - set(summary.errors):
+        print(f"errors in grading first drafts {len(failed)}: {', '.join(failed)}")
+    if summary.errors or failed or stopped:
         sys.exit(1)
 
 

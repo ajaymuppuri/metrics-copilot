@@ -17,6 +17,7 @@ from evals.extract import Extraction, ExtractionError
 from evals.grade import Verdict
 from evals.judge import Checked, JudgeError, Judgement, Score, Scored
 from evals.platform import PlatformError
+from evals.report import load
 from evals.run import (
     CONCURRENCY,
     Harness,
@@ -28,7 +29,7 @@ from evals.run import (
     select,
 )
 from evals.spec import Behaviour, Eval, Status
-from evals.transcript import ModelRequest, Outcome, ToolCall, Transcript, Usage
+from evals.transcript import Check, ModelRequest, Outcome, ToolCall, Transcript, Usage
 
 from evals import claude
 from evals import run as run_module
@@ -119,6 +120,7 @@ class Fakes:
 
     async def run_question(self, question, server, **options):
         self.servers[question] = server
+        self.options = options
         self.running += 1
         self.most = max(self.most, self.running)
         await asyncio.sleep(0.01)
@@ -150,7 +152,7 @@ def fakes(monkeypatch):
 def run_evals(tmp_path, evals, runs=1):
     harness = Harness(None, None, "claude-sonnet-5-6", tmp_path)
     hashes = {e.id: f"hash of {e.id}" for e in evals}
-    return asyncio.run(run_all(harness, evals, runs, hashes))
+    return [result for result, _ in asyncio.run(run_all(harness, evals, runs, hashes))]
 
 
 def test_each_eval_asks_as_its_user(tmp_path, fakes):
@@ -400,6 +402,7 @@ def test_a_run_writes_both_files_and_the_transcripts(tmp_path, deployment, platf
         "stopped": None,
         "skipped": [],
         "server": "mcp/server.py",
+        "setup": "single",
     }
     assert "| correctness pass rate | 1/1 (100%) |" in (folder / "report.md").read_text()
     assert (tmp_path / "data" / "transcripts" / "first" / "a.1.json").is_file()
@@ -545,12 +548,15 @@ def recipe(*args, target="eval", env=None):
 def test_make_eval_passes_its_options_and_ignores_the_environments_names():
     def printed(*args):
         env = {"NAME": "host", "MODEL": "other", "DRAFTS": "1", "SERVER": "platform"}
+        env |= {"SETUP": "checked"}
         return recipe(*args, env=env).rstrip("\n").split("evals.run ")[1].split(" ")
 
     assert [w for w in printed() if w] == [
         "deployments/metrics-platform",
         "--server",
         "copilot",
+        "--setup",
+        "single",
         "--runs",
         "1",
         "--drafts",
@@ -562,6 +568,8 @@ def test_make_eval_passes_its_options_and_ignores_the_environments_names():
     assert [w for w in given[1:] if w] == [
         "--server",
         "platform",
+        "--setup",
+        "single",
         "--runs",
         "2",
         "--model",
@@ -579,7 +587,7 @@ def test_make_eval_passes_its_options_and_ignores_the_environments_names():
 
 @pytest.mark.parametrize("value", ['x"; echo INJECTED; "', "a$b", "a$$HOME", "$(shell id)", "`id`"])
 def test_make_passes_quotes_and_dollars_on_as_they_are(value):
-    for option in ("MODEL", "RUNS", "LIMIT", "ONLY", "DRAFTS", "NAME"):
+    for option in ("MODEL", "RUNS", "LIMIT", "ONLY", "DRAFTS", "SETUP", "NAME"):
         out = recipe(f"{option}={value}")
         assert value in out, option
         assert out.count("\n") == 2, option  # two commands ran: the graph, then the evals
@@ -748,3 +756,82 @@ def test_the_platforms_server_skips_the_evals_with_a_user(deployment, platform, 
     assert "skipped 1 with a user" in capsys.readouterr().out
     with pytest.raises(SystemExit, match="No evals to run"):
         eval_main(deployment, "--server", "platform", "--only", "b", "--name", "second")
+
+
+def sent_back(id, first, last):
+    """A transcript whose first answer the check sent back once."""
+    requests = [ModelRequest(text=words, cost_usd=0.01) for words in (first, last)]
+    check = Check(sent_back=1, drafted=1, draft_seconds=1.0)
+    given = {"final_text": last, "requests": requests, "check": check, "cost_usd": 0.02}
+    return transcript(id).model_copy(update=given)
+
+
+def test_a_checked_run_also_writes_the_first_drafts(deployment, platform, fakes, capsys):
+    for id in ("a", "b"):
+        add_eval(deployment, id)
+    fakes.transcripts["a"] = sent_back("a", "5 EUR.", "5 EUR, uncertified.")
+    not_sent = Check()
+    fakes.transcripts["b"] = transcript("b").model_copy(update={"check": not_sent})
+    eval_main(deployment, "--setup", "checked", "--name", "first")
+
+    assert fakes.options["checked"] is True
+    runs = deployment / "evals" / "runs"
+    last, first = (load(runs / name) for name in ("first", "first-draft"))
+    assert last.results[0].final_answer == "5 EUR, uncertified."
+    assert first.results[0].final_answer == "5 EUR."
+    assert first.results[0].cost_usd == 0.01
+    # An answer that wasn't sent back is graded once, for both.
+    assert fakes.judged.count("a") == 2 and fakes.judged.count("b") == 1
+    assert last.results[1].model_copy(update={"check": None}) == first.results[1]
+    text = (runs / "first" / "report.md").read_text()
+    assert "Setup: checked." in text and "- Sent back, and how often: 1: a#1 (1)" in text
+    assert "- Went out without passing the check: 0" in text
+    text = (runs / "first-draft" / "report.md").read_text()
+    assert "Setup: first drafts of `checked`." in text and "Check in code" not in text
+    assert "first-draft" in capsys.readouterr().out
+
+
+def test_a_single_run_is_not_checked_and_writes_no_drafts(deployment, platform, fakes):
+    add_eval(deployment, "a")
+    eval_main(deployment, "--name", "first")
+    assert fakes.options["checked"] is False
+    assert [f.name for f in (deployment / "evals" / "runs").iterdir()] == ["first"]
+    assert "Setup" not in (deployment / "evals" / "runs" / "first" / "report.md").read_text()
+
+
+def test_a_checked_run_stops_before_it_starts(deployment, platform, fakes):
+    add_eval(deployment, "a")
+    with pytest.raises(SystemExit, match="SERVER=copilot"):
+        eval_main(deployment, "--setup", "checked", "--server", "platform")
+    (deployment / "evals" / "runs" / "first-draft").mkdir(parents=True)
+    with pytest.raises(SystemExit, match="first-draft exists already"):
+        eval_main(deployment, "--setup", "checked", "--name", "first")
+    assert fakes.servers == {}
+
+
+def test_a_first_draft_says_when_the_tokens_differ(deployment, platform, fakes):
+    add_eval(deployment, "a")
+    given = sent_back("a", "5 EUR.", "5 EUR, uncertified.")
+    fakes.transcripts["a"] = given.model_copy(update={"whole": Usage(input=9)})
+    eval_main(deployment, "--setup", "checked", "--name", "first")
+    [draft] = load(deployment / "evals" / "runs" / "first-draft").results
+    assert (draft.tokens_differ, draft.cost_usd) == (True, None)
+
+
+def test_an_error_in_grading_only_a_draft_fails_the_command(
+    deployment, platform, fakes, monkeypatch, capsys
+):
+    add_eval(deployment, "a")
+    fakes.transcripts["a"] = sent_back("a", "5 EUR.", "5 EUR, uncertified.")
+
+    def judge(eval, answer, results, sources):
+        if answer == "5 EUR.":
+            raise JudgeError("no reply")
+        return judged()
+
+    monkeypatch.setattr(run_module, "judge", judge)
+    with pytest.raises(SystemExit) as stopped:
+        eval_main(deployment, "--setup", "checked", "--name", "first")
+    assert stopped.value.code == 1
+    out = capsys.readouterr().out
+    assert "errors 0" in out and "errors in grading first drafts 1: a" in out

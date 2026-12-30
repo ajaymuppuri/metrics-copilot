@@ -68,6 +68,16 @@ LEAD = "lead"  # the main conversation, when it has agents
 AGENTS = "all agents"
 
 
+class Check(Record):
+    """What the check in code did with a question's answers (ADR-0039)."""
+
+    sent_back: int = 0
+    failed: str = ""  # why the last answer went out without passing; empty when it passed
+    drafted: int = 0  # how many requests the first answer took, if it was sent back
+    draft_seconds: float = 0.0
+    draft_stop: str = "end_turn"  # "max_tokens" if the first answer was cut off
+
+
 class Transcript(Record):
     question: str
     model: str
@@ -82,6 +92,7 @@ class Transcript(Record):
     cost_usd: float | None = None
     # The tokens of the whole call by Claude Code's count, agents included. None if it gave none.
     whole: Usage | None = None
+    check: Check | None = None  # None in a setup without one
     usage_limit: bool = False  # the `error` is that the plan's usage limit is reached
 
     @property
@@ -131,3 +142,29 @@ class Transcript(Record):
             cost_usd=None if lead.cost_usd is None else self.cost_usd - lead.cost_usd,
         )
         return [lead, together, *agents]
+
+    def draft(self) -> "Transcript | None":
+        """The first answer, as if there were no check. None if it is the answer that was given.
+
+        Its tokens are those of the requests that were seen. When Claude Code counted others, one
+        may be missing here, so there is no cost.
+        """
+        if self.check is None or not self.check.drafted:
+            return None
+        requests = self.requests[: self.check.drafted]
+        main = [r for r in requests if not r.agent]
+        costs = [r.cost_usd for r in requests]
+        return self.model_copy(
+            update={
+                "outcome": Outcome.COMPLETED,
+                "stop_reason": self.check.draft_stop,
+                "error": None,
+                "final_text": main[-1].text,
+                "requests": requests,
+                "tool_calls": [c for c in self.tool_calls if c.request < len(requests)],
+                "whole": None,
+                "check": None,
+                "seconds": self.check.draft_seconds,
+                "cost_usd": None if self.tokens_differ or None in costs else sum(costs),
+            }
+        )

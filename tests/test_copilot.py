@@ -330,7 +330,7 @@ def test_get_context_without_a_graph_says_how_to_build_it(tmp_path, monkeypatch)
 def test_make_passes_the_server_on(args, server):
     # `echo` stands in for uv, so the recipe prints what it would run.
     env = {name: value for name, value in os.environ.items() if name != "SERVER"}
-    for target, expected in (("eval", f"--server {server} "), ("ask", f" {server} why\n")):
+    for target, expected in (("eval", f"--server {server} "), ("ask", f" {server} single why\n")):
         command = ["make", "--no-print-directory", target, "UV=echo", "Q=why", *args]
         done = subprocess.run(
             command, cwd=ROOT, env=env, check=True, capture_output=True, text=True
