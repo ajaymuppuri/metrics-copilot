@@ -393,7 +393,10 @@ async def _behind(
         for query in queries:
             wrong, unsure = await asyncio.to_thread(_verdicts, platform, tables, query)
             for table, found in wrong.items():
-                failed.setdefault(table, {}).update(found)
+                known = failed.setdefault(table, {})
+                for check, days in found.items():
+                    both = (*days, *known.get(check, days))
+                    known[check] = min(both), max(both)
             unchecked.extend(table for table in unsure if table not in unchecked)
 
     try:

@@ -257,6 +257,14 @@ def test_a_comparison_is_held_back_when_a_check_failed_for_any_of_its_days(ask, 
     assert all(f"check of {day}" in error["message"] for day in bad)
 
 
+def test_a_check_that_failed_in_two_periods_is_named_with_all_its_days(ask, monkeypatch):
+    def failed(_platform, _tables, query):
+        return {"s.t": {"adds_up": (D(query["start"]), D(query["end"]))}}, []
+
+    monkeypatch.setattr(copilot, "_verdicts", failed)
+    assert f"adds_up (from {USUAL} until {AFTER[1]})" in ask(**PERIOD)["message"]
+
+
 def test_a_day_is_compared_without_what_is_usual_in_a_week(ask, monkeypatch):
     read = []
     monkeypatch.setattr(
