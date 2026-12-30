@@ -7,7 +7,7 @@ Epic: [#1](https://github.com/ajaymuppuri/metrics-copilot/issues/1). Each phase 
 | 0 | [#2](https://github.com/ajaymuppuri/metrics-copilot/issues/2) | Eval harness, ~20 reviewed evals kept in sync with metrics-platform, baseline on its MCP server as it is today | Done: [baseline](results/phase-0-baseline.md) |
 | 1 | [#3](https://github.com/ajaymuppuri/metrics-copilot/issues/3) | Context engine: knowledge graph, column docs, glossary, `get_context`, citations, team-aware definitions | Done: [results](results/phase-1-context.md) |
 | 2 | [#4](https://github.com/ajaymuppuri/metrics-copilot/issues/4) | Governed SQL tool on `core_metrics` | Built. Safety gate not passed yet: [results](results/phase-2-sql.md) |
-| 3 | [#5](https://github.com/ajaymuppuri/metrics-copilot/issues/5) | ~50 evals, Sonnet vs Haiku, context pruning | Not started |
+| 3 | [#5](https://github.com/ajaymuppuri/metrics-copilot/issues/5) | ~50 evals, Sonnet vs Haiku, context pruning; proposed: one agent vs several, usage per question | Not started |
 | 4 | [#6](https://github.com/ajaymuppuri/metrics-copilot/issues/6) | More sources in the knowledge graph | Not started |
 
 ## Phase 0: harness and baseline
@@ -72,6 +72,20 @@ Answer non-metric questions without inventing metrics ([ADR-0004](decisions/0004
 - Run on Sonnet and Haiku ([ADR-0007](decisions/0007-model-choice.md)).
 - Pruning loop: drop or shrink context that doesn't improve results or save tokens.
 - **Done when:** the comparison and at least one pruning pass are written up with before/after numbers.
+
+### One agent or several (proposed)
+
+Ajay asked whether focused agents answer better than one, and wants to try it in Claude Code, with cost and efficiency in view. Proposed in [ADR-0039](decisions/0039-focused-agents-in-claude-code.md), nothing built yet: today's single agent against the same with a check in code, and against a split into agents for filters, lookup and checking the answer. All on the plan, without an API key.
+
+| Issue | Delivers |
+|---|---|
+| [#108](https://github.com/ajaymuppuri/metrics-copilot/issues/108) | Tokens, cost and tool calls per agent in eval runs |
+| [#109](https://github.com/ajaymuppuri/metrics-copilot/issues/109) | A check in code that reads each answer before the user gets it (`checked`) |
+| [#110](https://github.com/ajaymuppuri/metrics-copilot/issues/110) | The focused agents (`split`) |
+| [#111](https://github.com/ajaymuppuri/metrics-copilot/issues/111) | `make chat`, and a local log of what each question uses |
+| [#112](https://github.com/ajaymuppuri/metrics-copilot/issues/112) | The comparison and its write-up, on Ajay's plan and only after a yes |
+
+It doesn't wait for the ~50 evals or for the end of Phase 2: it uses the 36 approved evals.
 
 ## Phase 4: more graph sources
 
