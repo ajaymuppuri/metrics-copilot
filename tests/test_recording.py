@@ -6,8 +6,18 @@ import json
 import pytest
 from evals.agent import MAX_REQUESTS, MODEL, report, run_question
 from evals.claude import Server
-from evals.transcript import Outcome, Usage
-from fake_claude import init, rate_limit, request, result, text, tool_result, use
+from evals.transcript import Outcome, Part, Usage
+from fake_claude import (
+    agent_request,
+    init,
+    model_usage,
+    rate_limit,
+    request,
+    result,
+    text,
+    tool_result,
+    use,
+)
 
 QUESTION = "What was net revenue by month?"
 SERVER = Server(command="python", args=["server.py"])
@@ -205,3 +215,131 @@ def test_a_copilot_that_cannot_query_is_an_error_not_a_tool_error(fake_claude, c
     )
     assert transcript.outcome == Outcome.ERROR
     assert code in transcript.error
+
+
+def start(agent, call_id):
+    call = {"type": "tool_use", "id": call_id, "name": "Agent", "input": {"subagent_type": agent}}
+    return request(call, stop="tool_use", usage={"input_tokens": 1000, "output_tokens": 100})
+
+
+def of_agent(event, call_id):
+    return event | {"parent_tool_use_id": call_id}
+
+
+CACHE = {"cache_creation_input_tokens": 300, "cache_creation": {"ephemeral_1h_input_tokens": 200}}
+
+
+def two_agents(**done):
+    """A lead with two agents, in the shapes and the order Claude Code 2.1.358 gave them."""
+    lead = start("filters", "toolu_a")
+    return [
+        *lead[:-1],
+        # Agents begin before the lead's own request has ended.
+        *agent_request("m1", text("Net revenue."), agent="filters", call_id="toolu_a"),
+        lead[-1],
+        tool_result("toolu_a", "net_revenue"),
+        *start("lookup", "toolu_b"),
+        *agent_request(
+            "m2",
+            text("Looking."),
+            use("run_metric_query", {}, "toolu_c"),
+            agent="lookup",
+            call_id="toolu_b",
+            usage={"input_tokens": 50, "cache_read_input_tokens": 2000} | CACHE,
+        ),
+        of_agent(tool_result("toolu_c", '{"rows":[[5]]}'), "toolu_b"),
+        *agent_request("m3", text("It is 5."), agent="lookup", call_id="toolu_b"),
+        tool_result("toolu_b", "It is 5."),
+        *request(text("5 EUR."), usage={"input_tokens": 1000, "output_tokens": 100}),
+        result(**done),
+    ]
+
+
+# 3 lead requests of 1000 in and 100 out, and 1 + 50 + 1 in and 700 out of the agents.
+WHOLE = model_usage(3052, 1000, 2000, 300, 200)
+# (3052 * 2 + 1000 * 10 + 2000 * 0.1 + 100 * 2.5 + 200 * 4) / 1,000,000
+COST = 0.017354
+
+
+def test_each_request_and_call_says_which_agent_made_it(fake_claude):
+    transcript = ask(fake_claude, *two_agents(modelUsage=WHOLE, total_cost_usd=COST))
+
+    assert transcript.final_text == "5 EUR."
+    assert (transcript.outcome, transcript.stop_reason) == (Outcome.COMPLETED, "end_turn")
+    assert [(r.agent, r.text) for r in transcript.requests] == [
+        ("", ""),
+        ("filters", "Net revenue."),
+        ("", ""),
+        ("lookup", "Looking."),
+        ("lookup", "It is 5."),
+        ("", "5 EUR."),
+    ]
+    assert [(c.name, c.agent, c.request) for c in transcript.tool_calls] == [
+        ("Agent", "", 0),
+        ("Agent", "", 2),
+        ("run_metric_query", "lookup", 3),
+    ]
+    assert transcript.tool_calls[2].result == '{"rows":[[5]]}'
+    assert "4. lookup, 50 tokens in" in report(transcript)
+
+
+def test_the_tokens_and_cost_of_a_question_hold_its_agents(fake_claude):
+    transcript = ask(fake_claude, *two_agents(modelUsage=WHOLE, total_cost_usd=COST))
+
+    whole = Usage(input=3052, output=1000, cache_read=2000, cache_write=300, cache_write_1h=200)
+    assert transcript.total_usage == whole and not transcript.tokens_differ
+    lead, together, filters, lookup = transcript.parts
+    # 3000 * 2 + 300 * 10 = 9000, and the rest of 17354
+    assert (lead.name, lead.requests, lead.tokens) == ("lead", 3, Usage(input=3000, output=300))
+    assert lead.cost_usd == pytest.approx(0.009)
+    assert (together.name, together.requests) == ("all agents", 3)
+    assert together.tokens == whole - lead.tokens
+    assert together.cost_usd == pytest.approx(0.008354)
+    # Claude Code doesn't say how many output tokens each one had.
+    assert filters == Part(name="filters", requests=1, tokens=Usage(input=1))
+    assert (lookup.name, lookup.requests, lookup.cost_usd) == ("lookup", 2, None)
+    assert (lookup.tokens.input, lookup.tokens.output, lookup.tokens.cache_write_1h) == (51, 0, 200)
+
+
+@pytest.mark.parametrize("off", [0.0001, -0.0001])
+def test_a_part_has_no_cost_when_the_prices_do_not_explain_the_whole(fake_claude, off):
+    transcript = ask(fake_claude, *two_agents(modelUsage=WHOLE, total_cost_usd=COST + off))
+    assert [part.cost_usd for part in transcript.parts] == [None] * 4
+    assert transcript.cost_usd == COST + off
+    assert not transcript.tokens_differ
+
+
+def test_a_part_has_no_cost_when_another_model_was_used_too(fake_claude):
+    both = WHOLE | {"another-model": model_usage()["claude-sonnet-5-6"]}
+    transcript = ask(fake_claude, *two_agents(modelUsage=both, total_cost_usd=COST))
+    assert [part.cost_usd for part in transcript.parts] == [None] * 4
+
+
+@pytest.mark.parametrize("input", [3051, 3053])
+def test_a_request_that_was_not_seen_is_noticed(fake_claude, input):
+    used = model_usage(input, 1000, 2000, 300, 200)
+    transcript = ask(fake_claude, *two_agents(modelUsage=used))
+    assert transcript.tokens_differ
+    assert transcript.total_usage.input == input  # Claude Code's count is the one used
+    assert [part.name for part in transcript.parts] == ["lead", "filters", "lookup"]
+
+
+@pytest.mark.parametrize(("output", "differ"), [(9, True), (10, False), (11, True)])
+def test_without_agents_the_output_has_to_agree_too(fake_claude, output, differ):
+    answer = request(text("5."), usage={"input_tokens": 7, "output_tokens": 10})
+    transcript = ask(fake_claude, *answer, result(modelUsage=model_usage(7, output)))
+    assert transcript.tokens_differ == differ
+    assert transcript.parts == []
+
+
+def test_two_requests_that_look_the_same_keep_their_own_calls(fake_claude):
+    transcript = ask(
+        fake_claude,
+        *request(use("list_metrics", {}, "toolu_1"), stop="tool_use"),
+        tool_result("toolu_1", "{}"),
+        *request(use("list_metrics", {}, "toolu_2"), stop="tool_use"),
+        tool_result("toolu_2", "{}"),
+        *request(text("None.")),
+        result(),
+    )
+    assert [call.request for call in transcript.tool_calls] == [0, 1]

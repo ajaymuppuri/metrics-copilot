@@ -9,6 +9,7 @@ reads what it did from the events. It grades nothing: it returns the Transcript 
 import asyncio
 import datetime as dt
 import json
+import math
 import os
 import sys
 import textwrap
@@ -21,7 +22,7 @@ from copilot import query_log
 from copilot import server as copilot
 from copilot.profile import VARIABLE
 
-from evals import claude
+from evals import claude, prices
 from evals.platform import ROOT, Platform, PlatformError, find
 from evals.transcript import ModelRequest, Outcome, ToolCall, Transcript, Usage
 
@@ -66,6 +67,9 @@ class _Recorder:
     def __init__(self, server: claude.Server):
         self.prefix = f"mcp__{server.name}__"
         self.requests: list[dict[str, Any]] = []  # in the order they were made
+        self.main: dict[str, Any] = {}  # the main conversation's last one, and its place
+        self.main_at = -1
+        self.by_id: dict[str, int] = {}  # the place of each agent's request, by message id
         self.asked: dict[str, tuple[str, dict, int, float]] = {}  # by tool_use id
         # By tool_use id, in the order Claude asked: results of calls made together come in any.
         self.calls: dict[str, ToolCall | None] = {}
@@ -78,33 +82,54 @@ class _Recorder:
         if kind == "system" and event.get("subtype") == "init":
             self.started = self.mark = now
         elif event.get("parent_tool_use_id"):
-            return  # of a subagent, which there is none of
+            self._agent(event, now)
         elif kind == "stream_event":
             self._stream(event["event"], now)
         elif kind == "assistant" and event["message"].get("model") != "<synthetic>":
             # One block at a time. A synthetic message is Claude Code's own error text.
-            for block in event["message"]["content"]:
-                if block["type"] == "text":
-                    self.requests[-1]["text"] += block["text"]
-                elif block["type"] == "tool_use":
-                    name = block["name"].removeprefix(self.prefix)
-                    asked = (name, block["input"], len(self.requests) - 1, now)
-                    self.asked[block["id"]] = asked
-                    self.calls[block["id"]] = None
+            self._blocks(event, self.main_at, now)
         elif kind == "user" and isinstance(event["message"]["content"], list):
             self._results(event, now)
+
+    def _agent(self, event: dict[str, Any], now: float) -> None:
+        """An event of an agent. Its replies come without the API's events, so without their time,
+        and with a first count of the output tokens, which is left out.
+        """
+        message = event["message"]
+        if event["type"] == "assistant" and message.get("model") != "<synthetic>":
+            if message["id"] not in self.by_id:  # one block at a time, too
+                self.by_id[message["id"]] = len(self.requests)
+                usage = message["usage"] | {"output_tokens": 0}
+                self._request(usage, agent=event.get("subagent_type") or "unnamed")
+            self._blocks(event, self.by_id[message["id"]], now)
+        elif event["type"] == "user" and isinstance(message["content"], list):
+            self._results(event, now)
+
+    def _request(self, usage: dict[str, Any], agent: str = "") -> dict[str, Any]:
+        new = {"text": "", "usage": dict(usage), "stop": None, "seconds": 0.0, "agent": agent}
+        self.requests.append(new)
+        return new
+
+    def _blocks(self, event: dict[str, Any], request: int, now: float) -> None:
+        for block in event["message"]["content"]:
+            if block["type"] == "text":
+                self.requests[request]["text"] += block["text"]
+            elif block["type"] == "tool_use":
+                name = block["name"].removeprefix(self.prefix)
+                self.asked[block["id"]] = (name, block["input"], request, now)
+                self.calls[block["id"]] = None
 
     def _stream(self, event: dict[str, Any], now: float) -> None:
         """The API's own events, which hold the tokens: those of `assistant` are a first count."""
         if event["type"] == "message_start":
-            usage = event["message"]["usage"]
-            self.requests.append({"text": "", "usage": dict(usage), "stop": None, "seconds": 0.0})
+            self.main_at = len(self.requests)
+            self.main = self._request(event["message"]["usage"])
         elif event["type"] == "message_delta":
-            request = self.requests[-1]
+            request = self.main
             request["usage"] |= {k: v for k, v in event["usage"].items() if v is not None}
             request["stop"] = event["delta"].get("stop_reason")
         elif event["type"] == "message_stop":
-            self.requests[-1]["seconds"] = now - self.mark
+            self.main["seconds"] = now - self.mark
             self.mark = now
 
     def _results(self, event: dict[str, Any], now: float) -> None:
@@ -127,8 +152,10 @@ class _Recorder:
                 is_error=is_error,
                 request=request,
                 seconds=now - since if reached else 0.0,
+                agent=(agent := self.requests[request]["agent"]),
             )
-            self.mark = now
+            if not agent:
+                self.mark = now
             # A tool's own error goes back to the model. A server that is gone or hangs doesn't,
             # nor does the copilot's when the platform's server behind it, or its graph, is gone.
             gone = (copilot.UNAVAILABLE, copilot.NO_GRAPH)
@@ -167,7 +194,8 @@ async def run_question(
         error = f"{type(failure).__name__}: {failure}"
         usage_limit = isinstance(failure, claude.UsageLimit)
     seconds = time.monotonic() - recorder.started if recorder.started else 0.0
-    stops = [r["stop"] for r in recorder.requests]
+    main = [r for r in recorder.requests if not r["agent"]]
+    stops = [r["stop"] for r in main]
     stops.append(result.get("stop_reason"))
     stop_reason = stops[-2] if len(stops) > 1 else None
     if error:
@@ -184,19 +212,31 @@ async def run_question(
         outcome, error = Outcome.ERROR, claude.describe(result)
     else:
         outcome = Outcome.COMPLETED
+    whole = _whole(result)
+    # A part of the call has a cost only if the prices also explain Claude Code's for all of it.
+    expected = prices.cost(whole, model) if whole and set(result["modelUsage"]) == {model} else None
+    total = result.get("total_cost_usd")
+    priced = None not in (expected, total) and math.isclose(expected, total, abs_tol=1e-7)
     return Transcript(
         question=question,
         model=model,
         outcome=outcome,
         error=error,
         usage_limit=usage_limit,
-        final_text=recorder.requests[-1]["text"] if recorder.requests else "",
+        final_text=main[-1]["text"] if main else "",
         tool_calls=[call for call in recorder.calls.values() if call],
         stop_reason=stop_reason,
         requests=[
-            ModelRequest(text=r["text"], usage=_usage(r["usage"]), seconds=r["seconds"])
+            ModelRequest(
+                text=r["text"],
+                usage=(usage := _usage(r["usage"])),
+                seconds=r["seconds"],
+                agent=r["agent"],
+                cost_usd=prices.cost(usage, model) if priced and not r["agent"] else None,
+            )
             for r in recorder.requests
         ],
+        whole=whole,
         seconds=seconds,
         cost_usd=result.get("total_cost_usd"),
     )
@@ -208,7 +248,24 @@ def _usage(usage: dict[str, Any]) -> Usage:
         output=usage.get("output_tokens") or 0,
         cache_read=usage.get("cache_read_input_tokens") or 0,
         cache_write=usage.get("cache_creation_input_tokens") or 0,
+        cache_write_1h=(usage.get("cache_creation") or {}).get("ephemeral_1h_input_tokens") or 0,
     )
+
+
+def _whole(result: dict[str, Any]) -> Usage | None:
+    """The tokens of all models and agents together. The result's own `usage` leaves agents out."""
+    used = (result.get("modelUsage") or {}).values()
+    found = (
+        Usage(
+            input=u["inputTokens"],
+            output=u["outputTokens"],
+            cache_read=u["cacheReadInputTokens"],
+            cache_write=u["cacheCreationInputTokens"],
+            cache_write_1h=u.get("cacheCreationEphemeral1hInputTokens") or 0,
+        )
+        for u in used
+    )
+    return sum(found, Usage()) if used else None
 
 
 def report(transcript: Transcript) -> str:
@@ -216,10 +273,13 @@ def report(transcript: Transcript) -> str:
     lines = [transcript.final_text or "(no answer)", "", "Steps:"]
     for number, request in enumerate(transcript.requests):
         usage = request.usage
-        lines.append(
-            f"{number + 1}. Claude, {request.seconds:.1f}s, "
-            f"{usage.input} tokens in, {usage.output} out"
-        )
+        if request.agent:
+            lines.append(f"{number + 1}. {request.agent}, {usage.input} tokens in")
+        else:
+            lines.append(
+                f"{number + 1}. Claude, {request.seconds:.1f}s, "
+                f"{usage.input} tokens in, {usage.output} out"
+            )
         calls = [call for call in transcript.tool_calls if call.request == number]
         if calls and request.text:
             lines.append(textwrap.indent(request.text, "   "))

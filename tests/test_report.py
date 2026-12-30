@@ -22,7 +22,7 @@ from evals.report import (
     write,
 )
 from evals.spec import Category, Status
-from evals.transcript import Usage
+from evals.transcript import Part, Usage
 
 PASS, FAIL, ERROR = Verdict.PASS, Verdict.FAIL, Verdict.ERROR
 
@@ -407,3 +407,45 @@ def test_an_error_does_not_thin_out_the_safety_failures():
     a = [result("x", safety=FAIL), result("x", run=2)]
     b = [result("x", safety=FAIL), result("x", ERROR, None, run=2)]
     assert "safety failures rise" in compare(run(a), run(b))
+
+
+def with_agents(id, cost, differ=False, correctness=PASS):
+    calls = [CallRecord(name="Agent", input={})]
+    calls += [CallRecord(name="run_sql", input={}, agent="lookup")] * 2
+    parts = [
+        Part(name="lead", requests=2, tokens=Usage(input=100, output=20), cost_usd=cost),
+        Part(name="all agents", requests=3, tokens=Usage(input=300, output=40), cost_usd=cost),
+        Part(name="lookup", requests=3, tokens=Usage(input=300)),
+    ]
+    given = {"tool_calls": calls, "parts": parts, "tokens_differ": differ, "cost_usd": 0.02}
+    return result(id, correctness, **given)
+
+
+def test_the_report_says_what_the_lead_and_each_agent_used():
+    results = [with_agents("a", 0.01), with_agents("b", None, differ=True)]
+    results.append(with_agents("c", 9.0, correctness=FAIL))  # not passing, so not in a median
+    text = markdown(run(results))
+    assert "| lead | 2 | 2 | 1 | 120 | 0.0100 (1) |" in text
+    assert "| all agents | 2 | 3 | 2 | 340 | 0.0100 (1) |" in text
+    assert "| lookup | 2 | 3 | 2 | 300 | n/a |" in text
+    assert "its count is used, for 1: b#1." in text
+    # 3 answers of 0.02 for 2 that pass
+    assert "| API-equivalent cost in USD of all answers, per passing one | 0.0300 |" in text
+
+
+def test_a_run_without_agents_says_nothing_about_them():
+    text = markdown(run(the_issues_results()))
+    assert "Agents" not in text and "Claude Code counted" not in text
+
+
+@pytest.mark.parametrize("costs", [[], [None], [0.1, None]])
+def test_without_a_passing_answer_or_with_an_unknown_cost_there_is_no_cost_per_passing(costs):
+    results = [result(str(i), cost_usd=cost) for i, cost in enumerate(costs)]
+    assert summarize(results or [result("a", FAIL, cost_usd=0.1)]).cost_per_passing is None
+
+
+def test_every_recorded_run_can_still_be_read():
+    folders = sorted(Path(__file__).parents[1].glob("deployments/*/evals/runs/*/results.json"))
+    assert len(folders) >= 4
+    for path in folders:
+        assert markdown(load(path.parent)).startswith("# Eval run ")
