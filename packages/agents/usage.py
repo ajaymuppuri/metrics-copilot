@@ -23,7 +23,7 @@ def status(event: dict, file: Path) -> str:
     said = [f"{WINDOWS[name]} {value:.0f}%" for name, value in used.items() if value is not None]
     cost = (event.get("cost") or {}).get("total_cost_usd")
     if cost is not None:
-        said.append(f"this chat ${cost:.2f} at API prices, not billed")
+        said.append(f"this chat ${cost:.2f} at API prices")
     return " | ".join(said)
 
 
@@ -48,14 +48,14 @@ def summary(lines: list[dict]) -> str:
                 format(statistics.median(sum(line["tokens"].values()) for line in found), ".0f"),
                 median(found, "seconds", ".1f"),
                 median(found, "tool_calls", "g"),
-                str(sum(line["sent_back"] for line in found)),
+                str(sum(line["sent_back"] or 0 for line in found)),
             )
         )
     widths = [max(map(len, column)) for column in zip(*rows, strict=True)]
     table = ["  ".join(map(str.ljust, row, widths)).rstrip() for row in rows]
     note = "Medians per question, but for the sums of the cost and of the answers sent back."
     return "\n".join(
-        [*table, "", f"{note} The cost is at API prices: your plan isn't billed for it."]
+        [*table, "", f"{note} The cost is at API prices, not what your plan is charged."]
     )
 
 

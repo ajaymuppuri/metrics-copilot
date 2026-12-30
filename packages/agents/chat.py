@@ -35,6 +35,8 @@ USAGE = ROOT / "data" / "usage.jsonl"
 # Always the same folder, as Claude Code asks once per folder whether to trust it. It stays empty.
 WORK = ROOT / "data" / "chat"
 KINDS = ("user_prompt", "api_request", "tool_result", "assistant_response")
+# What a shell may hold that changes where telemetry goes or what is in it, by the start of the name.
+TELEMETRY = ("OTEL_", "BETA_TRACING_", "ENABLE_BETA_TRACING", "ENABLE_ENHANCED_TELEMETRY")
 TOKENS = {
     "input": "input_tokens",
     "output": "output_tokens",
@@ -109,6 +111,13 @@ class Log:
         except (OSError, ValueError):
             return None
 
+    def _sent_back(self, session: str, id: str) -> int | None:
+        """None if the check's notes can't be read: the other numbers still count."""
+        try:
+            return check.sent_back(self.notes, session, id)
+        except (OSError, ValueError, AttributeError):
+            return None
+
     def lines(self) -> list[dict[str, Any]]:
         """A line per question that Claude was asked, without its id."""
         return [
@@ -122,7 +131,7 @@ class Log:
                 "tokens": {name: q.tokens[name] for name in TOKENS},
                 "cost_usd": round(q.cost_usd, 6),
                 "seconds": round((q.end - q.start).total_seconds(), 1),
-                "sent_back": check.sent_back(self.notes, q.session, id),
+                "sent_back": self._sent_back(q.session, id),
                 "plan": q.plan,
             }
             for id, q in self.questions.items()
@@ -164,7 +173,7 @@ def environment(address: str) -> dict[str, str]:
     Nothing the shell says about telemetry is passed on: it could send it elsewhere, or add the
     question, the answer or the tools' inputs.
     """
-    kept = {k: v for k, v in claude.environment().items() if not k.startswith("OTEL_")}
+    kept = {k: v for k, v in claude.environment().items() if not k.startswith(TELEMETRY)}
     return kept | {
         "CLAUDE_CODE_ENABLE_TELEMETRY": "1",
         "OTEL_LOGS_EXPORTER": "otlp",

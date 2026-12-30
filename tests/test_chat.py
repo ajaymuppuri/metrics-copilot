@@ -113,6 +113,15 @@ def test_the_check_and_the_plan_are_in_the_line(log, tmp_path):
     assert (line["sent_back"], line["plan"]) == (1, {"five_hour": 8, "seven_day": 2.5})
 
 
+@pytest.mark.parametrize("note", ["not json", "[]"])
+def test_notes_that_cannot_be_read_cost_only_their_own_number(log, tmp_path, note):
+    (tmp_path / "notes").mkdir()
+    (tmp_path / "notes" / "s.p.jsonl").write_text(note)
+    log.add(body(*one_question()))
+    [line] = log.lines()
+    assert (line["sent_back"], line["requests"]) == (None, 2)
+
+
 def post(address, data):
     call = urllib.request.Request(f"{address}/v1/logs", data, {"Content-Type": "application/json"})
     with urllib.request.urlopen(call, timeout=5) as answer:
@@ -137,6 +146,10 @@ def test_the_shells_telemetry_settings_are_not_passed_on(monkeypatch):
     monkeypatch.setenv("OTEL_EXPORTER_OTLP_HEADERS", "secret")
     monkeypatch.setenv("OTEL_METRICS_EXPORTER", "otlp")
     monkeypatch.setenv("ANTHROPIC_API_KEY", "a-key")
+    tracing = ["BETA_TRACING_ENDPOINT", "ENABLE_BETA_TRACING_DETAILED"]
+    tracing += ["ENABLE_ENHANCED_TELEMETRY_BETA"]
+    for name in tracing:
+        monkeypatch.setenv(name, "http://elsewhere.invalid")
     given = chat.environment("http://127.0.0.1:1")
     assert {name for name in given if name.startswith("OTEL_")} == {
         "OTEL_LOGS_EXPORTER",
@@ -145,7 +158,7 @@ def test_the_shells_telemetry_settings_are_not_passed_on(monkeypatch):
         "OTEL_LOGS_EXPORT_INTERVAL",
     }
     assert given["OTEL_EXPORTER_OTLP_ENDPOINT"] == "http://127.0.0.1:1"
-    assert "ANTHROPIC_API_KEY" not in given
+    assert not {"ANTHROPIC_API_KEY", *tracing} & given.keys()
 
 
 @pytest.mark.parametrize(("setup", "hooks"), [("single", False), ("checked", True)])
@@ -205,7 +218,7 @@ def test_the_status_line_shows_and_keeps_the_plans_use(tmp_path):
     file = tmp_path / "plan.json"
     limits = {"five_hour": {"used_percentage": 8.4}, "seven_day": {"used_percentage": 2}}
     said = usage.status({"rate_limits": limits, "cost": {"total_cost_usd": 0.123}}, file)
-    assert said == "5-hour limit 8% | weekly limit 2% | this chat $0.12 at API prices, not billed"
+    assert said == "5-hour limit 8% | weekly limit 2% | this chat $0.12 at API prices"
     assert json.loads(file.read_text()) == {"five_hour": 8.4, "seven_day": 2}
     assert usage.status({}, file) == ""  # before the first answer
     assert json.loads(file.read_text()) == {"five_hour": None, "seven_day": None}
