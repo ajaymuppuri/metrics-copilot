@@ -318,10 +318,20 @@ def test_a_part_has_no_cost_when_another_model_was_used_too(fake_claude):
 @pytest.mark.parametrize("input", [3051, 3053])
 def test_a_request_that_was_not_seen_is_noticed(fake_claude, input):
     used = model_usage(input, 1000, 2000, 300, 200)
-    transcript = ask(fake_claude, *two_agents(modelUsage=used))
+    cost = COST + (input - 3052) * 2 / 1_000_000  # so the prices do explain the whole
+    transcript = ask(fake_claude, *two_agents(modelUsage=used, total_cost_usd=cost))
     assert transcript.tokens_differ
     assert transcript.total_usage.input == input  # Claude Code's count is the one used
     assert [part.name for part in transcript.parts] == ["lead", "filters", "lookup"]
+    assert [part.cost_usd for part in transcript.parts] == [None] * 3
+
+
+def test_an_agents_event_without_a_message_changes_nothing(fake_claude):
+    events = two_agents(modelUsage=WHOLE, total_cost_usd=COST)
+    waits = {"type": "tool_progress", "tool_use_id": "toolu_c", "parent_tool_use_id": "toolu_b"}
+    transcript = ask(fake_claude, *events[:-3], waits, *events[-3:])
+    assert (transcript.outcome, transcript.final_text) == (Outcome.COMPLETED, "5 EUR.")
+    assert not transcript.tokens_differ
 
 
 @pytest.mark.parametrize(("output", "differ"), [(9, True), (10, False), (11, True)])

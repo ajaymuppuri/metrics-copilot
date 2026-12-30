@@ -82,7 +82,8 @@ class _Recorder:
         if kind == "system" and event.get("subtype") == "init":
             self.started = self.mark = now
         elif event.get("parent_tool_use_id"):
-            self._agent(event, now)
+            if kind in ("assistant", "user"):  # others, such as `tool_progress`, hold no message
+                self._agent(event, now)
         elif kind == "stream_event":
             self._stream(event["event"], now)
         elif kind == "assistant" and event["message"].get("model") != "<synthetic>":

@@ -121,8 +121,9 @@ class Transcript(Record):
             return Part(name=name, requests=len(requests), tokens=self._seen(agent), cost_usd=cost)
 
         lead, agents = part(LEAD, ""), [part(name, name) for name in names]
-        if self.whole is None or self.tokens_differ:  # what the agents used isn't known
-            return [lead, *agents]
+        if self.whole is None or self.tokens_differ:
+            # What the agents used isn't known, and a request that is missing may be the lead's.
+            return [lead.model_copy(update={"cost_usd": None}), *agents]
         together = Part(
             name=AGENTS,
             requests=sum(a.requests for a in agents),
