@@ -1,6 +1,6 @@
 # ADR-0040: Link product use to revenue, so Claude can look for why a number moved
 
-- **Status:** Proposed (nothing is built until Ajay accepts it)
+- **Status:** Accepted
 - **Date:** 2026-12-30
 
 ## Context
@@ -80,7 +80,7 @@ Claude may not join freely: an account with 50 clicks and one purchase would hav
 
 **A first, then B** once a question needs it. C only if evals show what B can't answer. D never. In A and B a query still reads one table.
 
-**Accepting this ADR changes a non-negotiable rule.** Rule 2 in `AGENTS.md` allows SQL on three tables, by name. It would become five, with `product_events` and `product_changes`, and six with B's table. The same list is in `source.yaml`, the review checklist, [ADR-0005](0005-sql-scope-core-metrics.md) and ADR-0033. Still only `core_metrics`, read-only and labelled uncertified, so a list of releases carries that label too.
+**This changes a non-negotiable rule,** once step 2b is built. Rule 2 in `AGENTS.md` allows SQL on three tables, by name. It becomes five, with `product_events` and `product_changes`. B's table would be a sixth, and needs a new yes. The same list is in `source.yaml`, the review checklist, [ADR-0005](0005-sql-scope-core-metrics.md) and ADR-0033. Still only `core_metrics`, read-only and labelled uncertified, so a list of releases carries that label too.
 
 ### 6. A cause is claimed only as far as the data goes
 
@@ -117,17 +117,19 @@ An investigation rests on several queries, while a `reference` today is met by o
 
 | Step | Where | What |
 |---|---|---|
-| 1 | Here | `compare_periods`, and the first question of the table as its eval. No new data, no changed rule |
-| 2a | metrics-platform | The two tables, the two metrics and the story: one page, one button, two releases |
-| 2b | Here | The relationships file, the two new tables for `run_sql`, the investigation steps |
-| 2c | Here | The eval format and the drafts, then Ajay's review |
-| 2d | Here | A measured run, on Ajay's plan and only after a yes |
-| 3 | metrics-platform, then here | The account on each trial, so that clicks lead to trials, new accounts and net revenue. New accounts and trials need certified metrics of their own |
-| 4 | metrics-platform, then here | Where a visitor came from: source, campaign, landing page. Only then can "which visitors should we target?" be asked. It needs its own decision on personal data |
+| 1 ([#118](https://github.com/ajaymuppuri/metrics-copilot/issues/118)) | Here | `compare_periods`, and the first question of the table as its eval. No new data, no changed rule |
+| 2a ([#119](https://github.com/ajaymuppuri/metrics-copilot/issues/119)) | metrics-platform | The two tables, the two metrics and the story: one page, one button, two releases |
+| 2b ([#43](https://github.com/ajaymuppuri/metrics-copilot/issues/43)) | Here | The relationships file, the two new tables for `run_sql`, the investigation steps |
+| 2c ([#44](https://github.com/ajaymuppuri/metrics-copilot/issues/44), [#45](https://github.com/ajaymuppuri/metrics-copilot/issues/45)) | Here | The eval format and the drafts, then Ajay's review |
+| 2d ([#46](https://github.com/ajaymuppuri/metrics-copilot/issues/46)) | Here | A measured run, on Ajay's plan and only after a yes |
+| 3 ([#120](https://github.com/ajaymuppuri/metrics-copilot/issues/120)) | metrics-platform, then here | The account on each trial, so that clicks lead to trials, new accounts and net revenue. New accounts and trials need certified metrics of their own |
+| 4 ([#120](https://github.com/ajaymuppuri/metrics-copilot/issues/120)) | metrics-platform, then here | Where a visitor came from: source, campaign, landing page. Only then can "which visitors should we target?" be asked. It needs its own decision on personal data |
 
 **Step 1 is the smallest start.** If Claude finds the real answer in today's data with it, step 2 rests on something that works.
 
-### What Ajay decides by accepting this
+### What Ajay decided on 2026-12-30
+
+The data is generated, building starts with step 1, and:
 
 1. The first planted story is about one-off purchases, not net revenue.
 2. It lives in the one lake we have, from 7 December on, and is large: 70%.
@@ -135,8 +137,8 @@ An investigation rests on several queries, while a `reference` today is met by o
 
 ### How this fits the issues that exist
 
-- **Phase 4 (#42 to #46):** this would be its first source, in place of the recommended "code" in #42. #43 becomes 2b, #44 and #45 become 2c, #46 becomes 2d. What #6 counts as "ingested into the graph" is the relationships file; the releases themselves stay in the lake. `compare_periods` and the work in metrics-platform need issues of their own.
-- **Phase 4 waits for all of Phase 3 today** (#42 needs #41). This work doesn't need the model comparison or the pruning, so that link would go.
+- **Phase 4 (#42 to #46):** this is its first source, in place of the recommended "code" in #42. #43 becomes 2b, #44 and #45 become 2c, #46 becomes 2d. What #6 counts as "ingested into the graph" is the relationships file; the releases themselves stay in the lake. `compare_periods` and the work in metrics-platform have issues of their own.
+- **Phase 4 waits for all of Phase 3 today** (#42 needs #41). This work doesn't need the model comparison or the pruning, so that link goes.
 - **#35 to #37 stay as they are.** They test everyday questions, on today's data.
 - **The agents (#110, #112)** could be compared on these evals too. Several steps over several tables is where splitting the work may pay off.
 

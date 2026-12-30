@@ -8,7 +8,7 @@ Epic: [#1](https://github.com/ajaymuppuri/metrics-copilot/issues/1). Each phase 
 | 1 | [#3](https://github.com/ajaymuppuri/metrics-copilot/issues/3) | Context engine: knowledge graph, column docs, glossary, `get_context`, citations, team-aware definitions | Done: [results](results/phase-1-context.md) |
 | 2 | [#4](https://github.com/ajaymuppuri/metrics-copilot/issues/4) | Governed SQL tool on `core_metrics` | Built. Safety gate not passed yet: [results](results/phase-2-sql.md) |
 | 3 | [#5](https://github.com/ajaymuppuri/metrics-copilot/issues/5) | ~50 evals, Sonnet vs Haiku, context pruning, one agent vs several, usage per question | Started: [usage per question](#one-agent-or-several) |
-| 4 | [#6](https://github.com/ajaymuppuri/metrics-copilot/issues/6) | More sources in the knowledge graph | Not started |
+| 4 | [#6](https://github.com/ajaymuppuri/metrics-copilot/issues/6) | More sources in the knowledge graph, first product use linked to revenue | Started: [the plan](decisions/0040-linking-product-to-revenue.md) |
 
 ## Phase 0: harness and baseline
 
@@ -91,7 +91,7 @@ Ajay decided the order on 2026-12-30: #108, #109 and #111 first, which don't wai
 
 Ingest code, events, telemetry or query logs into the same node/edge schema, so Claude can answer "why" and "where does this come from". Add evals for each source only when they show a gain.
 
-**Proposed, not decided:** start with product use and a log of product changes, linked to revenue by account, to answer questions such as "why did this unit's purchases fall?". The design, the order and what it changes in #42 to #46: [ADR-0040](decisions/0040-linking-product-to-revenue.md).
+**The first source, decided on 2026-12-30:** product use and a log of product changes, linked to revenue by account, to answer questions such as "why did this unit's purchases fall?". It starts with a tool that compares two periods on today's data (#118). The design and the order: [ADR-0040](decisions/0040-linking-product-to-revenue.md).
 
 ## Future: not scheduled
 
