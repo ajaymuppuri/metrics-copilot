@@ -180,6 +180,9 @@ def test_a_hang_is_a_warning_and_not_silence(tmp_path):
 def test_the_hooks_see_only_the_results_with_numbers():
     hooks = check.settings(Path("/notes"), "data")["hooks"]
     [after], [stop] = hooks["PostToolUse"], hooks["Stop"]
-    assert after["matcher"] == "mcp__data__(run_metric_query|get_experiment_results|run_sql)"
+    assert (
+        after["matcher"]
+        == "mcp__data__(run_metric_query|get_experiment_results|compare_periods|run_sql)"
+    )
     assert after["hooks"] == stop["hooks"]
     assert stop["hooks"][0]["timeout"] > check.SECONDS

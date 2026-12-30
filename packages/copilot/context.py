@@ -9,6 +9,7 @@ from pathlib import Path
 
 import duckdb
 
+from copilot.compare import additive
 from copilot.graph import GRAPH
 from copilot.ingest.glossary import words as _words
 
@@ -172,7 +173,8 @@ def _for_team(
 
 def certified_metrics(path: Path | None = None) -> dict[str, dict]:
     """By name, each certified metric's other names (`names`), its definition, the tables behind it
-    and the names of its dimensions without their entity.
+    and the names of its dimensions without their entity. `breakdowns` are those it can be split by,
+    as a query takes them, and `additive` says whether its values can be added up.
     """
     nodes, edges, _ = _load(path)
     return {
@@ -183,6 +185,12 @@ def certified_metrics(path: Path | None = None) -> dict[str, dict]:
             "dimensions": {
                 nodes[d][1].split("__")[-1] for d in _to(edges, node_id, "has_dimension")
             },
+            "breakdowns": [
+                nodes[d][1]
+                for d in _to(edges, node_id, "has_dimension")
+                if nodes[d][3].get("type") != "time"
+            ],
+            "additive": additive(node_id, nodes, edges),
         }
         for node_id, (kind, name, description, properties) in nodes.items()
         if kind == "metric" and properties.get("meta", {}).get("certified")

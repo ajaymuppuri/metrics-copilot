@@ -26,6 +26,7 @@ REFUSED = (
     "invalid_date",
     "invalid_date_range",
     "not_a_select",
+    "not_additive",
     verdicts.FAILED,
 )
 
@@ -59,8 +60,9 @@ class Entry:
         *,
         refused: bool | None = None,
         engine: tuple[str, str] | None = None,
+        sql: str | None = None,
     ) -> None:
-        """`refused` where the caller knows it. `engine`, with its version, only if the caller ran
+        """`sql` where the result doesn't hold it. `refused` where the caller knows it. `engine`, with its version, only if the caller ran
         the query itself. Never raises: an answer doesn't depend on its log.
         """
         try:
@@ -77,7 +79,7 @@ class Entry:
                 "status": "ok" if error is None else "refused" if refused else "failed",
                 "error": error,
                 "arguments": self.arguments,
-                "sql": self.arguments.get("sql") if self.tool == "run_sql" else payload.get("sql"),
+                "sql": sql or (self.arguments if self.tool == "run_sql" else payload).get("sql"),
                 "row_count": len(payload["rows"]) if "rows" in payload else None,
                 "truncated": payload.get("truncated"),
                 "warnings": [w["code"] for w in payload.get("warnings", [])],

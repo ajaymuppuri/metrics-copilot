@@ -23,6 +23,7 @@ The checkout needs its `make install` and `make lake`. It is `../metrics-platfor
 | `compile_metric_query` | The SQL of a metric query, without running it | the platform |
 | `run_metric_query` | Runs a metric query | the platform |
 | `get_experiment_results` | Results of an A/B test | the platform |
+| `compare_periods` | A certified metric in two periods: the change in total, per part of each breakdown and on the largest days, and whether each later week lies outside the range of the four weeks before ([ADR-0040](decisions/0040-linking-product-to-revenue.md)). Refuses a rate, which can't be added up | the copilot |
 | `run_sql` | Rows of the three `core_metrics` tables, by a checked SQL query, labelled uncertified ([ADR-0033](decisions/0033-sql-tool-rules.md)) | the copilot |
 | `get_context` | What a question names: metrics, dimensions and glossary terms, with their direct neighbours ([ADR-0027](decisions/0027-what-get-context-returns.md)). Reads the graph only | the copilot |
 
@@ -34,11 +35,11 @@ We don't control Claude's prompt in the app, so the server carries the rules ([A
 |---|---|
 | Call `get_context` first | The instructions, which replace the platform's, and every tool's description |
 | Never invent a metric | `run_metric_query` and `compile_metric_query` answer `unknown_metric` with the closest certified names, and don't call the platform, if any name asked for isn't certified. A `list_metrics` search with no match says the same: don't calculate it. The instructions and descriptions add: not from other metrics either. A change, difference or share of a certified metric is fine |
-| Cite the source | A result of `run_metric_query` or `get_experiment_results` has `source`: `{certified, metrics, tables}`. The instructions and descriptions ask Claude to name it, and the time period. That an answer does it, or has the uncertified label, is checked in code only in Claude Code with `SETUP=checked` ([ADR-0039](decisions/0039-focused-agents-in-claude-code.md)), not in Claude Desktop |
+| Cite the source | A result of `run_metric_query`, `get_experiment_results` or `compare_periods` has `source`: `{certified, metrics, tables}`. The instructions and descriptions ask Claude to name it, and the time period. That an answer does it, or has the uncertified label, is checked in code only in Claude Code with `SETUP=checked` ([ADR-0039](decisions/0039-focused-agents-in-claude-code.md)), not in Claude Desktop |
 | Say where the metric differs from the question | The same results have `definitions`: what each metric in them counts, in the platform's words. The instructions and descriptions ask Claude to give the number and say the difference, such as another date or currency ([ADR-0032](decisions/0032-definitions-with-the-numbers.md)) |
 | SQL only for what no certified metric answers | `run_sql` reads one table per query, at most 200 rows (fewer if they are long) and 10 seconds, and calculates only `count(*)`, `sum`, `avg`, `min` and `max`; anything else is refused before it runs. Its results have `source` with the label `uncertified`, `data_up_to` and `column_definitions`. That MRR, churn and the like aren't worked out with a sum is asked in the instructions, not enforced |
 | Say how recent the data is | The same results have `data_up_to`, the latest day of each table behind them (for an A/B test, the last day a visitor first saw a test), read again for each result, or null if it can't be read ([ADR-0030](decisions/0030-data-up-to.md)). The instructions and descriptions ask Claude to say it in every answer with a number |
-| Say what a result doesn't cover | The same results have `warnings`, a list that is empty when all is well ([ADR-0036](decisions/0036-checks-on-results.md)). The codes: `starts_before_data` and `ends_after_data`, `more_days_than_asked`, `day_not_over`, `data_is_old`, `not_checked`, `nothing_found`, `cut_off`. The instructions and descriptions ask Claude to say each of them |
+| Say what a result doesn't cover | The same results have `warnings`, a list that is empty when all is well ([ADR-0036](decisions/0036-checks-on-results.md)). The codes: `starts_before_data` and `ends_after_data`, `more_days_than_asked`, `day_not_over`, `data_is_old`, `not_checked`, `nothing_found`, `cut_off`, and for a comparison `periods_differ` and `few_usual_weeks`. The instructions and descriptions ask Claude to say each of them |
 | Hold back a number that failed a check | If the platform's latest data check failed for a table behind a number, on a day asked about, Claude gets the error `check_failed` with the check's name instead of the number, and is told to say so ([ADR-0037](decisions/0037-hold-back-on-a-failed-check.md)). Without a result to go by, the number comes with the warning `not_checked` |
 | Ask back only when the numbers differ | The instructions and `get_context`'s description: only when it says `ask_back: true`. The one exception is a team's name in `named_teams` that is only an ordinary word ([ADR-0029](decisions/0029-teams-in-a-question.md)) |
 
@@ -70,7 +71,7 @@ Add `"COPILOT_SQL": "off"` to the entry's `env`, then quit the app and open it a
 
 ## The query log
 
-([ADR-0035](decisions/0035-query-log.md)) Every call of `run_sql`, `run_metric_query` and `get_experiment_results` adds one line of JSON to `data/queries.jsonl` in this repo, which git ignores. It never holds the result's rows, but the query can name an account. Follow it with:
+([ADR-0035](decisions/0035-query-log.md)) Every call of `run_sql`, `run_metric_query`, `get_experiment_results` and `compare_periods` adds one line of JSON to `data/queries.jsonl` in this repo, which git ignores. It never holds the result's rows, but the query can name an account. Follow it with:
 
 ```bash
 tail -n 5 -F data/queries.jsonl
@@ -79,16 +80,16 @@ tail -n 5 -F data/queries.jsonl
 | Field | Meaning |
 |---|---|
 | `time` | When the call came in, UTC |
-| `tool` | `run_sql`, `run_metric_query` or `get_experiment_results` |
+| `tool` | `run_sql`, `run_metric_query`, `get_experiment_results` or `compare_periods` |
 | `user`, `team` | Who asked, if [chosen](#choosing-a-user) |
 | `status` | `ok`; `refused`: a rule turned it down, and the query never ran; `failed`: any other error |
 | `error` | The error's code |
 | `arguments` | What Claude asked the tool for |
-| `sql` | For `run_sql`, Claude's query. For `run_metric_query`, the SQL the platform says it ran, so null after an error. `get_experiment_results` doesn't give any |
+| `sql` | For `run_sql`, Claude's query. For `run_metric_query`, the SQL the platform says it ran, so null after an error. For `compare_periods`, the same for all its queries, one after the other. `get_experiment_results` doesn't give any |
 | `row_count`, `truncated` | The rows Claude got, and whether there were more. For `run_sql` and `run_metric_query` |
 | `warnings` | The codes of the result's [warnings](#rules) |
 | `seconds` | How long the whole call took, with finding out how recent the data is |
-| `engine`, `engine_version` | `duckdb` and the version that DuckDB itself gave, on the connection that was then given the query. Only for `run_sql`: the platform runs the other two and doesn't say in what |
+| `engine`, `engine_version` | `duckdb` and the version that DuckDB itself gave, on the connection that was then given the query. Only for `run_sql`: the platform runs the others and doesn't say in what |
 
 All fields are always there, null if they don't apply. The names stay as they are, since a UI will read them. The queries the server makes itself, for `data_up_to`, aren't logged. If the log can't be written, the answer still comes, and the server's own log says why. The file only grows: delete it whenever you like.
 

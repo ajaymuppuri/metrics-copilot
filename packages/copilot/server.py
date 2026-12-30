@@ -14,6 +14,8 @@ platform's server. The platform's tools are passed on with the copilot's rules a
   (`copilot.verdicts`, ADR-0037);
 - `run_sql` reads rows of the platform's `tables`, for what no certified metric answers. It is the
   copilot's own (`copilot.sql_tool`), checked and labelled uncertified (ADR-0033);
+- `compare_periods` compares a certified metric in two periods. It is the copilot's own
+  (`copilot.compare`), from the platform's numbers, with all of the above (ADR-0040);
 - the queries and results need the graph: without it they answer `graph_unavailable`;
 - each query gets a line in a log (`copilot.query_log`).
 
@@ -27,6 +29,7 @@ stdout carries the MCP protocol: logs go to stderr.
 """
 
 import asyncio
+import datetime as dt
 import difflib
 import json
 import os
@@ -44,7 +47,7 @@ from mcp.client.stdio import stdio_client
 from mcp.server.lowlevel import Server
 from mcp.server.stdio import stdio_server
 
-from copilot import checks, query_log, sql_guard, verdicts
+from copilot import checks, compare, query_log, sql_guard, verdicts
 from copilot.context import ContextError, certified_metrics, described_tables, get_context
 from copilot.profile import VARIABLE, Profile, ProfileError, resolve_profile
 from copilot.sql_tool import FAILURES, ROWS, connect, run_sql
@@ -184,6 +187,44 @@ SQL_TOOL = types.Tool(
         "type": "object",
         "properties": {"sql": {"type": "string"}},
         "required": ["sql"],
+    },
+    annotations=READ_ONLY,
+)
+COMPARE_TOOL = types.Tool(
+    name="compare_periods",
+    description=(
+        "Compares one certified metric in two periods and shows where the change comes from. Use it "
+        "for why a number rose or fell, instead of many queries. It returns the `total` in both "
+        "periods, the change of each part of every breakdown (`by`), and the largest days. "
+        "`usual_week` is the lowest and highest of the last full weeks before the later period, and "
+        "`weeks` says for each week of the later period whether it lies below, above or inside "
+        "that range. If they all lie inside it, "
+        "the later period is normal: then look for what was unusual in the earlier one, such as its "
+        "largest days. When one day or one part stands out in either, compare again with only that "
+        "day or part, to see what is in it. This "
+        "shows where a change is and what it is made of. A cause outside the metric it can't show, "
+        "so don't make one up. Only for metrics that can be added up, so not for a rate. "
+        f"{FIRST} {NEVER} {CITE} {MEANS} {UP_TO} {WARNINGS}"
+    ),
+    input_schema={
+        "type": "object",
+        "properties": {
+            "metric": {"type": "string"},
+            "start": {"type": "string", "description": "First day of the later period."},
+            "end": {"type": "string", "description": "Its last day, inclusive."},
+            "before_start": {
+                "type": "string",
+                "description": "First day of the earlier period. Without it: as many days, just "
+                "before `start`.",
+            },
+            "before_end": {"type": "string", "description": "Its last day, inclusive."},
+            "where": {
+                "type": "array",
+                "items": {"type": "string"},
+                "description": "Filters, as run_metric_query takes them.",
+            },
+        },
+        "required": ["metric", "start", "end"],
     },
     annotations=READ_ONLY,
 )
@@ -331,6 +372,186 @@ def _verdicts(
         con.close()
 
 
+async def _behind(
+    session: ClientSession,
+    asked: list[str],
+    certified: dict,
+    platform: Platform | None,
+    queries: list[dict | None],
+    dated: object,
+) -> tuple[dict, dict, list[str]] | types.CallToolResult:
+    """What goes with the numbers of the metrics `asked`: the fields to add, the first day of each
+    table if the queries are `dated`, and the tables nobody vouches for. Or why they are held back.
+
+    Called before the numbers, so that a load in between can't make the date newer than they are.
+    """
+    source = _source(asked, certified)
+    tables = source["tables"]
+    failed, unchecked = {}, []
+
+    async def read() -> None:
+        for query in queries:
+            wrong, unsure = await asyncio.to_thread(_verdicts, platform, tables, query)
+            for table, found in wrong.items():
+                known = failed.setdefault(table, {})
+                for check, days in found.items():
+                    both = (*days, *known.get(check, days))
+                    known[check] = min(both), max(both)
+            unchecked.extend(table for table in unsure if table not in unchecked)
+
+    try:
+        await asyncio.wait_for(read(), VERDICT_SECONDS)
+    except (sql_guard.SqlError, duckdb.Error, TimeoutError) as error:
+        why = str(error) or f"it took longer than {VERDICT_SECONDS:g} seconds"
+        return _error(
+            verdicts.UNREADABLE,
+            "Couldn't read whether the data checks passed, so the number is held back: "
+            f"{why}. The data may be loading right now. Try once more, then tell the user.",
+        )
+    if failed:
+        return _error(verdicts.FAILED, verdicts.refusal(failed))
+    seconds = UP_TO_SECONDS / (2 if dated else 1)
+    up_to = await _days(session, tables, certified, seconds)
+    since = await _days(session, tables, certified, seconds, first=True) if dated else {}
+    definitions = {m: text for m in asked if (text := certified[m]["definition"])}
+    return {"source": source, "data_up_to": up_to, "definitions": definitions}, since, unchecked
+
+
+class _Failed(Exception):
+    """A query of a comparison that the platform turned down."""
+
+    def __init__(self, result: types.CallToolResult) -> None:
+        self.result = result
+
+
+def _periods(arguments: dict) -> tuple[compare.Span, compare.Span]:
+    """The earlier and the later period. The days just before, as many, if no earlier is given."""
+
+    def day(name: str) -> dt.date:
+        try:
+            return dt.date.fromisoformat(arguments[name])
+        except (KeyError, TypeError, ValueError):
+            raise ValueError(f"`{name}` is a day, such as 2026-11-01.") from None
+
+    start, end = day("start"), day("end")
+    if arguments.get("before_start") or arguments.get("before_end"):
+        before = day("before_start"), day("before_end")
+    else:
+        before = start - (end - start) - compare.DAY, start - compare.DAY
+    if before[0] > before[1] or start > end:
+        raise ValueError("A period ends on or after the day it starts.")
+    if before[1] >= start:
+        raise ValueError("The earlier period has to end before the later one starts.")
+    return before, (start, end)
+
+
+async def compare_periods(
+    session: ClientSession,
+    arguments: dict | None,
+    platform: Platform | None = None,
+    ran: list[str] | None = None,
+) -> types.CallToolResult:
+    """`compare.compare` with all that goes with a certified number. `ran` gets the SQL."""
+    arguments = arguments or {}
+    try:
+        certified = certified_metrics()
+    except (ContextError, duckdb.Error) as error:
+        return _no_graph(error)
+    metric, where = arguments.get("metric"), arguments.get("where")
+    if refusal := _unknown([metric], certified):
+        return refusal
+    if not certified[metric]["additive"]:
+        return _error(
+            "not_additive",
+            f"{metric} can't be added up over days and parts, so it can't be compared here. Use "
+            "run_metric_query for each period, or compare the metrics it is made of.",
+        )
+    try:
+        before, after = _periods(arguments)
+        weeks = compare.weeks_before(after[0], dt.date.min)
+        full_weeks = after[1] - after[0] >= 6 * compare.DAY
+    except (ValueError, OverflowError) as error:
+        return _error("invalid_query", str(error))
+
+    async def ask(query: dict) -> dict:
+        result = await session.call_tool(
+            "run_metric_query", query, read_timeout_seconds=CALL_SECONDS
+        )
+        if result.is_error:
+            raise _Failed(result)
+        payload = json.loads(result.content[0].text)
+        if ran is not None:
+            ran.append(payload["sql"])
+        return payload
+
+    def query(span: compare.Span) -> dict:
+        return {"start": str(span[0]), "end": str(span[1])}
+
+    try:
+        async with asyncio.timeout(CALL_SECONDS):
+            spans = [before, after, *([(weeks[0][0], weeks[-1][1])] if full_weeks else [])]
+            asked = [query(span) for span in spans]
+            found = await _behind(session, [metric], certified, platform, asked, dated=True)
+            if isinstance(found, types.CallToolResult):
+                return found
+            added, since, unchecked = found
+            up_to = added["data_up_to"]
+            firsts, lasts = ([checks.date_of(d) for d in days.values()] for days in (since, up_to))
+            begins = None if None in firsts else max(firsts)
+            ends = None if None in lasts else min(lasts)
+            yesterday = dt.date.today() - compare.DAY  # today can still grow
+            payload = await compare.compare(
+                ask,
+                metric,
+                certified[metric]["breakdowns"],
+                before,
+                after,
+                where,
+                begins,
+                ends and min(ends, yesterday),
+            )
+    except _Failed as error:
+        return error.result
+    except ValueError as error:
+        return _error("invalid_query", str(error))
+    except TimeoutError:
+        return _too_slow(COMPARE_TOOL.name)
+    warned = []
+    for name, span in (("before", before), ("after", after)):
+        days = payload["largest_days"][name]
+        found = checks.warnings(
+            {"rows": days},
+            up_to,
+            first=since,
+            **query(span),
+            stale_after=platform and platform.stale_after,
+            unchecked=unchecked,
+        )
+        for warning in found:
+            if warning["code"] == "nothing_found":
+                warning["message"] = f"From {span[0]} to {span[1]}: {warning['message']}"
+        warned += found
+    lengths = [
+        max((min(span[1], ends or span[1]) - max(span[0], begins or span[0])).days + 1, 0)
+        for span in (before, after)
+    ]
+    if lengths[0] != lengths[1]:
+        message = (
+            f"The data covers {lengths[0]} days of the earlier period and {lengths[1]} of the "
+            "later one, so part of the change is only that."
+        )
+        warned.append({"code": "periods_differ", "message": message})
+    if full_weeks and (count := len(payload["usual_weeks"])) < compare.WEEKS:
+        message = (
+            f"What is usual rests on {count} weeks instead of {compare.WEEKS}: the data starts then."
+            if count
+            else "What is usual isn't known: the data has no full week before the later period, or none in it."
+        )
+        warned.append({"code": "few_usual_weeks", "message": message})
+    warned = list({warning["message"]: warning for warning in warned}.values())
+    return _result(added | {"warnings": warned} | payload)
+
+
 async def forward(
     session: ClientSession,
     name: str,
@@ -357,27 +578,11 @@ async def forward(
             asked = [
                 n for n, m in certified.items() if {"experiment", "variant"} <= m["dimensions"]
             ]
-        source = _source(asked, certified)
-        # Before the numbers, so that a load in between can't make the date newer than they are.
         start, end = ((arguments or {}).get(name) for name in ("start", "end"))
-        dated, tables = start or end, source["tables"]
-        try:
-            reading = asyncio.to_thread(_verdicts, platform, tables, arguments)
-            failed, unchecked = await asyncio.wait_for(reading, VERDICT_SECONDS)
-        except (sql_guard.SqlError, duckdb.Error, TimeoutError) as error:
-            why = str(error) or f"it took longer than {VERDICT_SECONDS:g} seconds"
-            return _error(
-                verdicts.UNREADABLE,
-                "Couldn't read whether the data checks passed, so the number is held back: "
-                f"{why}. The data may be loading right now. Try once more, then tell the user.",
-            )
-        if failed:
-            return _error(verdicts.FAILED, verdicts.refusal(failed))
-        seconds = UP_TO_SECONDS / (2 if dated else 1)
-        up_to = await _days(session, tables, certified, seconds)
-        since = await _days(session, tables, certified, seconds, first=True) if dated else {}
-        definitions = {m: text for m in asked if (text := certified[m]["definition"])}
-        added = {"source": source, "data_up_to": up_to, "definitions": definitions}
+        found = await _behind(session, asked, certified, platform, [arguments], start or end)
+        if isinstance(found, types.CallToolResult):
+            return found
+        added, since, unchecked = found
 
     result = await session.call_tool(name, arguments, read_timeout_seconds=CALL_SECONDS)
     if result.is_error or name not in (*NUMBERS, "list_metrics"):
@@ -390,7 +595,7 @@ async def forward(
         return _with(result, payload | {"message": message})
     added["warnings"] = checks.warnings(
         payload,
-        up_to,
+        added["data_up_to"],
         first=since,
         start=start,
         end=end,
@@ -464,25 +669,28 @@ async def serve(deployment: Path, profile: Profile) -> None:
             sql_tools = []
             if with_sql:
                 sql_tools = [sql_tool(platform) if session else SQL_TOOL]
-            return types.ListToolsResult(tools=[*tools, *sql_tools, CONTEXT_TOOL])
+            return types.ListToolsResult(tools=[*tools, COMPARE_TOOL, *sql_tools, CONTEXT_TOOL])
 
         async def call_tool(_context, params) -> types.CallToolResult:
             if params.name == CONTEXT_TOOL.name:
                 return context_result(params.arguments, profile.team, with_sql)
             if session and with_sql and params.name == SQL_TOOL.name:
                 return await asyncio.to_thread(sql_result, params.arguments, platform, profile)
-            logged = (*NUMBERS, *([SQL_TOOL.name] if with_sql else []))
+            logged = (*NUMBERS, COMPARE_TOOL.name, *([SQL_TOOL.name] if with_sql else []))
             if params.name not in logged:
                 return await platform_result(params)
             entry = query_log.Entry(params.name, params.arguments, profile)
-            result = await platform_result(params)
-            entry.write(result)
+            ran: list[str] = []
+            result = await platform_result(params, ran)
+            entry.write(result, sql=";\n\n".join(ran) or None)
             return result
 
-        async def platform_result(params) -> types.CallToolResult:
+        async def platform_result(params, ran=None) -> types.CallToolResult:
             reason = why
             if session:
                 try:
+                    if params.name == COMPARE_TOOL.name:
+                        return await compare_periods(session, params.arguments, platform, ran)
                     return await forward(session, params.name, params.arguments, with_sql, platform)
                 except MCPError as error:
                     if error.code == types.REQUEST_TIMEOUT:

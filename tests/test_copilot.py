@@ -45,7 +45,7 @@ def test_every_tool_says_what_to_run_when_the_platform_is_not_there(tmp_path):
     (tmp_path / "source.yaml").write_text(source)
     instructions, names, answers = asyncio.run(_ask(tmp_path, tmp_path / "nowhere"))
 
-    assert names == [*copilot.TOOLS, "run_sql", "get_context"]
+    assert names == [*copilot.TOOLS, "compare_periods", "run_sql", "get_context"]
     assert "make connect" in instructions
     for answer in answers[:-1]:  # get_context needs only the graph
         assert answer.is_error
@@ -55,7 +55,7 @@ def test_every_tool_says_what_to_run_when_the_platform_is_not_there(tmp_path):
         assert "No metrics checkout" in error["message"]
         assert "Run `make install` and `make lake`" in error["message"]
     lines = [json.loads(line) for line in (tmp_path / "queries.jsonl").read_text().splitlines()]
-    assert [line["tool"] for line in lines] == [*copilot.NUMBERS, "run_sql"]
+    assert [line["tool"] for line in lines] == [*copilot.NUMBERS, "compare_periods", "run_sql"]
     assert {(line["status"], line["error"]) for line in lines} == {("failed", copilot.UNAVAILABLE)}
 
 
@@ -227,6 +227,7 @@ def test_claude_is_told_what_to_say_with_a_number(rule):
     assert all(rule in copilot.NOTES[name] for name in copilot.NUMBERS)
     # A result of SQL has no metric's definition.
     assert (rule in copilot.SQL_TOOL.description) == (rule != copilot.MEANS)
+    assert rule in copilot.COMPARE_TOOL.description
 
 
 @pytest.mark.parametrize(
