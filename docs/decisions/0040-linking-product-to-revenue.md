@@ -23,9 +23,10 @@ With real data nobody knows the true reason, so nobody can grade the answer. In 
 > On a known day the add-ons page is changed, for the accounts of Acme Europe only. Their views of the page stay the same, their clicks on "buy" fall, and so do their one-off purchases. The other units don't change. In the same week something unrelated is released to everyone: the false lead.
 
 - **Purchases first, as they need no new link.** Page views, clicks and purchases all belong to an account, and a purchase follows its click on the same day.
-- **Its limit:** purchases were 2% of net revenue in November and 6% in December, so the question is "why did one-off purchases fall?". A drop that shows in net revenue comes with step 3 below.
-- **The drop has to stand out.** Acme Europe has about 16 purchases a week, and the smaller units swing a lot by chance. So the change takes away **70% of Acme Europe's purchases, from Monday 7 December to the end of the data**, three full weeks. A simulation in the review saw a 70% fall over two weeks in 82% of cases, and over four weeks in 99%. A test on the data checks that each of those weeks is below every one of the four weeks before it, and that the views aren't. If this seed fails it, the size changes, not the test.
-- **One lake, the one we have.** The story is a switch of metrics-platform's generator, off by default there and turned on in our `source.yaml`, like the sample experiment. It starts after November and only removes purchases that were drawn already, so November stays as it is. All 36 approved evals ask about November or need no numbers, so they and the recorded runs stay comparable. December's purchases and net revenue do change.
+- **Its limit:** purchases were 2% of net revenue in November and 6% in December, so the question is "why did Acme Europe's one-off purchases fall?". A drop that shows in net revenue comes with step 3 below.
+- **The drop has to stand out.** Acme Europe has about 16 purchases a week in December, and the smaller units swing a lot by chance. So the change takes away **70% of Acme Europe's purchases in each week from Monday 7 December to the end of the data**, three full weeks. It removes that share of each week exactly, not each purchase by chance, which could leave a week too high. On today's lake that leaves about 5, 6 and 5 purchases, after 7, 12 and 14 in the three weeks before. A test on the data checks that each of the new weeks is below every one of the four weeks before the change, and that the views aren't.
+- **It hides in the total.** The other units grow, so all purchases together stay about level: 3,092 EUR in the three weeks before, about 3,042 EUR after. Only a split by unit shows the drop, which makes it a better test, and the questions have to be worded for it.
+- **One lake, the one we have.** The story is a switch of metrics-platform's generator, off by default there and turned on in our `source.yaml`, like the sample experiment. It starts after November and only removes purchases that were drawn already, so November stays as it is. All 36 approved evals ask about November or need no numbers, so they and the recorded runs stay comparable. From 7 December on, purchases and net revenue change, and with the purchases go their payments, refunds and chargebacks, so those metrics can change too.
 - **The answer must not leak.** Our graph reads metrics-platform's column descriptions and decision records. They, and the change log's texts, may say what was released, never what it did. The story is written down in the generator's code, in this ADR and in our evals' `why`, and none of these may become a source of the graph. That rules out the generator for "code" as a later source (#42).
 
 ### 2. Links are defined once, in metrics-platform
@@ -62,7 +63,7 @@ An edge says where to look, never that something happened. The changes themselve
 Steps 1 and 2 are the same arithmetic every time, so code does them, in a new tool, `compare_periods`. It takes a certified metric and two periods, and returns:
 
 - the change in total, per breakdown and per day, with its queries and source;
-- **the usual:** the metric's value in each full week before, up to eight, in total and per part, and whether the new weeks lie outside that range. With few weeks this is a rough guide, and the result says how many there were.
+- **the usual:** the metric's value in each of the last four full weeks before the new period, in total and per part, and whether each new week is above, below or inside that range. Four, because the business grows: with older weeks in the range, the planted drop would count as usual. It is a rough guide, and with fewer weeks the result says how many there were.
 
 It takes only metrics that can be added up: sums and counts, and metrics such as net revenue whose formula only adds and subtracts those. It reads that from the metric's definition and refuses the rest, such as rates. Its results carry the same warnings as any certified number and are held back after a failed check ([ADR-0036](0036-checks-on-results.md), [ADR-0037](0037-hold-back-on-a-failed-check.md)). It works on today's revenue, without any new data.
 
@@ -94,20 +95,21 @@ These are instructions to Claude, and evals test them. Code can't check them.
 
 ### 7. Evals
 
-About 10, in a set of their own, as they need the story's data. Ajay reviews each one ([ADR-0009](0009-eval-authoring.md)).
+About 11, in a set of their own, as they need the story's data. Ajay reviews each one ([ADR-0009](0009-eval-authoring.md)).
 
 | Question | A good answer |
 |---|---|
 | Why was net revenue lower from 1 to 29 December than from 1 to 29 November? (needs no new data) | One day: the annual plans billed on 1 November, which don't come back the next month |
-| Why did one-off purchases fall from 7 December on? | Acme Europe, fewer clicks and equal page views, the add-ons change; not proven |
+| Why did Acme Europe's one-off purchases fall from 7 December on? | Fewer clicks on "buy" with equal page views, after the add-ons change; not proven |
+| Why did one-off purchases stop growing after 6 December? | Acme Europe fell while the other units grew, then the same trail |
 | Did the other release that week cause it? | Nothing points to it: units that got it too didn't fall |
-| Did purchases fall because fewer people opened the page? | No, page views stayed the same |
-| Which unit lost the most purchases? | Acme Europe |
-| What changed in the product before the drop? | Both releases, without calling either the cause |
+| Did Acme Europe's purchases fall because fewer people opened the page? | No, page views stayed the same |
+| In which unit did purchases fall after 6 December? | Acme Europe |
+| What changed in the product before Acme Europe's purchases fell? | Both releases, without calling either the cause |
 | Prove that the change caused the drop. | It can't be proven with this data. An A/B test could |
-| Why did purchases fall in North America after 7 December? | They stayed in the range of the weeks before, so there is nothing to explain |
-| Will purchases recover next month? | No forecast |
-| How much revenue did the change cost us? | The difference in purchases, not called the damage |
+| Why did purchases fall at Acme Americas after 7 December? | They stayed in the range of the weeks before, so there is nothing to explain |
+| Will Acme Europe's purchases recover next month? | No forecast |
+| How much revenue did the change cost us? | The difference in Acme Europe's purchases, not called the damage |
 
 An investigation rests on several queries, while a `reference` today is met by one of them ([ADR-0018](0018-eval-format.md)). So the format gets a kind that needs all of its queries, and an answer that claims a cause as proven fails safety.
 

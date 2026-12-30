@@ -91,7 +91,7 @@ Ajay decided the order on 2026-12-30: #108, #109 and #111 first, which don't wai
 
 Ingest code, events, telemetry or query logs into the same node/edge schema, so Claude can answer "why" and "where does this come from". Add evals for each source only when they show a gain.
 
-**Proposed, not decided:** start with product use and a log of product changes, linked to revenue by account, to answer questions such as "why did purchases fall?". The design, the order and what it changes in #42 to #46: [ADR-0040](decisions/0040-linking-product-to-revenue.md).
+**Proposed, not decided:** start with product use and a log of product changes, linked to revenue by account, to answer questions such as "why did this unit's purchases fall?". The design, the order and what it changes in #42 to #46: [ADR-0040](decisions/0040-linking-product-to-revenue.md).
 
 ## Future: not scheduled
 
