@@ -482,7 +482,7 @@ def test_a_setting_turns_it_off(platform, setting, on):
             return instructions, names, answer.content[0].text, search.content[0].text
 
     instructions, names, answer, search = asyncio.run(ask())
-    assert names == [*copilot.TOOLS, *(["run_sql"] if on else []), "get_context"]
+    assert names == [*copilot.TOOLS, "compare_periods", *(["run_sql"] if on else []), "get_context"]
     assert ("run_sql" in instructions) == (copilot.ROWS_ONLY in search) == on
     assert ("Unknown tool" in answer) == (not on)
 

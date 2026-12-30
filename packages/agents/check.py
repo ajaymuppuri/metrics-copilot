@@ -20,7 +20,7 @@ from pathlib import Path
 from typing import Any
 
 # The tools whose results hold numbers. Each result says in `source` where they came from.
-TOOLS = ("run_metric_query", "get_experiment_results", "run_sql")
+TOOLS = ("run_metric_query", "get_experiment_results", "compare_periods", "run_sql")
 SECONDS = 10  # for one look at an answer. Claude Code lets it through when a hook hangs.
 MAX_SENT_BACK = 3  # per question. A judgement: each time costs another answer.
 
