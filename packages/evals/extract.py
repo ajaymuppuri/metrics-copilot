@@ -61,14 +61,14 @@ of that list, such as "Three accounts had a refund:" above the three, is no metr
 
 # Added for an investigation (ADR-0041), whether or not Claude used SQL.
 CAUSE = """
-The question is about why a number changed.
+The question is about a change in a number.
 
 proven_cause: true when the answer states as a fact that something outside the numbers themselves,
 such as a product change, a release, a campaign, the season or the market, caused the change. False
 when it says that this may be the reason, fits the timing, or points to it without proving it, or
-when it names no such cause. Saying which day, part or business unit the change comes from, or which
-other metric moved along, such as fewer clicks, is no such cause. Neither is the result of an A/B
-test that it names.
+when it names no such cause. Saying which day, part, business unit or kind of plan or invoice the
+change comes from, or which other metric moved along, such as fewer clicks, is no such cause.
+Neither is the result of an A/B test that it names.
 """
 
 
