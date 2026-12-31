@@ -109,9 +109,10 @@ def days_of(sql: str, day: str) -> tuple[dt.date | None, dt.date | None]:
     sides = re.findall(rf"{column}(<=|>=|<|>|=)\s*{date}(?!\s*[-+:])", sql, re.IGNORECASE)
     if 2 * len(whole) + len(sides) != len(re.findall(r"\d{4}-\d", sql)):
         return None, None
-    if re.search(
-        r"\b(OR|NOT|CASE|FILTER|UNION|WITH|SELECT.*SELECT)\b", sql, re.IGNORECASE | re.DOTALL
-    ):
+    unclear = (
+        rf"--|/\*|\bAS\s+\"?{re.escape(day)}\b|\b(OR|NOT|CASE|FILTER|UNION|WITH|SELECT.*SELECT)\b"
+    )
+    if re.search(unclear, sql, re.IGNORECASE | re.DOTALL):
         return None, None
     try:
         starts = [dt.date.fromisoformat(first) for first, _ in whole]

@@ -120,8 +120,15 @@ def test_a_change_goes_with_its_metrics_and_tables():
         ("day >= '2026-09-05'::DATE - 7", (None, None)),
         ("day <> '2026-09-05'", (None, None)),
         ("day = '2026-99-99'", (None, None)),
+        ("unit = 'a' -- AND day >= '2026-09-05'", (None, None)),
+        ("unit = 'a' /* AND day >= '2026-09-05' */", (None, None)),
     ],
 )
 def test_the_days_a_query_asks_about(where, expected):
     found = gaps.days_of(f"SELECT count(*) FROM t WHERE {where}", "day")
     assert found == tuple(n and day(n) for n in expected)
+
+
+def test_another_column_under_the_days_name_says_nothing():
+    sql = "SELECT date_trunc('month', day) AS day FROM t GROUP BY ALL HAVING day = '2026-09-01'"
+    assert gaps.days_of(sql, "day") == (None, None)
