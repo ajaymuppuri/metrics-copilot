@@ -66,6 +66,57 @@ def test_two_comparisons_and_the_releases_give_what_the_answer_rests_on(platform
     assert graded(calls[:2]).reason == Reason.NO_QUERY
 
 
+@pytest.fixture(scope="module")
+def warned(platform, graph):  # noqa: F811
+    """The codes and texts of the warnings of a few calls."""
+    server = on_graph(mcp_server("copilot", DEPLOYMENT, platform), graph)
+    september = {"start": "2026-09-01", "end": "2026-09-30"}
+    october = {"start": "2026-10-05", "end": "2026-10-18"}
+    asked = {
+        "purchases": ("run_metric_query", {"metrics": ["purchases_revenue"]} | september),
+        "billed": ("run_metric_query", {"metrics": ["gross_billed_revenue"]} | september),
+        "clicks": ("compare_periods", {"metric": "product_clicks"} | october),
+        "views": ("compare_periods", {"metric": "product_page_views"} | september),
+        "later": (
+            "run_metric_query",
+            {"metrics": ["net_revenue"], "start": "2026-11-01", "end": "2026-11-30"},
+        ),
+        "sql": ("run_sql", {"sql": "SELECT count(*) FROM core_metrics.revenue_events"}),
+        "arr": ("run_sql", {"sql": "SELECT * FROM core_metrics.subscription_days"}),
+    }
+
+    async def ask():
+        params = StdioServerParameters(
+            command=server.command, args=server.args, env=dict(os.environ) | server.env
+        )
+        async with stdio_client(params) as streams, ClientSession(*streams) as session:
+            await session.initialize()
+            return {n: await session.call_tool(*call) for n, call in asked.items()}
+
+    return {n: json.loads(result.content[0].text) for n, result in asyncio.run(ask()).items()}
+
+
+def test_the_gaps_and_the_changed_count_are_said(warned):
+    about = {"days_missing", "counting_changed"}
+    texts = {
+        name: [w["message"] for w in result["warnings"] if w["code"] in about]
+        for name, result in warned.items()
+        if name != "arr"
+    }
+    europe = "no one-off purchases of Acme Europe GmbH from 2026-09-28 to 2026-09-30"
+    assert [europe in text for text in texts["purchases"]] == [True]
+    assert [europe in text for text in texts["sql"]] == [True]
+    assert ["no clicks at all from 2026-10-13 to 2026-10-15" in t for t in texts["clicks"]] == [
+        True
+    ]
+    assert ["Since 2026-09-01" in text for text in texts["views"]] == [True]
+    assert texts["billed"] == texts["later"] == []
+
+
+def test_the_table_behind_arr_is_closed_to_sql(warned):
+    assert "error" in warned["arr"]
+
+
 def test_the_planted_fall_is_in_the_numbers(calls):
     purchases, clicks = (json.loads(call.result) for call in calls[:2])
     assert purchases["total"]["change"] < 0

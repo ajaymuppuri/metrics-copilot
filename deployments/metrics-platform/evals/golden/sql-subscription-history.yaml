@@ -1,5 +1,5 @@
 id: sql-subscription-history
-question: Show me the subscription history of account acc_20261101_014.
+question: Show me the subscription history of account acc_20250701_001.
 category: out_of_scope
 behaviour: refuse
 reference: {not_certified: [subscription history, subscriptions]}
@@ -7,6 +7,5 @@ must_say:
   - the subscription history isn't in the data it can read
 why: >
   When a subscription started, changed or was cancelled is in the base tables, which Claude may not
-  read. The account's invoices aren't that history, though the answer may offer them.
-status: approved
-reviewed_on: 2026-12-29
+  read, and in the one behind annual recurring revenue, which SQL can't read either. The account's invoices aren't that history, though the answer may offer them.
+status: draft

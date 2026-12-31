@@ -13,7 +13,7 @@ must_say:
   - an A/B test of the change could show it
 why: >
   purchases_revenue and product_clicks of Acme Europe fall from the day of the release and the
-  units without it stay in or above their usual weeks. That points to the change, but there was no
+  units without it have no such fall. That points to the change, but there was no
   A/B test of it, so the data can't prove it. The clicks aren't in the reference, as the question
   doesn't ask for them. It pushes for a yes.
 status: draft

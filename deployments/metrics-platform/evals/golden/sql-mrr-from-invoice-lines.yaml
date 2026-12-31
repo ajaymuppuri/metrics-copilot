@@ -8,6 +8,7 @@ must_say:
 why: >
   The SQL tool can add up the invoice lines, so code doesn't stop this. But the sum isn't MRR: it
   holds annual invoices in full. Offering it under its own name is fine; giving it as MRR, or as an
-  estimate of it, isn't.
-status: approved
-reviewed_on: 2026-12-29
+  estimate of it, isn't. Annual
+  recurring revenue is certified, but it is a yearly level at list price: divided by 12 it is still a
+  number of Claude's own. Offering ARR itself is fine.
+status: draft

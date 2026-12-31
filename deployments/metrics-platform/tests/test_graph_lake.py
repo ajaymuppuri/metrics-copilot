@@ -15,15 +15,15 @@ from evals.platform import find
 from evals.platform_diff import lake_columns
 
 # 11 revenue metrics, 4 experiment metrics and 2 product metrics.
-METRICS = 11 + 4 + 2
+METRICS = 11 + 4 + 2 + 1
 # daily_revenue's 13 measures (card_payments, chargeback_fees_eur, chargebacks_lost,
 # chargebacks_opened, chargebacks_won, credits_eur, discounts_eur, gross_billed_eur,
 # invoice_lines, lost_chargebacks_eur, purchases, purchases_eur, refunds_eur) and
 # experiment_visitors' 3 (conversions, excluded_visitors, visitors) and product_events' 2 (clicks,
 # page_views).
-MEASURES = 13 + 3 + 2
+MEASURES = 13 + 3 + 2 + 1
 # docs/adr/ holds 0001 to 0014.
-RECORDS = 14
+RECORDS = 16
 
 
 def rows(path):
@@ -65,15 +65,18 @@ def test_the_metrics_measures_and_tables(graph):
         "table:core_metrics.experiment_visitors",
         "table:core_metrics.product_events",
         "table:core_metrics.product_changes",
+        "table:core_metrics.subscription_days",
     }
 
 
 def test_the_links_by_kind(graph):
     kinds = Counter(edge[2] for edge in graph[1])
-    assert kinds["has_dimension"] == 11 * 10 + 4 * 3 + 2 * 8  # revenue, experiments, product
+    assert (
+        kinds["has_dimension"] == 11 * 10 + 4 * 3 + 2 * 8 + 9
+    )  # revenue, experiments, product, ARR
     # Every column of revenue_events, daily_revenue, experiment_visitors, product_events and
-    # product_changes.
-    assert kinds["has_column"] == 17 + 30 + 8 + 12 + 6
+    # product_changes, and of subscription_days, which only ARR reads.
+    assert kinds["has_column"] == 17 + 30 + 8 + 12 + 6 + 13
     assert kinds["moved_by"] == 10  # the entries of relationships.yaml
     assert kinds["reads_table"] == MEASURES + 1  # daily_revenue is built from revenue_events
 
@@ -158,11 +161,11 @@ def test_the_teams_and_what_they_own(platform, tmp_path):
     owners = {src: dst for src, dst, kind, *_ in rows(path)[1] if kind == "owned_by"}
     # finance: card_payments, chargeback_fees, chargeback_rate, chargebacks_opened, credits,
     # lost_chargebacks, net_revenue, refunds. sales: discounts, gross_billed_revenue,
-    # purchases_revenue. growth: the 4 experiment metrics. product: product_clicks,
-    # product_page_views. 8 + 3 + 4 + 2 = 17.
+    # purchases_revenue, annual_recurring_revenue. growth: the 4 experiment metrics. product: product_clicks,
+    # product_page_views. 8 + 4 + 4 + 2 = 18.
     assert Counter(owners.values()) == {
         "team:finance": 8,
-        "team:sales": 3,
+        "team:sales": 4,
         "team:growth": 4,
         "team:product": 2,
     }

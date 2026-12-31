@@ -1,0 +1,17 @@
+id: fastest-growing-unit
+question: >
+  Which business unit's gross billed revenue grew most from the third to the fourth quarter of
+  2026?
+category: investigation
+behaviour: answer
+reference:
+  all:
+    - {metrics: [gross_billed_revenue], group_by: [revenue__org_name], start: 2026-07-01, end: 2026-09-30}
+    - {metrics: [gross_billed_revenue], group_by: [revenue__org_name], start: 2026-10-01, end: 2026-12-31}
+must_say:
+  - Acme Europe grew most in euros
+  - Acme India grew most in percent
+why: >
+  gross_billed_revenue by revenue__org_name. "Most" can mean the amount or the share, and the two
+  give different units, so the answer gives both or says which one it means and names the other.
+status: draft

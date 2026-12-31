@@ -398,7 +398,7 @@ def test_results_say_what_they_dont_cover(platform, events, log):
     first = min(row["event_date"] for row in events)
     assert first.isoformat() in json.loads(answer.content[0].text)["warnings"][0]["message"]
 
-    old = {"day_not_over", "data_is_old"}
+    old = {"day_not_over", "data_is_old", "days_missing"}  # these name no days
     assert codes(copilot.sql_result({"sql": nothing}, platform)) - old == {"nothing_found"}
     long = copilot.sql_result({"sql": f"SELECT event_id FROM {EVENTS}"}, platform)
     assert codes(long) - old == {"cut_off"}
@@ -407,7 +407,7 @@ def test_results_say_what_they_dont_cover(platform, events, log):
 
 def test_a_failed_check_holds_the_number_back(platform, small_lake, log):
     """On a lake of the test's own: the connected one isn't written to."""
-    broken = replace(platform, data_dir=small_lake)
+    broken = replace(platform, data_dir=small_lake, daily_rows=())
     ask = {"sql": f"SELECT count(*) AS n FROM {EVENTS}"}
 
     def record(statement):

@@ -9,7 +9,8 @@ platform's server. The platform's tools are passed on with the copilot's rules a
 - a result with numbers gets `source`, the metrics and tables it comes from, and `data_up_to`, the
   latest day of each table (ADR-0030);
 - it also gets `definitions`, what each of its metrics counts (ADR-0032);
-- it also gets `warnings`, such as a period the data doesn't cover (`copilot.checks`, ADR-0036);
+- it also gets `warnings`, such as a period the data doesn't cover (`copilot.checks`, ADR-0036)
+  or days whose rows never arrived (`copilot.gaps`, ADR-0043);
 - a number is held back if a check of the platform failed for a table behind it
   (`copilot.verdicts`, ADR-0037);
 - `run_sql` reads rows of the platform's `tables`, for what no certified metric answers. It is the
@@ -33,6 +34,7 @@ import datetime as dt
 import difflib
 import json
 import os
+import re
 import sys
 from contextlib import AsyncExitStack
 from pathlib import Path
@@ -47,7 +49,7 @@ from mcp.client.stdio import stdio_client
 from mcp.server.lowlevel import Server
 from mcp.server.stdio import stdio_server
 
-from copilot import checks, compare, query_log, sql_guard, verdicts
+from copilot import checks, compare, gaps, query_log, sql_guard, verdicts
 from copilot.context import ContextError, certified_metrics, described_tables, get_context
 from copilot.profile import VARIABLE, Profile, ProfileError, resolve_profile
 from copilot.sql_tool import FAILURES, ROWS, connect, run_sql
@@ -282,6 +284,14 @@ def context_result(
     return _result(context)
 
 
+def _span(sql: str) -> tuple[dt.date | None, dt.date | None]:
+    """The days a query's text names, open if they don't say where its period starts and ends."""
+    days = sorted(filter(None, map(checks.date_of, re.findall(r"'(\d{4}-\d\d-\d\d)", sql))))
+    if len(set(days)) > 1 or (days and not re.search("[<>]", sql)):
+        return days[0], days[-1]
+    return None, None
+
+
 def sql_result(
     arguments: dict | None, platform: Platform, profile: Profile = NOBODY
 ) -> types.CallToolResult:
@@ -290,7 +300,14 @@ def sql_result(
     versions, refused = [], False
     try:
         tables = described_tables(platform.tables)
-        payload = run_sql(sql, platform.data_dir, tables, versions.append, platform.check_results)
+        payload = run_sql(
+            sql,
+            platform.data_dir,
+            tables,
+            versions.append,
+            platform.check_results,
+            platform.daily_rows,
+        )
         # The period is in the query's text, so only `data_up_to` can say what it doesn't cover.
         found = checks.warnings(
             payload,
@@ -298,6 +315,9 @@ def sql_result(
             stale_after=platform.stale_after,
             unchecked=payload.pop("unchecked", ()),
         )
+        [table] = payload["source"]["tables"]
+        changes = gaps.changes_of(platform.counting_changes, table=table)
+        found += gaps.warnings(payload.pop("gaps"), changes, [_span(sql)])
         result = _result({"warnings": found} | payload)
     except sql_guard.SqlError as error:
         result = _error(error.code, str(error))
@@ -397,6 +417,17 @@ def _verdicts(
         con.close()
 
 
+def _gaps(platform: Platform | None, asked: list[str]) -> list[gaps.Gap]:
+    """`gaps.read` for the metrics `asked`."""
+    if not platform or not any(set(asked) & set(k["metrics"]) for k in platform.daily_rows):
+        return []
+    con = connect(platform.data_dir)
+    try:
+        return gaps.read(con, platform.daily_rows, metrics=asked)
+    finally:
+        con.close()
+
+
 async def _behind(
     session: ClientSession,
     asked: list[str],
@@ -404,17 +435,19 @@ async def _behind(
     platform: Platform | None,
     queries: list[dict | None],
     dated: object,
-) -> tuple[dict, dict, list[str]] | types.CallToolResult:
+) -> tuple[dict, dict, list[str], list[dict]] | types.CallToolResult:
     """What goes with the numbers of the metrics `asked`: the fields to add, the first day of each
-    table if the queries are `dated`, and the tables nobody vouches for. Or why they are held back.
+    table if the queries are `dated`, the tables nobody vouches for, and the warnings about missing
+    days and changed counts. Or why they are held back.
 
     Called before the numbers, so that a load in between can't make the date newer than they are.
     """
     source = _source(asked, certified)
     tables = source["tables"]
-    failed, unchecked = {}, []
+    failed, unchecked, missing = {}, [], []
 
     async def read() -> None:
+        missing.extend(await asyncio.to_thread(_gaps, platform, asked))
         for query in queries:
             wrong, unsure = await asyncio.to_thread(_verdicts, platform, tables, query)
             for table, found in wrong.items():
@@ -439,7 +472,17 @@ async def _behind(
     up_to = await _days(session, tables, certified, seconds)
     since = await _days(session, tables, certified, seconds, first=True) if dated else {}
     definitions = {m: text for m in asked if (text := certified[m]["definition"])}
-    return {"source": source, "data_up_to": up_to, "definitions": definitions}, since, unchecked
+    spans = [
+        verdicts.whole_periods(
+            *(checks.date_of((query or {}).get(name)) for name in ("start", "end")),
+            (query or {}).get("group_by"),
+        )
+        for query in queries
+    ]
+    changes = gaps.changes_of(platform.counting_changes, metrics=asked) if platform else []
+    about_days = gaps.warnings(missing, changes, spans)
+    added = {"source": source, "data_up_to": up_to, "definitions": definitions}
+    return added, since, unchecked, about_days
 
 
 class _Failed(Exception):
@@ -519,7 +562,7 @@ async def compare_periods(
             found = await _behind(session, [metric], certified, platform, asked, dated=True)
             if isinstance(found, types.CallToolResult):
                 return found
-            added, since, unchecked = found
+            added, since, unchecked, warned = found
             up_to = added["data_up_to"]
             firsts, lasts = ([checks.date_of(d) for d in days.values()] for days in (since, up_to))
             begins = None if None in firsts else max(firsts)
@@ -541,7 +584,6 @@ async def compare_periods(
         return _error("invalid_query", str(error))
     except TimeoutError:
         return _too_slow(COMPARE_TOOL.name)
-    warned = []
     for name, span in (("before", before), ("after", after)):
         days = payload["largest_days"][name]
         found = checks.warnings(
@@ -607,7 +649,7 @@ async def forward(
         found = await _behind(session, asked, certified, platform, [arguments], start or end)
         if isinstance(found, types.CallToolResult):
             return found
-        added, since, unchecked = found
+        added, since, unchecked, about_days = found
 
     result = await session.call_tool(name, arguments, read_timeout_seconds=CALL_SECONDS)
     if result.is_error or name not in (*NUMBERS, "list_metrics"):
@@ -628,6 +670,7 @@ async def forward(
         stale_after=platform and platform.stale_after,
         unchecked=unchecked,
     )
+    added["warnings"] += about_days
     # First, so that a result that is cut off still has them.
     return _with(result, added | payload)
 

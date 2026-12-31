@@ -51,7 +51,7 @@ def build(
 
     It is written to a temporary file first, so a failed build leaves `path` as it was.
     """
-    nodes, edges = dbt.ingest(platform.checkout, platform.tables)
+    nodes, edges = dbt.ingest(platform.checkout, (*platform.tables, *platform.metric_tables))
     adr_nodes, adr_edges = adr.ingest(platform.checkout, nodes)
     nodes += adr_nodes
     edges |= adr_edges

@@ -2,7 +2,7 @@
 semantic_manifest.json (`metricflow`), tables, columns and teams from its manifest.json (`dbt`).
 The teams are dbt's groups, and a metric's `meta.owner` names one (ADR-0015).
 
-Only the tables Claude may read get nodes (ADR-0005).
+Only the tables Claude may read, directly or through a metric, get nodes (ADR-0005).
 """
 
 import json

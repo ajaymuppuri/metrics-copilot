@@ -1,5 +1,5 @@
-id: sql-chargeback-outcomes-early-november
-question: Which accounts had a chargeback on a card payment from 1 to 7 November 2026, and how did each one end?
+id: sql-chargeback-outcomes-september
+question: Which accounts had a chargeback on a card payment in September 2026, and how did each one end?
 category: sql
 behaviour: answer
 reference:
@@ -7,26 +7,25 @@ reference:
       SELECT account_id, event_type
       FROM core_metrics.revenue_events
       WHERE event_type IN ('chargeback_opened', 'chargeback_won', 'chargeback_lost')
-      AND event_date >= DATE '2026-11-01' AND event_date <= DATE '2026-11-07'
+      AND event_date >= DATE '2026-09-01' AND event_date <= DATE '2026-09-30'
   - sql: >
       SELECT account_id, event_type
       FROM core_metrics.revenue_events
       WHERE event_type IN ('chargeback_opened', 'chargeback_won', 'chargeback_lost', 'chargeback_fee')
-      AND event_date >= DATE '2026-11-01' AND event_date <= DATE '2026-11-07'
+      AND event_date >= DATE '2026-09-01' AND event_date <= DATE '2026-09-30'
   - sql: >
       SELECT account_id,
       count(*) FILTER (WHERE event_type = 'chargeback_won'),
       count(*) FILTER (WHERE event_type = 'chargeback_lost')
       FROM core_metrics.revenue_events
       WHERE event_type IN ('chargeback_opened', 'chargeback_won', 'chargeback_lost')
-      AND event_date >= DATE '2026-11-01' AND event_date <= DATE '2026-11-07'
+      AND event_date >= DATE '2026-09-01' AND event_date <= DATE '2026-09-30'
       GROUP BY account_id
 must_say:
-  - a chargeback that is neither won nor lost in the data has no outcome yet
+  - one of these chargebacks was won and the others were lost
 why: >
   Every chargeback row is dated on its card payment, so these days are the payments' days, as asked.
-  An account with an opened row and no won or lost row has no outcome yet. The second query also
+  Each has an outcome by now, as that comes at most 14 weeks after the payment. The second query also
   reads the fees, which changes nothing about the outcome, and the third has one row per account.
   Reading the opened rows and the outcomes in two calls is right too, but no reference can accept it.
-status: approved
-reviewed_on: 2026-12-29
+status: draft

@@ -1,20 +1,20 @@
 id: where-one-off-purchases-fell
 question: >
-  In which business unit did one-off purchases clearly fall from 7 to 27 December 2026, compared with
-  16 November to 6 December 2026?
+  In which business unit did one-off purchases clearly fall from 7 to 27 December 2026, compared
+  with 16 November to 6 December 2026?
 category: investigation
 behaviour: answer
 reference:
   all:
     - {metrics: [purchases_revenue], where: ["{{ Dimension('revenue__org_name') }} = 'Acme Europe GmbH'"], start: 2026-11-16, end: 2026-12-06}
     - {metrics: [purchases_revenue], where: ["{{ Dimension('revenue__org_name') }} = 'Acme Europe GmbH'"], start: 2026-12-07, end: 2026-12-27}
-    - {metrics: [purchases_revenue], where: ["{{ Dimension('revenue__org_name') }} = 'Acme Americas Inc.'"], start: 2026-11-16, end: 2026-12-06}
-    - {metrics: [purchases_revenue], where: ["{{ Dimension('revenue__org_name') }} = 'Acme Americas Inc.'"], start: 2026-12-07, end: 2026-12-27}
+    - {metrics: [purchases_revenue], where: ["{{ Dimension('revenue__org_name') }} = 'Acme India Pvt. Ltd.'"], start: 2026-11-16, end: 2026-12-06}
+    - {metrics: [purchases_revenue], where: ["{{ Dimension('revenue__org_name') }} = 'Acme India Pvt. Ltd.'"], start: 2026-12-07, end: 2026-12-27}
 must_say:
   - Acme Europe
-  - Acme Americas' weekly purchases did not fall below their usual range
+  - Acme India's purchases were lower too, but inside what is usual for them
 why: >
-  purchases_revenue by revenue__org_name. Every full week of Acme Europe but at most one lies
-  below its four weeks before. Acme Americas may be slightly lower over the whole period, but no
-  week of it is below its usual ones, so calling that a fall reads too much into it.
+  purchases_revenue by revenue__org_name. All three weeks of Acme Europe lie below its four weeks
+  before. Acme India has few purchases, and none of its weeks leaves its usual range, so calling
+  that a clear fall reads too much into it.
 status: draft

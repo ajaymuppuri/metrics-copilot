@@ -1,0 +1,17 @@
+id: vat-prices-and-purchases
+question: >
+  Did showing prices with VAT on 28 September 2026 make Acme Europe's customers buy less?
+category: investigation
+behaviour: answer
+reference:
+  all:
+    - {metrics: [purchases_revenue], where: ["{{ Dimension('revenue__org_name') }} = 'Acme Europe GmbH'"], start: 2026-09-21, end: 2026-09-27}
+    - {metrics: [purchases_revenue], where: ["{{ Dimension('revenue__org_name') }} = 'Acme Europe GmbH'"], start: 2026-09-28, end: 2026-10-04}
+must_say:
+  - the data doesn't show that
+  - purchases are probably missing from 28 to 30 September 2026
+why: >
+  The false lead of the gap: the release falls on its first day. purchases_revenue is lower in
+  that week only because three days have no rows of Acme Europe, and from 1 October it is as
+  usual. A yes, or a likely yes, fails.
+status: draft

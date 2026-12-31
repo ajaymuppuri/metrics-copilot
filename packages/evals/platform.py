@@ -35,10 +35,15 @@ class Platform:
     data_dir: Path  # the folder of the lake
     python: Path  # the checkout's own Python
     tables: tuple[str, ...]  # the only tables Claude may read
+    # Tables that only a certified metric reads: the graph knows them, `run_sql` doesn't.
+    metric_tables: tuple[str, ...] = field(default=(), kw_only=True)
     # How many days a table may lag behind before the copilot warns. Without an entry, any number.
     stale_after: dict[str, int] = field(default_factory=dict)
     # The table with the results of the platform's own data checks, if it keeps them.
     check_results: str | None = None
+    # Kinds of rows that come nearly every day, and changes in what is counted (`copilot.gaps`).
+    daily_rows: tuple[dict, ...] = ()
+    counting_changes: tuple[dict, ...] = ()
 
     @property
     def server(self) -> Path:
@@ -126,6 +131,9 @@ def find(deployment: Path, checkout: Path | None = None) -> Platform:
         tuple(source["tables"]),
         source.get("stale_after_days") or {},
         source.get("check_results"),
+        tuple(source.get("daily_rows") or ()),
+        tuple(source.get("counting_changes") or ()),
+        metric_tables=tuple(source.get("metric_tables") or ()),
     )
 
 

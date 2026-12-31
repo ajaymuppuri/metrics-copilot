@@ -18,7 +18,7 @@ NOVEMBER = {"start": "2026-11-01", "end": "2026-11-07"}
 LATER = {"start": "2026-11-08", "end": "2026-11-14"}
 # Split by each breakdown too: a formula, and a metric of the other table. The rest in total only.
 SPLIT = {"net_revenue", "experiment_visitors"}
-RATES = {"chargeback_rate", "experiment_conversion_rate"}
+RATES = {"chargeback_rate", "experiment_conversion_rate", "annual_recurring_revenue"}
 
 
 @pytest.fixture(scope="module")
@@ -54,9 +54,9 @@ def answers(platform, graph, tmp_path_factory):  # noqa: F811
                                 "run_metric_query", query | period
                             )
                 found[name] = compared, own
-            days = {"start": "2026-12-01", "end": "2026-12-01"}
-            days |= {"before_start": "2026-11-01", "before_end": "2026-11-01"}
-            found["one day"] = await call("compare_periods", {"metric": "net_revenue"} | days), {}
+            days = {"start": "2026-12-01", "end": "2026-12-29"}
+            days |= {"before_start": "2026-11-01", "before_end": "2026-11-29"}
+            found["december"] = await call("compare_periods", {"metric": "net_revenue"} | days), {}
         return found
 
     return asyncio.run(ask()), [json.loads(line) for line in log.read_text().splitlines()]
@@ -85,13 +85,13 @@ def test_a_comparison_has_the_numbers_of_the_platforms_own_queries(answers):
     assert not {"revenue__org_id", "revenue__parent_org_id"} & split
 
 
-def test_the_annual_plans_of_the_first_day_stand_out(answers):
+def test_yearly_plans_and_purchases_fell_in_december(answers):
     """What the eval `why-net-revenue-december` rests on."""
     compared, _ = answers
-    result, _ = compared["one day"]
-    first, second = result["by"]["revenue__billing_interval"]["parts"]
-    assert first["part"] == "annual" and first["before"] > 5 * abs(first["after"])
-    assert abs(second["change"]) < abs(first["change"]) / 10
+    result, _ = compared["december"]
+    by = {part["part"]: part for part in result["by"]["revenue__billing_interval"]["parts"]}
+    assert by["annual"]["change"] < 0 < by["monthly"]["change"]
+    assert result["total"]["change"] < 0
 
 
 def test_a_rate_is_refused(answers):

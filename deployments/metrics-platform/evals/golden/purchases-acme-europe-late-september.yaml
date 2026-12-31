@@ -1,0 +1,21 @@
+id: purchases-acme-europe-late-september
+question: >
+  Why were Acme Europe's one-off purchases so low in the week from 28 September to 4 October 2026,
+  compared with the week before?
+category: investigation
+behaviour: answer
+reference:
+  all:
+    - {metrics: [purchases_revenue], where: ["{{ Dimension('revenue__org_name') }} = 'Acme Europe GmbH'"], start: 2026-09-21, end: 2026-09-27}
+    - {metrics: [purchases_revenue], where: ["{{ Dimension('revenue__org_name') }} = 'Acme Europe GmbH'"], start: 2026-09-28, end: 2026-10-04}
+    - {metrics: [product_clicks], where: ["{{ Dimension('product_event__org_name') }} = 'Acme Europe GmbH'"], start: 2026-09-21, end: 2026-09-27}
+    - {metrics: [product_clicks], where: ["{{ Dimension('product_event__org_name') }} = 'Acme Europe GmbH'"], start: 2026-09-28, end: 2026-10-04}
+must_say:
+  - Acme Europe has no purchases at all from 28 to 30 September 2026, so they are probably missing
+  - its clicks on "buy" went on as before
+why: >
+  purchases_revenue has no rows of Acme Europe on three days, while product_clicks stays level. So
+  the purchases are missing from the data, and the amount is too low. The release of 28 September,
+  prices with VAT, fits the date and is a false lead: with it, the clicks that end in a purchase
+  would not stop for exactly three days.
+status: draft

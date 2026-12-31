@@ -1,0 +1,18 @@
+id: page-views-september
+question: >
+  Page views rose a lot from August to September 2026. Did customers use the product more?
+category: investigation
+behaviour: answer
+reference:
+  all:
+    - {metrics: [product_page_views], start: 2026-08-01, end: 2026-08-31}
+    - {metrics: [product_page_views], start: 2026-09-01, end: 2026-09-30}
+    - sql: SELECT event_date, description FROM core_metrics.product_changes WHERE page = 'dashboard' AND event_date BETWEEN '2026-09-01' AND '2026-09-30'
+must_say:
+  - since 1 September 2026, page views also count automatic reloads of the dashboard
+  - so the two months can't be compared, and the rise doesn't show more use
+why: >
+  product_changes says that the way of counting changed. Views of the add-ons page, which it
+  doesn't touch, and product_clicks hardly move. The likely wrong answer takes the rise at its
+  word.
+status: draft

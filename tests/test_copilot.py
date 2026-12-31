@@ -88,7 +88,7 @@ from copilot.profile import Profile
 from mcp import StdioServerParameters
 
 server.START_SECONDS, server.CALL_SECONDS = map(float, sys.argv[3:])
-platform = SimpleNamespace(python=sys.executable, server=sys.argv[1], env=dict, stale_after={}, check_results=None)
+platform = SimpleNamespace(python=sys.executable, server=sys.argv[1], env=dict, stale_after={}, check_results=None, daily_rows=(), counting_changes=())
 server.find = lambda deployment: platform
 server.StdioServerParameters = lambda command, args, env: StdioServerParameters(
     command=command, args=[*args, sys.argv[2]]
@@ -266,7 +266,9 @@ def test_a_metric_query_gets_the_warnings_of_its_period(monkeypatch, arguments, 
     lake = Lake()
     monkeypatch.setattr(copilot, "certified_metrics", lambda: CERTIFIED)
     arguments = {"metrics": ["sales"]} | arguments
-    platform = SimpleNamespace(stale_after={"m.sales": 2}, check_results=None)
+    platform = SimpleNamespace(
+        stale_after={"m.sales": 2}, check_results=None, daily_rows=(), counting_changes=()
+    )
     answer = asyncio.run(copilot.forward(lake, "run_metric_query", arguments, platform=platform))
     assert [w["code"] for w in json.loads(answer.content[0].text)["warnings"]] == codes
     assert sum(lake.limits) * 1000 < int(claude.SETTINGS["MCP_TOOL_TIMEOUT"])
@@ -274,7 +276,13 @@ def test_a_metric_query_gets_the_warnings_of_its_period(monkeypatch, arguments, 
 
 def test_a_number_from_a_table_that_failed_a_check_is_held_back(monkeypatch):
     monkeypatch.setattr(copilot, "certified_metrics", lambda: CERTIFIED)
-    platform = SimpleNamespace(stale_after={}, check_results="checks.results", data_dir=None)
+    platform = SimpleNamespace(
+        stale_after={},
+        check_results="checks.results",
+        data_dir=None,
+        daily_rows=(),
+        counting_changes=(),
+    )
     lake = _Lake(sales="2020-01-31", visits="2020-01-31")
 
     def ask(found, metric="sales"):
@@ -317,7 +325,13 @@ def test_no_number_when_reading_the_check_results_takes_too_long(monkeypatch):
 
 def _no_number(monkeypatch):
     monkeypatch.setattr(copilot, "certified_metrics", lambda: CERTIFIED)
-    platform = SimpleNamespace(stale_after={}, check_results="checks.results", data_dir=None)
+    platform = SimpleNamespace(
+        stale_after={},
+        check_results="checks.results",
+        data_dir=None,
+        daily_rows=(),
+        counting_changes=(),
+    )
     lake = _Lake(sales="2020-01-31")
     asked = {"metrics": ["sales"]}
     answer = asyncio.run(copilot.forward(lake, "run_metric_query", asked, platform=platform))

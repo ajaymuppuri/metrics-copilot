@@ -35,6 +35,13 @@ A deployment's `relationships.yaml` lists which metric can move which, so that C
 
 Ajay confirms every entry. Then run `make graph`: it fails on a metric that isn't in the graph and on a pair that is listed twice.
 
+## Adding a warning about the data
+
+Two lists in a deployment's `source.yaml` ([ADR-0043](decisions/0043-missing-days-and-changed-counts.md)):
+
+- `daily_rows`: a kind of row that comes nearly every day. The copilot then warns when it has none for three days in a row.
+- `counting_changes`: the day from which a metric counts something else, and what. Say only how it is counted.
+
 ## How the design was made
 
 Ajay listened to a Data Engineering Podcast episode on what context means for data and AI, and dictated notes. From those notes, the stack was agreed (semantic layer, MCP server serving context, evals from day one), and then the design was locked one question at a time, each with a default and the alternatives on the table. The first suggested dataset was a messy e-commerce one; reading metrics-platform showed it already held B2B SaaS billing and experiment data with certified metrics, so the project builds on that instead. Each answer became an ADR in `decisions/`.
