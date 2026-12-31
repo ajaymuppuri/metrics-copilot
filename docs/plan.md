@@ -93,6 +93,8 @@ Ingest code, events, telemetry or query logs into the same node/edge schema, so 
 
 **The first source, decided on 2026-12-30:** product use and a log of product changes, linked to revenue by account, to answer questions such as "why did this unit's purchases fall?". It starts with a tool that compares two periods on today's data (#118, done). The product data is in metrics-platform (#119, done). A file says which metric can move which, and SQL may read the two new tables (#43). The evals come next (#44). The design and the order: [ADR-0040](decisions/0040-linking-product-to-revenue.md).
 
+**Proposed on 2026-12-31:** test data from July 2026 instead of November, with problems in the business and in the data whose true answer is known ([ADR-0042](decisions/0042-history-from-july-with-messy-data.md)).
+
 ## Future: not scheduled
 
 Ideas worth keeping that are not committed work. They have no issue and are not part of the epic. Don't build them until Ajay schedules them.

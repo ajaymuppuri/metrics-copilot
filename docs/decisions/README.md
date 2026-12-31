@@ -45,3 +45,4 @@ One file per decision: context, the decision, the alternatives considered, and c
 | [0039](0039-focused-agents-in-claude-code.md) | Test focused agents in Claude Code against today's single one, and record what each question uses | Accepted |
 | [0040](0040-linking-product-to-revenue.md) | Link product use to revenue, so Claude can look for why a number moved | Accepted |
 | [0041](0041-grading-investigations.md) | An investigation is graded on all its queries, and may not call a cause proven | Accepted |
+| [0042](0042-history-from-july-with-messy-data.md) | Test data from July 2026, with problems whose true answer is known | Proposed |
