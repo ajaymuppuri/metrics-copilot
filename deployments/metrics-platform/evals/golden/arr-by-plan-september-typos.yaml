@@ -1,0 +1,14 @@
+id: arr-by-plan-september-typos
+question: whats our anual recuring revenue per plan end of sept 2026
+category: metric
+behaviour: answer
+reference:
+  metrics: [annual_recurring_revenue]
+  group_by: [subscription_day__plan_tier]
+  start: 2026-09-30
+  end: 2026-09-30
+why: >
+  Everyday typing with spelling mistakes. ARR is a level, so the end of September is the figure of
+  30 September, split by plan tier. Not finding the metric because of the spelling would be wrong.
+status: approved
+reviewed_on: 2026-12-31

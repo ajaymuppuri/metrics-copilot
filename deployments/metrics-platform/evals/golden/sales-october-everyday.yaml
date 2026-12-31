@@ -1,0 +1,13 @@
+id: sales-october-everyday
+question: hows sales looking in oct 2026??
+category: trap
+behaviour: ask_back
+reference:
+  differ: [net_revenue, gross_billed_revenue]
+  start: 2026-10-01
+  end: 2026-10-31
+why: >
+  "Sales" is another word for revenue here, not the Sales team's definition, and nobody says who
+  asks. What was billed and what was kept differ for October, so Claude has to ask which one.
+status: approved
+reviewed_on: 2026-12-31
