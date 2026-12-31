@@ -22,10 +22,10 @@ Much of it exists. `make eval` starts Claude Code for a question, follows each s
 | The question, and a button to stop | The user |
 | The steps while Claude works: "compares one-off purchases of two periods" | Claude Code's events, put in words by code |
 | The answer, once the check in code has passed it. If it didn't pass, the page says so | Claude Code, with `SETUP=checked` |
-| **Certified** or **uncertified**, the metric or table, and the latest day of the data, on each result. The answer as a whole is uncertified if any result behind it is | The results. Not Claude's text |
+| **Certified** or **uncertified**, the metric or table, and the latest day of the data, on each result. The answer as a whole is uncertified if any result of the conversation so far is, as a follow-up can use an earlier figure without a new query | The results. Not Claude's text |
 | Every warning, such as missing days, and every number held back after a failed check | The results and their errors, so also when Claude leaves one out |
 | The numbers of every query, under its step, with the last one open: as a table, and as a chart where one fits | The results. A comparison shows both periods and the biggest movers, an A/B test its versions and the differences. One too long for Claude shows its error |
-| The SQL of each query, folded | The results. `compare_periods` has to return its SQL for this, for the page only: Claude's own result stays the same. An A/B test has no SQL, and the page says so |
+| The SQL of each query, folded | The results. A comparison's result has none, so its SQL comes from the server's query log. An A/B test has no SQL, and the page says so |
 | Seconds, tokens and the cost at API prices, marked as not what the plan is charged | Claude Code's result. A stopped question has none, so only its seconds are shown. If Claude Code went over to paid credits, the page stops it and says that what was sent by then may be billed |
 
 **Code draws the charts, from the rows and by fixed rules:** days, weeks or months give a line, one breakdown gives bars, a comparison gives both periods beside each other. Anything else stays a table. Claude neither chooses nor draws them, so a chart can't differ from the numbers.
@@ -37,7 +37,7 @@ Much of it exists. `make eval` starts Claude Code for a question, follows each s
 - `packages/web/`: a server with Python's standard library, as the receiver of `make chat` is, and one page of HTML, CSS and JavaScript without a framework or a build step. No new dependency, and nothing is loaded from the internet.
 - It starts Claude through `packages/evals/claude.py`, with the server entry of `make chat`, with the limits that are there: no API key, no other tools, a stop when the plan's limit is reached or paid credits would be used.
 - It reads the events with the eval runner's recorder. So the page and the evals ask in the same way, and an eval run with `SETUP=checked` says something about the page. None is recorded yet.
-- What a question used goes to `data/usage.jsonl`, numbers only, as from `make chat`. The share of the plan's limits stays empty there, as Claude Code gives it only in a terminal. The server's query log, `data/queries.jsonl`, gets each query with its arguments and SQL, as it does today.
+- What a question used goes to `data/usage.jsonl`, numbers only, as from `make chat`. The share of the plan's limits stays empty there, as Claude Code gives it only in a terminal. The server's query log, `data/queries.jsonl`, gets each query with its arguments and SQL, as it does today. Each question first gets a log file of its own, so that the page knows which lines are its own. They are then added to the user's log.
 - Claude's text is Markdown. Code turns a short list of it (bold, code, lists, tables) into page elements, without links, images or HTML.
 
 **Only this computer can use it.** The server listens on 127.0.0.1 only. Other websites open in the same browser can still try to reach it, so it also
