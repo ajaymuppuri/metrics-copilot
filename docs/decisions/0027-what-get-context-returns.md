@@ -13,6 +13,7 @@ The graph holds the whole "Decision" section of each of metrics-platform's recor
 - Every other node is its id, name and description. The graph's other properties are left out.
 - A dimension brings its table column along, whose description says how the value is set ([#25](https://github.com/ajaymuppuri/metrics-copilot/issues/25)). A table comes without its columns: there are up to 30.
 - Time dimensions are not matched: a query takes `metric_time` for them, and the graph holds them under other names.
+- **Added on 2026-12-31:** several tables can have a breakdown of the same name, such as region. If the question names a metric that has it, only that metric's is matched. In `moved_by` stand the metrics that can move the named one ([ADR-0040](0040-linking-product-to-revenue.md)).
 - The glossary also names well-known metrics the platform doesn't certify. Such a name takes its words, so "monthly recurring revenue" doesn't match the term revenue, and the result holds it in `not_certified` with a message to say so and not to calculate it.
 
 ## Alternatives considered

@@ -11,7 +11,7 @@ from pathlib import Path
 import duckdb
 from evals.platform import Platform, PlatformError, find
 
-from copilot.ingest import adr, dbt, glossary
+from copilot.ingest import adr, dbt, glossary, relationships
 from copilot.teams import team_names
 
 GRAPH = Path(__file__).resolve().parents[2] / "data" / "context.duckdb"
@@ -41,10 +41,13 @@ class GraphError(Exception):
 
 
 def build(
-    platform: Platform, path: Path = GRAPH, terms: Path | None = None
+    platform: Platform,
+    path: Path = GRAPH,
+    terms: Path | None = None,
+    links: Path | None = None,
 ) -> tuple[Counter, Counter]:
-    """Write the graph of `platform` and the glossary `terms` to `path` and return its node and
-    edge counts by kind.
+    """Write the graph of `platform`, the glossary `terms` and the relationships `links` to `path`
+    and return its node and edge counts by kind.
 
     It is written to a temporary file first, so a failed build leaves `path` as it was.
     """
@@ -66,6 +69,9 @@ def build(
                 more, properties = glossary.ingest(terms, nodes, team_names(con))
                 con.executemany(insert, sorted(more))
                 nodes, edges = nodes + more, edges | properties.keys()
+            if links:
+                properties |= relationships.ingest(links)
+                edges |= properties.keys()
             ids = {node[0] for node in nodes}
             broken = [
                 f"{src} {kind} {dst}: no node {end}"
@@ -87,7 +93,11 @@ def build(
 
 def main(deployment: Path) -> None:
     try:
-        nodes, edges = build(find(deployment), terms=deployment / "glossary.yaml")
+        nodes, edges = build(
+            find(deployment),
+            terms=deployment / "glossary.yaml",
+            links=deployment / "relationships.yaml",
+        )
     except (PlatformError, GraphError, ValueError) as error:
         sys.exit(str(error))
     print(GRAPH)

@@ -112,9 +112,27 @@ def _excerpt(record: str, names: list[str]) -> str:
     return "\n".join(b.strip() for b in blocks if any(_find(_words(b), p) for p in phrases))
 
 
+def _movers(metric: str, nodes: dict, edges: dict, details: dict) -> list[dict]:
+    """The metrics that can move the metric with id `metric`, each with why and how long it takes.
+    `breakdowns_there` gives the names of the breakdowns both have, if the other's are different.
+    """
+
+    def breakdowns(node_id: str) -> dict[str, str]:
+        ids = _to(edges, node_id, "has_dimension")
+        names = [nodes[d][1] for d in ids if nodes[d][3].get("type") != "time"]
+        return {name.split("__")[-1]: name for name in names}
+
+    own, found = breakdowns(metric), []
+    for other in _to(edges, metric, "moved_by"):
+        there = {own[k]: name for k, name in breakdowns(other).items() if k in own}
+        named = {"breakdowns_there": there} if any(a != b for a, b in there.items()) else {}
+        found.append({"metric": nodes[other][1]} | details[metric, other] | named)
+    return found
+
+
 def _load(path: Path | None) -> tuple[dict, dict, dict]:
-    """The graph's nodes by id, the ids its edges lead to by (source, kind), and the teams on its
-    `can_mean` edges by (source, destination).
+    """The graph's nodes by id, the ids its edges lead to by (source, kind), and what its
+    `can_mean` and `moved_by` edges hold by (source, destination).
     """
     path = path or GRAPH
     if not path.exists():
@@ -127,14 +145,14 @@ def _load(path: Path | None) -> tuple[dict, dict, dict]:
             ).fetchall()
         }
         edges: dict[tuple[str, str], list[str]] = {}
-        teams: dict[tuple[str, str], list[str]] = {}
+        details: dict[tuple[str, str], dict] = {}
         for src, kind, dst, properties in con.execute(
             "SELECT src, kind, dst, properties::VARCHAR FROM edges ORDER BY src, kind, dst"
         ).fetchall():
             edges.setdefault((src, kind), []).append(dst)
-            if kind == "can_mean":
-                teams[src, dst] = json.loads(properties)["teams"]
-    return nodes, edges, teams
+            if kind in ("can_mean", "moved_by"):
+                details[src, dst] = json.loads(properties)
+    return nodes, edges, details
 
 
 def _for_team(
@@ -215,7 +233,7 @@ def described_tables(names: Collection[str], path: Path | None = None) -> dict[s
 
 def get_context(question: str, path: Path | None = None, team: str | None = None) -> dict:
     """What the graph holds on `question`, for a user of `team`."""
-    nodes, edges, edge_teams = _load(path)
+    nodes, edges, details = _load(path)
 
     # A team takes its words but is no match of its own.
     places = _matches(question, nodes)
@@ -225,6 +243,11 @@ def get_context(question: str, path: Path | None = None, team: str | None = None
     # An uncertified metric only takes its words, and is told apart from what did match.
     not_certified = [nodes[n][1] for n in named if nodes[n][0] == "uncertified"]
     named = [n for n in named if nodes[n][0] != "uncertified"]
+    # "Refunds by region" means the region of refunds, not that of another table's metrics.
+    metrics = [m for n in named for m in (n, *_to(edges, n, "can_mean"))]
+    theirs = {d for m in metrics for d in _to(edges, m, "has_dimension")}
+    if theirs & set(named):
+        named = [n for n in named if nodes[n][0] != "dimension" or n in theirs]
     # "Churn by region" names a dimension, but still no metric.
     uncovered = {}
     if not any(nodes[node_id][0] in ("metric", "term") for node_id in named):
@@ -263,8 +286,11 @@ def get_context(question: str, path: Path | None = None, team: str | None = None
         return {key: value for key, value in fields.items() if value}
 
     glossary = []
+    metrics = []  # the question's: named, or what a term in it means
     for node_id in matches:
         kind, name, why, properties = nodes[node_id]
+        if kind == "metric":
+            metrics.append(node_id)
         if kind == "term":
             readings = [
                 {k: v for k, v in r.items() if k != "default" or v} for r in properties["readings"]
@@ -274,17 +300,23 @@ def get_context(question: str, path: Path | None = None, team: str | None = None
             if team:
                 names = [n for k, n, _, _ in nodes.values() if k == "team"]
                 teams = {
-                    nodes[dst][1]: edge_teams[node_id, dst] for dst in edges[node_id, "can_mean"]
+                    nodes[dst][1]: details[node_id, dst]["teams"]
+                    for dst in edges[node_id, "can_mean"]
                 }
                 found = _for_team(found, question, places[node_id], team, names, teams)
                 if ask_back and not found["ask_back"]:
                     del found["why"]  # it says why to ask
             glossary.append(found)
+            means = edges[node_id, "can_mean"]
+            metrics += [m for m in means if found.get("use") in (None, nodes[m][1])]
 
     result = {
         "matches": [entry(node_id) for node_id in matches],
         "related": [entry(node_id) for node_id in related],
         "glossary": glossary,
+        "moved_by": {
+            nodes[m][1]: movers for m in metrics if (movers := _movers(m, nodes, edges, details))
+        },
         "truncated": truncated,
     }
     return {key: value for key, value in result.items() if value} | uncovered

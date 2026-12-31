@@ -107,14 +107,33 @@ UP_TO = (
     "Every answer with a number also says what date the data goes up to: `data_up_to`, the latest "
     "day of each table behind the result. If the period asked about ends later, say that the "
     "numbers stop there. If it is null, say you don't know how recent the data is, and never assume "
-    "a date. For an A/B test it is the last day a visitor first saw a test, so say it that way; on "
-    "its own it is no reason to call the test unsettled or its data old."
+    "a date."
+)
+# What `data_up_to` is for a table that gets a row only when something happens.
+EVENTS_UP_TO = (
+    "For an A/B test it is the last day a visitor first saw a test, so say it that way; on "
+    "its own it is no reason to call the test unsettled or its data old. For a table of changes it "
+    "is the day of the last one, so say that."
 )
 WARNINGS = (
-    "Say everything in a result's `warnings` in the answer, next to the number it is about. Leave "
-    "out only what can't matter: `cut_off` if they asked for the top few, `day_not_over` and "
-    "`data_is_old` if the number is only of days before the one it names. If nothing was found, "
-    "call only a sum or count zero, and only for days the data covers."
+    "Say everything in a result's `warnings` in the answer, next to the number it is about. If "
+    "nothing was found, call only a sum or count zero, and only for days the data covers."
+)
+LEAVE_OUT = (
+    "Leave out only a warning that can't matter: `cut_off` if they asked for the top few, "
+    "`day_not_over` and `data_is_old` if the number is only of days before the one it names."
+)
+WHY = (
+    "If the user asks why a number rose or fell, start with compare_periods. Say so if it didn't, "
+    "or stayed inside its usual range. Then go through `moved_by` from get_context, the metrics that "
+    "can move it: compare them for the same periods and the same part of the business. It says where "
+    "to look, not that something happened. If one moved too, call get_context with its name for what "
+    "can move that one. If a table lists product changes, look for those shortly before, to that "
+    "page and part, and check whether the parts that didn't get the change moved as well. In the "
+    "answer, say what you found, what speaks against it and what isn't known. If only the timing "
+    "fits, say that this doesn't show it is the reason. If those without the change also stayed as "
+    "usual, say that it points to the change but doesn't prove it. If nothing fits, say that the "
+    "data doesn't show why. Only an A/B test can show a cause."
 )
 TEAMS = (
     "When get_context gives an `assumption`, state it in the answer. If the user asks for another "
@@ -143,8 +162,10 @@ Answers questions about business metrics from certified metric definitions. Quer
 {TEAMS}
 {CITE}
 {MEANS}
-{UP_TO}
-{WARNINGS}
+{UP_TO} {EVENTS_UP_TO}
+{WARNINGS} {LEAVE_OUT}
+
+{WHY}
 
 Then use list_metrics to search the certified metrics, describe_metric for a definition and the
 exact dimension names, and run_metric_query for numbers (group_by such as metric_time__month;
@@ -153,8 +174,8 @@ metric's `currency`.
 """
 # Added to the platform's descriptions, after FIRST.
 NOTES = {
-    "run_metric_query": f"{NEVER} {CITE} {MEANS} {UP_TO} {WARNINGS}",
-    "get_experiment_results": f"{CITE} {MEANS} {UP_TO} {WARNINGS}",
+    "run_metric_query": f"{NEVER} {CITE} {MEANS} {UP_TO} {WARNINGS} {LEAVE_OUT}",
+    "get_experiment_results": f"{CITE} {MEANS} {UP_TO} {EVENTS_UP_TO} {WARNINGS} {LEAVE_OUT}",
 }
 
 READ_ONLY = types.ToolAnnotations(
@@ -165,7 +186,8 @@ CONTEXT_TOOL = types.Tool(
     description=(
         "Call this first, with the user's question in their words. Returns the certified metrics, "
         "dimensions and business terms the question names, the tables and decision records behind "
-        "them, and for a term with several meanings whether to ask which one is meant. It knows them "
+        "them, in `moved_by` the metrics that can move them, where `breakdowns_there` gives the "
+        "other metric's name of a breakdown, and for a term with several meanings whether to ask which one is meant. It knows them "
         "by name and synonym only, so look in list_metrics for a metric it doesn't give. It runs no "
         f"query. {NEVER} {ASK}"
     ),
@@ -180,8 +202,9 @@ SQL_TOOL = types.Tool(
     name="run_sql",
     description=(
         f"Reads rows of one table with a DuckDB SELECT, at most {ROWS}. {FIRST} {UNCERTIFIED} "
-        f"{CITE} {UP_TO} {WARNINGS} `column_definitions` says what the columns it read hold.\n\n"
-        f"{sql_guard.SHAPE} {sql_guard.CALCULATION}"
+        # Without the rules that the instructions also hold, so that all the tables fit.
+        f"{UP_TO} {WARNINGS} `column_definitions` says what the columns it read hold.\n\n"
+        f"{sql_guard.SHAPE} {sql_guard.ALLOWED}"
     ),
     input_schema={
         "type": "object",
@@ -202,9 +225,9 @@ COMPARE_TOOL = types.Tool(
         "the later period is normal: then look for what was unusual in the earlier one, such as its "
         "largest days. When one day or one part stands out in either, compare again with only that "
         "day or part, to see what is in it. This "
-        "shows where a change is and what it is made of. A cause outside the metric it can't show, "
-        "so don't make one up. Only for metrics that can be added up, so not for a rate. "
-        f"{FIRST} {NEVER} {CITE} {MEANS} {UP_TO} {WARNINGS}"
+        "shows where a change is and what it is made of. A cause outside the metric it can't show: "
+        "compare the metrics in get_context's `moved_by` next, and don't make one up. Only for metrics that can be added up, so not for a rate. "
+        f"{FIRST} {NEVER} {CITE} {MEANS} {UP_TO} {WARNINGS} {LEAVE_OUT}"
     ),
     input_schema={
         "type": "object",
@@ -291,7 +314,8 @@ def sql_tool(platform: Platform) -> types.Tool:
     except (ContextError, duckdb.Error):
         return SQL_TOOL  # a call says what is wrong
     lines = [
-        f"{name}: {table['description']} Columns: {', '.join(table['columns'])}."
+        # The platform's own text can end with the name again.
+        f"{name}: {(table['description'] or '').removesuffix(f' Table {name}.')} Columns: {', '.join(table['columns'])}."
         for name, table in tables.items()
     ]
     description = "\n\n".join([SQL_TOOL.description, *lines])

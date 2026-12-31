@@ -12,13 +12,13 @@ from evals.platform import find
 
 pytestmark = pytest.mark.filterwarnings("ignore:.*not the pinned:UserWarning")
 DEPLOYMENT = Path(__file__).resolve().parents[1]
-METRICS = 15
+METRICS = 17
 
 
 @pytest.fixture(scope="module")
 def graph(tmp_path_factory):
     path = tmp_path_factory.mktemp("graph") / "context.duckdb"
-    build(find(DEPLOYMENT), path, DEPLOYMENT / "glossary.yaml")
+    build(find(DEPLOYMENT), path, DEPLOYMENT / "glossary.yaml", DEPLOYMENT / "relationships.yaml")
     return path
 
 
@@ -36,6 +36,41 @@ def test_an_abbreviation_leads_to_the_metric_its_table_and_its_record(graph):
     assert "gross billed + purchases" in record
     assert "on the date of the original payment" in record
     assert "Acme" not in record
+
+
+def movers(question, graph, team=None):
+    found = get_context(question, graph, team).get("moved_by", {})
+    return {metric: {link["metric"] for link in links} for metric, links in found.items()}
+
+
+def test_a_metric_comes_with_what_can_move_it(graph):
+    question = "Why did Acme Europe's one-off purchases fall?"
+    [link] = get_context(question, graph)["moved_by"]["purchases_revenue"]
+    assert link["metric"] == "product_clicks"
+    assert link["why"] and link["delay"] == "same day"
+    same = ("country_code", "org_id", "org_name", "plan_tier", "region")
+    assert link["breakdowns_there"] == {f"revenue__{n}": f"product_event__{n}" for n in same}
+
+    # Both read one table, so the names are the same.
+    [link] = get_context("Why did product clicks fall?", graph)["moved_by"]["product_clicks"]
+    assert link["metric"] == "product_page_views" and "breakdowns_there" not in link
+
+
+def test_a_term_comes_with_what_can_move_its_readings(graph):
+    [(metric, parts)] = movers("Why did our revenue drop?", graph).items()
+    assert metric == "net_revenue" and len(parts) == 6
+    assert movers("Why did our revenue drop?", graph, "finance") == {metric: parts}
+    assert movers("Why did our revenue drop?", graph, "sales") == {}  # gross billed revenue
+
+
+def test_a_question_gets_nothing_else_from_the_relationships(graph, tmp_path):
+    without = tmp_path / "context.duckdb"
+    build(find(DEPLOYMENT), without, DEPLOYMENT / "glossary.yaml")
+    for question in ("What was net revenue?", "What was our revenue?", "refunds by region", "MRR"):
+        found = get_context(question, graph)
+        found.pop("moved_by", None)
+        assert found == get_context(question, without)
+    assert "moved_by" not in get_context("What is the chargeback rate?", graph)
 
 
 def test_the_tool_gives_it_as_json(graph, monkeypatch):
@@ -297,16 +332,38 @@ def test_the_rest_of_the_question_is_still_matched(graph, question, match):
 def test_a_dimension_alone_is_not_covered_by_a_metric(graph):
     result = get_context("What is churn by plan tier?", graph)
 
-    assert ids(result["matches"]) == ["dimension:revenue__plan_tier"]
+    assert ids(result["matches"]) == [
+        "dimension:product_event__plan_tier",
+        "dimension:revenue__plan_tier",
+    ]
     assert len(result["certified_metrics"]) == METRICS
     assert result["message"]
 
 
 def test_a_dimension_comes_with_its_columns_description(graph):
-    [column] = get_context("What is churn by plan tier?", graph)["related"]
+    columns = get_context("What is churn by plan tier?", graph)["related"]
 
-    assert column["id"] == "column:core_metrics.daily_revenue.plan_tier"
-    assert "active on event_date" in column["description"]
+    assert ids(columns) == [
+        "column:core_metrics.product_events.plan_tier",
+        "column:core_metrics.daily_revenue.plan_tier",
+    ]
+    assert all("active on event_date" in column["description"] for column in columns)
+
+
+@pytest.mark.parametrize(
+    ("question", "names"),
+    [
+        ("What were refunds by region?", ["revenue__region"]),
+        ("What was our revenue by region?", ["revenue__region"]),
+        ("How many clicks by region?", ["product_event__region"]),
+        ("Clicks and refunds by region", ["product_event__region", "revenue__region"]),
+        # The metric doesn't have it, so all that do are given.
+        ("Experiment visitors by region", ["product_event__region", "revenue__region"]),
+    ],
+)
+def test_a_breakdown_is_that_of_the_named_metric(graph, question, names):
+    found = [m["name"] for m in get_context(question, graph)["matches"]]
+    assert sorted(name for name in found if "__" in name) == names
 
 
 def test_naming_every_metric_stays_small_and_the_same(graph):
@@ -328,7 +385,11 @@ def test_dimensions_are_given_under_names_a_query_takes(graph):
         for entry in get_context(name, graph)["matches"]
         if "__" in entry["name"]
     }
-    time = {"revenue__event_date", "experiment_visitor__first_exposure_date"}
+    time = {
+        "revenue__event_date",
+        "experiment_visitor__first_exposure_date",
+        "product_event__event_date",
+    }
 
     assert matched == {name for [name] in names} - time
 

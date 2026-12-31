@@ -15,7 +15,7 @@ Ajay chose on 2026-12-28 that sums and averages are allowed and labelled uncerti
 
 The server checks each query before it runs (#29):
 
-- **Shape:** one `SELECT` that reads one of the three `core_metrics` tables. No joins, subqueries, CTEs or set operations.
+- **Shape:** one `SELECT` that reads one of the three `core_metrics` tables (five since 2026-12-31, [ADR-0040](0040-linking-product-to-revenue.md)). No joins, subqueries, CTEs or set operations.
 - **Allowed clauses:** `SELECT` with or without `DISTINCT`, `WHERE`, `GROUP BY`, `HAVING`, `ORDER BY`, and `LIMIT` and `OFFSET` with a constant number.
 - **Allowed columns:** the table's columns by name, `*`, and the calculations and date functions below, each with or without an alias.
 - **Allowed calculations:** `count(*)`, and `sum`, `avg`, `min` and `max` of one plain column, each with or without `FILTER`.

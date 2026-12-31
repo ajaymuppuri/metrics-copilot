@@ -14,15 +14,16 @@ from copilot.teams import team_names
 from evals.platform import find
 from evals.platform_diff import lake_columns
 
-# 11 revenue metrics and 4 experiment metrics.
-METRICS = 11 + 4
+# 11 revenue metrics, 4 experiment metrics and 2 product metrics.
+METRICS = 11 + 4 + 2
 # daily_revenue's 13 measures (card_payments, chargeback_fees_eur, chargebacks_lost,
 # chargebacks_opened, chargebacks_won, credits_eur, discounts_eur, gross_billed_eur,
 # invoice_lines, lost_chargebacks_eur, purchases, purchases_eur, refunds_eur) and
-# experiment_visitors' 3 (conversions, excluded_visitors, visitors).
-MEASURES = 13 + 3
-# docs/adr/ holds 0001 to 0013.
-RECORDS = 13
+# experiment_visitors' 3 (conversions, excluded_visitors, visitors) and product_events' 2 (clicks,
+# page_views).
+MEASURES = 13 + 3 + 2
+# docs/adr/ holds 0001 to 0014.
+RECORDS = 14
 
 
 def rows(path):
@@ -35,6 +36,7 @@ def rows(path):
 
 DEPLOYMENT = Path(__file__).resolve().parents[1]
 TERMS = DEPLOYMENT / "glossary.yaml"
+LINKS = DEPLOYMENT / "relationships.yaml"
 
 
 @pytest.fixture(scope="module")
@@ -45,7 +47,7 @@ def platform():
 @pytest.fixture(scope="module")
 def graph(platform, tmp_path_factory):
     path = tmp_path_factory.mktemp("graph") / "context.duckdb"
-    build(platform, path, TERMS)
+    build(platform, path, TERMS, LINKS)
     return rows(path)
 
 
@@ -61,14 +63,18 @@ def test_the_metrics_measures_and_tables(graph):
         "table:core_metrics.revenue_events",
         "table:core_metrics.daily_revenue",
         "table:core_metrics.experiment_visitors",
+        "table:core_metrics.product_events",
+        "table:core_metrics.product_changes",
     }
 
 
 def test_the_links_by_kind(graph):
     kinds = Counter(edge[2] for edge in graph[1])
-    assert kinds["has_dimension"] == 11 * 10 + 4 * 3  # revenue and experiment metrics
-    # revenue_events, daily_revenue and experiment_visitors: every column they have.
-    assert kinds["has_column"] == 17 + 30 + 8
+    assert kinds["has_dimension"] == 11 * 10 + 4 * 3 + 2 * 8  # revenue, experiments, product
+    # Every column of revenue_events, daily_revenue, experiment_visitors, product_events and
+    # product_changes.
+    assert kinds["has_column"] == 17 + 30 + 8 + 12 + 6
+    assert kinds["moved_by"] == 10  # the entries of relationships.yaml
     assert kinds["reads_table"] == MEASURES + 1  # daily_revenue is built from revenue_events
 
 
@@ -135,7 +141,7 @@ def test_the_glossary_terms(graph):
     teams = {
         (src, dst): json.loads(held)["teams"]
         for src, dst, kind, _, held in graph[1]
-        if held != "{}"
+        if kind == "can_mean"
     }
     assert set(teams) == means
     assert {edge: held for edge, held in teams.items() if held} == {
@@ -146,21 +152,43 @@ def test_the_glossary_terms(graph):
 
 def test_the_teams_and_what_they_own(platform, tmp_path):
     path = tmp_path / "context.duckdb"
-    build(platform, path, TERMS)
+    build(platform, path, TERMS, LINKS)
     with duckdb.connect(str(path), read_only=True) as con:
         assert team_names(con) == ["finance", "growth", "product", "sales"]
     owners = {src: dst for src, dst, kind, *_ in rows(path)[1] if kind == "owned_by"}
     # finance: card_payments, chargeback_fees, chargeback_rate, chargebacks_opened, credits,
     # lost_chargebacks, net_revenue, refunds. sales: discounts, gross_billed_revenue,
-    # purchases_revenue. growth: the 4 experiment metrics. product: none. 8 + 3 + 4 = 15.
-    assert Counter(owners.values()) == {"team:finance": 8, "team:sales": 3, "team:growth": 4}
+    # purchases_revenue. growth: the 4 experiment metrics. product: product_clicks,
+    # product_page_views. 8 + 3 + 4 + 2 = 17.
+    assert Counter(owners.values()) == {
+        "team:finance": 8,
+        "team:sales": 3,
+        "team:growth": 4,
+        "team:product": 2,
+    }
     assert len(owners) == METRICS
     assert owners["metric:net_revenue"] == "team:finance"
     assert owners["metric:gross_billed_revenue"] == "team:sales"
 
 
+def test_what_can_move_what(graph):
+    moved_by = {}
+    for src, dst, kind, source, held in graph[1]:
+        if kind == "moved_by":
+            assert source == "relationships" and set(json.loads(held)) == {"why", "delay"}
+            moved_by.setdefault(src, set()).add(dst)
+    refundable = {"metric:gross_billed_revenue", "metric:purchases_revenue"}
+    assert moved_by == {
+        "metric:purchases_revenue": {"metric:product_clicks"},
+        "metric:product_clicks": {"metric:product_page_views"},
+        # The same metrics its formula adds and subtracts.
+        "metric:net_revenue": used_by(graph, "metric:net_revenue"),
+        "metric:refunds": refundable,
+    }
+
+
 def test_two_builds_give_the_same_rows(platform, graph, tmp_path):
     path = tmp_path / "context.duckdb"
-    build(platform, path, TERMS)
-    build(platform, path, TERMS)  # over the first
+    build(platform, path, TERMS, LINKS)
+    build(platform, path, TERMS, LINKS)  # over the first
     assert rows(path) == graph

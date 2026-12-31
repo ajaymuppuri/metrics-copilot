@@ -1,0 +1,50 @@
+# Which metric can move which, so that Claude knows where to look next when a number rose or fell
+# (ADR-0040). An entry says that it can happen, never that it did. Nothing here may say what a
+# release led to. Ajay confirms every entry; these ten on
+# 2026-12-31. How to add one: docs/README.md.
+#
+# metric: the one that moves. moved_by: the one that can move it. delay: how long that takes.
+# The breakdowns both share aren't listed: the graph works them out from the metrics.
+- metric: purchases_revenue
+  moved_by: product_clicks
+  why: Every one-off purchase starts with a click on "buy" on the add-ons page, so fewer clicks can mean fewer purchases.
+  delay: same day
+- metric: product_clicks
+  moved_by: product_page_views
+  why: Someone has to open a page to click on it. The buy button is on the add-ons page, so compare that page's views.
+  delay: same day
+
+# The parts of net revenue.
+- metric: net_revenue
+  moved_by: gross_billed_revenue
+  why: Its largest part. A yearly plan is billed once a year, so a day with many of them doesn't come back the next month.
+  delay: same day
+- metric: net_revenue
+  moved_by: purchases_revenue
+  why: One-off purchases are added to it.
+  delay: same day
+- metric: net_revenue
+  moved_by: discounts
+  why: They are subtracted from it.
+  delay: same day
+- metric: net_revenue
+  moved_by: credits
+  why: They are subtracted from it.
+  delay: same day
+- metric: net_revenue
+  moved_by: refunds
+  why: They are subtracted from it, on the day of the refund, not of the sale.
+  delay: same day
+- metric: net_revenue
+  moved_by: lost_chargebacks
+  why: They are subtracted from it, on the day of the card payment. So a past day can still go down.
+  delay: same day, but known only weeks later
+
+- metric: refunds
+  moved_by: gross_billed_revenue
+  why: More billed means more that can be refunded.
+  delay: up to 14 days
+- metric: refunds
+  moved_by: purchases_revenue
+  why: More one-off purchases mean more that can be refunded.
+  delay: up to 14 days

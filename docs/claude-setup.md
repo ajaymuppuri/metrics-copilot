@@ -24,8 +24,8 @@ The checkout needs its `make install` and `make lake`. It is `../metrics-platfor
 | `run_metric_query` | Runs a metric query | the platform |
 | `get_experiment_results` | Results of an A/B test | the platform |
 | `compare_periods` | A certified metric in two periods: the change in total, per part of each breakdown and on the largest days, and whether each later week lies outside the range of the four weeks before ([ADR-0040](decisions/0040-linking-product-to-revenue.md)). Refuses a rate, which can't be added up | the copilot |
-| `run_sql` | Rows of the three `core_metrics` tables, by a checked SQL query, labelled uncertified ([ADR-0033](decisions/0033-sql-tool-rules.md)) | the copilot |
-| `get_context` | What a question names: metrics, dimensions and glossary terms, with their direct neighbours ([ADR-0027](decisions/0027-what-get-context-returns.md)). Reads the graph only | the copilot |
+| `run_sql` | Rows of the five `core_metrics` tables, by a checked SQL query, labelled uncertified ([ADR-0033](decisions/0033-sql-tool-rules.md)) | the copilot |
+| `get_context` | What a question names: metrics, dimensions and glossary terms, with their direct neighbours ([ADR-0027](decisions/0027-what-get-context-returns.md)), and in `moved_by` the metrics that can move them ([ADR-0040](decisions/0040-linking-product-to-revenue.md)). Reads the graph only | the copilot |
 
 ## Rules
 
@@ -41,6 +41,7 @@ We don't control Claude's prompt in the app, so the server carries the rules ([A
 | Say how recent the data is | The same results have `data_up_to`, the latest day of each table behind them (for an A/B test, the last day a visitor first saw a test), read again for each result, or null if it can't be read ([ADR-0030](decisions/0030-data-up-to.md)). The instructions and descriptions ask Claude to say it in every answer with a number |
 | Say what a result doesn't cover | The same results have `warnings`, a list that is empty when all is well ([ADR-0036](decisions/0036-checks-on-results.md)). The codes: `starts_before_data` and `ends_after_data`, `more_days_than_asked`, `day_not_over`, `data_is_old`, `not_checked`, `nothing_found`, `cut_off`, and for a comparison `periods_differ` and `few_usual_weeks`. The instructions and descriptions ask Claude to say each of them |
 | Hold back a number that failed a check | If the platform's latest data check failed for a table behind a number, on a day asked about, Claude gets the error `check_failed` with the check's name instead of the number, and is told to say so ([ADR-0037](decisions/0037-hold-back-on-a-failed-check.md)). Without a result to go by, the number comes with the warning `not_checked` |
+| Claim a cause only as far as the data goes | The instructions give the steps for a "why" question: compare, follow `moved_by`, list the product changes, check those who didn't get the change, then say what was found, what speaks against it and what isn't known ([ADR-0040](decisions/0040-linking-product-to-revenue.md)). Not checked in code |
 | Ask back only when the numbers differ | The instructions and `get_context`'s description: only when it says `ask_back: true`. The one exception is a team's name in `named_teams` that is only an ordinary word ([ADR-0029](decisions/0029-teams-in-a-question.md)) |
 
 The certified names and the tables come from the graph, so without it the queries and results answer `graph_unavailable` instead of an answer with no source. Everything else the platform's server returns is passed on as it is.
