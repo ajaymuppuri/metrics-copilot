@@ -34,6 +34,6 @@ The drafts are ADR-0040's 11 questions. Four are worded differently from its tab
 
 - The net revenue question has to be read again before a lake that ends in March 2027 is graded.
 - That page views didn't fall is checked only by the judge in the main question, as looking at all pages and at the add-ons page are both right there. The question about page views has the query.
-- An answer that gets its numbers from one long weekly query over both periods fails, as no part of it is one of the periods. If that happens in the measured run (#46), the grader is changed and not the answer.
+- An answer that gets its numbers from one long weekly query over both periods fails, as no part of it is one of the periods. If that happens in the measured run (#46), the grader is changed and not the answer. It has been since [ADR-0043](0043-missing-days-and-changed-counts.md).
 - Whether a cause was called proven is a model's reading, so a wrong reading can fail a right answer. The first runs are read by hand.
 - The new lines for the judge aren't tested with the real one yet: `make judge-check` has two new cases, and needs Ajay's go.

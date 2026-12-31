@@ -34,7 +34,6 @@ import datetime as dt
 import difflib
 import json
 import os
-import re
 import sys
 from contextlib import AsyncExitStack
 from pathlib import Path
@@ -284,14 +283,6 @@ def context_result(
     return _result(context)
 
 
-def _span(sql: str) -> tuple[dt.date | None, dt.date | None]:
-    """The days a query's text names, open if they don't say where its period starts and ends."""
-    days = sorted(filter(None, map(checks.date_of, re.findall(r"'(\d{4}-\d\d-\d\d)", sql))))
-    if len(set(days)) > 1 or (days and not re.search("[<>]", sql)):
-        return days[0], days[-1]
-    return None, None
-
-
 def sql_result(
     arguments: dict | None, platform: Platform, profile: Profile = NOBODY
 ) -> types.CallToolResult:
@@ -317,7 +308,13 @@ def sql_result(
         )
         [table] = payload["source"]["tables"]
         changes = gaps.changes_of(platform.counting_changes, table=table)
-        found += gaps.warnings(payload.pop("gaps"), changes, [_span(sql)])
+        days = [k["day"] for k in platform.daily_rows if table in k["tables"]]
+        span = gaps.days_of(sql, days[0]) if days else (None, None)
+        missing = payload.pop("gaps")
+        if isinstance(missing, str):
+            found.append(gaps.unchecked(missing))
+            missing = []
+        found += gaps.warnings(missing, changes, [span])
         result = _result({"warnings": found} | payload)
     except sql_guard.SqlError as error:
         result = _error(error.code, str(error))
@@ -444,10 +441,16 @@ async def _behind(
     """
     source = _source(asked, certified)
     tables = source["tables"]
-    failed, unchecked, missing = {}, [], []
+    failed, unchecked = {}, []
+
+    async def look() -> tuple[list[gaps.Gap], list[dict]]:
+        try:
+            reading = asyncio.to_thread(_gaps, platform, asked)
+            return await asyncio.wait_for(reading, VERDICT_SECONDS), []
+        except (sql_guard.SqlError, duckdb.Error, TimeoutError) as error:
+            return [], [gaps.unchecked(str(error) or "it took too long")]
 
     async def read() -> None:
-        missing.extend(await asyncio.to_thread(_gaps, platform, asked))
         for query in queries:
             wrong, unsure = await asyncio.to_thread(_verdicts, platform, tables, query)
             for table, found in wrong.items():
@@ -458,7 +461,9 @@ async def _behind(
             unchecked.extend(table for table in unsure if table not in unchecked)
 
     try:
-        await asyncio.wait_for(read(), VERDICT_SECONDS)
+        (missing, not_looked), _ = await asyncio.gather(
+            look(), asyncio.wait_for(read(), VERDICT_SECONDS)
+        )
     except (sql_guard.SqlError, duckdb.Error, TimeoutError) as error:
         why = str(error) or f"it took longer than {VERDICT_SECONDS:g} seconds"
         return _error(
@@ -480,7 +485,7 @@ async def _behind(
         for query in queries
     ]
     changes = gaps.changes_of(platform.counting_changes, metrics=asked) if platform else []
-    about_days = gaps.warnings(missing, changes, spans)
+    about_days = not_looked + gaps.warnings(missing, changes, spans)
     added = {"source": source, "data_up_to": up_to, "definitions": definitions}
     return added, since, unchecked, about_days
 

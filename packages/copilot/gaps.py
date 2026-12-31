@@ -5,6 +5,7 @@ source.yaml (`daily_rows`, `counting_changes`).
 """
 
 import datetime as dt
+import re
 from collections.abc import Iterable, Mapping, Sequence
 from typing import Any, NamedTuple
 
@@ -88,6 +89,42 @@ def warnings(
             )
             found.append({"code": "counting_changed", "message": message})
     return found
+
+
+def unchecked(why: object) -> dict[str, str]:
+    """The warning when the gaps couldn't be read."""
+    message = f"Couldn't look for missing days, so some may be missing without a warning: {why}"
+    return {"code": "days_not_checked", "message": message}
+
+
+def days_of(sql: str, day: str) -> tuple[dt.date | None, dt.date | None]:
+    """The first and last day a query asks about, as its text compares the column `day` with dates.
+
+    An open side is None. Both are, if the text has a date in any other place, or if a comparison
+    may not hold for the whole query: a warning too many is better than one too few.
+    """
+    date = r"(?:DATE\s*)?'(\d{4}-\d\d-\d\d)'"
+    column = rf"(?<![\w.])(?:\w+\.)?{re.escape(day)}\s*"
+    whole = re.findall(rf"{column}BETWEEN\s*{date}\s*AND\s*{date}", sql, re.IGNORECASE)
+    sides = re.findall(rf"{column}(<=|>=|<|>|=)\s*{date}(?!\s*[-+:])", sql, re.IGNORECASE)
+    if 2 * len(whole) + len(sides) != len(re.findall(r"\d{4}-\d", sql)):
+        return None, None
+    if re.search(
+        r"\b(OR|NOT|CASE|FILTER|UNION|WITH|SELECT.*SELECT)\b", sql, re.IGNORECASE | re.DOTALL
+    ):
+        return None, None
+    try:
+        starts = [dt.date.fromisoformat(first) for first, _ in whole]
+        ends = [dt.date.fromisoformat(last) for _, last in whole]
+        for sign, text in sides:
+            named = dt.date.fromisoformat(text)
+            if sign in (">", ">=", "="):
+                starts.append(named + dt.timedelta(days=sign == ">"))
+            if sign in ("<", "<=", "="):
+                ends.append(named - dt.timedelta(days=sign == "<"))
+    except ValueError:
+        return None, None
+    return max(starts, default=None), min(ends, default=None)
 
 
 def changes_of(

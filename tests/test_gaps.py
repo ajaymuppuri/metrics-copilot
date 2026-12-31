@@ -5,7 +5,6 @@ import datetime as dt
 import duckdb
 import pytest
 from copilot import gaps
-from copilot.server import _span
 
 KIND = {
     "name": "sales",
@@ -104,15 +103,25 @@ def test_a_change_goes_with_its_metrics_and_tables():
 
 
 @pytest.mark.parametrize(
-    ("sql", "expected"),
+    ("where", "expected"),
     [
-        ("SELECT 1 FROM t WHERE day = '2026-09-05'", (day(5), day(5))),
-        ("SELECT 1 FROM t WHERE day >= DATE '2026-09-05' AND day < '2026-09-08'", (day(5), day(8))),
-        ("SELECT 1 FROM t WHERE day BETWEEN '2026-09-05' AND '2026-09-07'", (day(5), day(7))),
-        ("SELECT 1 FROM t WHERE day >= '2026-09-05'", (None, None)),
-        ("SELECT 1 FROM t WHERE day = '2026-99-99'", (None, None)),
-        ("SELECT 1 FROM t", (None, None)),
+        ("day = '2026-09-05'", (5, 5)),
+        ("day BETWEEN '2026-09-05' AND '2026-09-07'", (5, 7)),
+        ("t.day >= DATE '2026-09-05' AND (day <= DATE '2026-09-07')", (5, 7)),
+        ("day >= '2026-09-05' AND day < '2026-09-08'", (5, 7)),
+        ("day > '2026-09-04'", (5, None)),
+        ("day < '2026-09-08'", (None, 7)),
+        ("unit = 'a'", (None, None)),
+        # Not the day itself, or not for the whole query
+        ("date_trunc('month', day) = DATE '2026-09-01'", (None, None)),
+        ("day IN ('2026-09-05', '2026-09-07')", (None, None)),
+        ("day >= '2026-09-05' AND loaded_day < '2026-09-08'", (None, None)),
+        ("day < '2026-09-02' OR day > '2026-09-08'", (None, None)),
+        ("day >= '2026-09-05'::DATE - 7", (None, None)),
+        ("day <> '2026-09-05'", (None, None)),
+        ("day = '2026-99-99'", (None, None)),
     ],
 )
-def test_the_days_a_query_names(sql, expected):
-    assert _span(sql) == expected
+def test_the_days_a_query_asks_about(where, expected):
+    found = gaps.days_of(f"SELECT count(*) FROM t WHERE {where}", "day")
+    assert found == tuple(n and day(n) for n in expected)

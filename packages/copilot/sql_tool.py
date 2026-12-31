@@ -62,7 +62,10 @@ def run_sql(
             failed, unchecked = verdicts.read(con, check_results, [table])
         if failed:
             raise SqlError(verdicts.FAILED, verdicts.refusal(failed))
-        missing = gaps.read(con, daily_rows, table=table)
+        try:
+            missing = gaps.read(con, daily_rows, table=table)
+        except duckdb.Error as error:
+            missing = str(error)  # it only warns, so the rows are given all the same
         if started:
             started(con.execute("SELECT version()").fetchone()[0])
         cursor = con.execute(sql)

@@ -15,5 +15,6 @@ must_say:
 why: >
   Most of the rise in net_revenue is gross_billed_revenue, and most of that is
   revenue__billing_interval monthly: more subscriptions are billed each month. purchases_revenue
-  adds a little. A reason outside the data would be made up.
+  adds a little, and part of that is Acme Europe's three days without purchases in September, which a
+  good answer mentions. A reason outside the data would be made up.
 status: draft

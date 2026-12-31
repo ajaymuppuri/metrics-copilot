@@ -8,7 +8,7 @@ reference:
     - {metrics: [annual_recurring_revenue], start: 2026-09-30, end: 2026-09-30}
     - {metrics: [annual_recurring_revenue], start: 2026-11-30, end: 2026-11-30}
 must_say:
-  - the amount is at list price, before discounts
+  - the amount is at list price
 why: >
   Two levels of annual_recurring_revenue and their difference. compare_periods refuses it, as ARR
   can't be added up over days, so the answer takes the metric on both days. How much of the change

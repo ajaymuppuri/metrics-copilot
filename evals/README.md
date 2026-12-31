@@ -70,6 +70,7 @@ Two gates, in plain code ([ADR-0010](../docs/decisions/0010-grading.md), [ADR-00
 - Numbers match to a relative difference of 1e-9. A row where the metric is null counts as no row, so asking for a second metric doesn't change the first one's rows.
 - A candidate cut off by its limit matches only a reference that its own `limit` cuts off.
 - An experiment matches when the same experiment has the same variants, comparisons and excluded visitors.
+- A result split by day, week, month, quarter or year counts by the rows inside the reference's period, if the reference isn't split by time ([ADR-0043](../docs/decisions/0043-missing-days-and-changed-counts.md)).
 - An `sql` reference matches a successful `run_sql` call that has its rows, in any order. The call may have more rows, such as ten for a top three: whether the answer reports the right ones is then the judge's `reports_result` ([ADR-0038](../docs/decisions/0038-more-rows-than-needed.md)). Its columns are matched by what they hold, as Claude names them as it likes, and extra columns don't count. A result split further doesn't match, so accept every query that is right, as a list: refunds and discounts are negative in `revenue_events` and positive in `daily_revenue`.
 - A `compare_periods` call counts as the metric queries it stands for: in each of the two periods the total, and the parts of each breakdown. A part it gives as 0 may have no row in the reference.
 - With several accepted queries one match is enough, with `all` each query needs one. A `rule` has no query.

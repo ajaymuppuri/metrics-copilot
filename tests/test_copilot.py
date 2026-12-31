@@ -317,6 +317,23 @@ def test_no_number_when_the_check_results_cannot_be_read(monkeypatch, problem):
     _no_number(monkeypatch)
 
 
+def test_a_number_comes_all_the_same_when_missing_days_cannot_be_looked_for(monkeypatch):
+    def fail(*_):
+        raise duckdb.IOException("locked")
+
+    lake = _Lake(sales="2026-12-28")
+    monkeypatch.setattr(copilot, "certified_metrics", lambda: CERTIFIED)
+    monkeypatch.setattr(copilot, "_gaps", fail)
+    platform = SimpleNamespace(
+        stale_after={}, check_results=None, daily_rows=(), counting_changes=()
+    )
+    arguments = {"metrics": ["sales"]}
+    answer = asyncio.run(copilot.forward(lake, "run_metric_query", arguments, platform=platform))
+    assert not answer.is_error
+    codes = [w["code"] for w in json.loads(answer.content[0].text)["warnings"]]
+    assert "days_not_checked" in codes
+
+
 def test_no_number_when_reading_the_check_results_takes_too_long(monkeypatch):
     monkeypatch.setattr(copilot, "VERDICT_SECONDS", 0.05)
     monkeypatch.setattr(copilot, "_verdicts", lambda *_: time.sleep(0.3))

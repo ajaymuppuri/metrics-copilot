@@ -20,9 +20,11 @@ Two more `warnings`, for `run_metric_query`, `compare_periods` and `run_sql`:
 
 - **What to look at is in `source.yaml`.** `daily_rows` has the four kinds that come nearly every day: one-off purchases, invoice lines, clicks and page views. Refunds, credits and chargebacks often have a week without one. `counting_changes` has the day and what changed, as metrics-platform's change log says it.
 - **The code finds gaps itself, and is told about changed counts.** A gap shows in the days. A new way of counting is only a sentence in the change log.
-- **It warns, and doesn't hold the number back.** The number is right for the days that are there.
+- **It warns, and doesn't hold the number back.** The number is right for the days that are there. If the days can't be read, the number comes with `days_not_checked`.
 
 **ARR is answered like every certified metric, but its table stays closed to SQL.** `metric_tables` in `source.yaml` lists tables that the graph describes and `run_sql` doesn't read. ARR leaves the glossary's list of uncertified names. MRR stays on it: ARR divided by 12 is a number of Claude's own.
+
+**The grader reads one query for several periods.** ARR's natural query for a change is one by month, as `compare_periods` refuses a level. So a result by day, week, month, quarter or year counts by the rows inside the reference's period, added up where there are several. For a level, a month also stands for its last day.
 
 ## Alternatives considered
 
@@ -35,6 +37,6 @@ Two more `warnings`, for `run_metric_query`, `compare_periods` and `run_sql`:
 ## Consequences
 
 - **Two gaps of three days in the same kind silence each other,** and so does a unit that often has none. Then only the days themselves show it.
-- `run_sql` gives its period in the query's text. If that names one day, or a first and a last one, they are the days asked about. Otherwise the warnings come for every query on the table, also when it reads another kind of row.
+- `run_sql` gives its period in the query's text. It is known only where the text compares the day itself with dates. Otherwise, such as with `date_trunc`, the warnings come as if every day was asked about. They also come when the query reads another kind of row of the table.
 - Whoever changes how a metric is counted has to add it to `counting_changes`.
 - An answer takes up to half a second longer.

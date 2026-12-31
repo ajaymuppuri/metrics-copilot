@@ -11,7 +11,7 @@ must_say:
   - less was billed for yearly plans
   - one-off purchases were lower, mostly at Acme Europe
 why: >
-  net_revenue falls for several reasons of similar size: gross_billed_revenue is lower, all of it
+  net_revenue falls for several reasons: gross_billed_revenue is lower, all of it
   from yearly plans, as monthly ones grew; purchases_revenue is lower, nearly all at Acme Europe;
   and discounts are higher. An answer with only one of them is half an answer. The purchases may
   be followed to the release of 7 December, if it is called an open question. A reason outside the

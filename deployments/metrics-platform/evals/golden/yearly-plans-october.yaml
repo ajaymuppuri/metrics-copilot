@@ -3,8 +3,8 @@ question: >
   How much of the gross billed revenue of October 2026 came from yearly plans?
 category: metric
 behaviour: answer
-reference: {metrics: [gross_billed_revenue], group_by: [revenue__billing_interval], start: 2026-10-01, end: 2026-10-31}
+reference: {metrics: [gross_billed_revenue], where: ["{{ Dimension('revenue__billing_interval') }} = 'annual'"], start: 2026-10-01, end: 2026-10-31}
 why: >
   gross_billed_revenue by revenue__billing_interval: the part of the annual plans, as an amount or
-  as a share of the total. A yearly invoice counts in full in the month it is sent.
+  as a share of the total. A query split by the interval has it too. A yearly invoice counts in full in the month it is sent.
 status: draft
