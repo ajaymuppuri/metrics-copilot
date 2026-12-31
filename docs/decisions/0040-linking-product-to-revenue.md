@@ -138,9 +138,9 @@ The data is generated, building starts with step 1, and:
 ### What building step 2b added on 2026-12-31
 
 - **The file is `relationships.yaml`,** with four fields: `metric`, `moved_by`, `why` and `delay`. The breakdowns both share aren't written down: `get_context` works them out from the metrics, and gives the other metric's name for each where the names differ.
-- **Acme Europe's views of the add-ons page don't stay the same, they keep growing:** from 123 to 210 a week before the change to 239 to 301 after it. So an answer must say that they didn't fall.
+- **Acme Europe's views of the add-ons page don't stay the same, they keep growing:** on a lake that ends on 31 December, from 118 to 203 a week before the change to 238 to 299 after it. So an answer must say that they didn't fall.
 - **November stays as it is only for the same last day of the data.** The accounts are spread over the whole history, so each new day moves some of them. This was so before the story too. The evals hold queries, not numbers, so it changes no grade.
-- **The planted drop fades as the data grows.** In purchases and clicks, each of the three weeks from 7 December is below the four before it for every last day tried until 12 March 2027, in EUR until 4 January. The questions must not rest on each week's EUR.
+- **The planted drop fades as the data grows.** In purchases and clicks, each of the three weeks from 7 December is below the four before it for every last day tried until 12 March 2027, in EUR until 7 January. The questions must not rest on each week's EUR.
 - **Each tool's description has a limit of 4,096 characters** in Claude Code, and five tables didn't fit in that of `run_sql`. Three rules now stand only in the server's instructions: to cite the source, which warnings may be left out, and what `data_up_to` means for an A/B test.
 
 ### How this fits the issues that exist

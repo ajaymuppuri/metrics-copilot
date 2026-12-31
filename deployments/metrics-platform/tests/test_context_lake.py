@@ -357,6 +357,9 @@ def test_a_dimension_comes_with_its_columns_description(graph):
         ("What was our revenue by region?", ["revenue__region"]),
         ("How many clicks by region?", ["product_event__region"]),
         ("Clicks and refunds by region", ["product_event__region", "revenue__region"]),
+        # A breakdown it doesn't have stays, so that Claude can say so.
+        ("Refunds by region and page", ["product_event__page", "revenue__region"]),
+        ("Refunds by region and variant", ["experiment_visitor__variant", "revenue__region"]),
         # The metric doesn't have it, so all that do are given.
         ("Experiment visitors by region", ["product_event__region", "revenue__region"]),
     ],

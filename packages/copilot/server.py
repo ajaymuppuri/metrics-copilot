@@ -133,7 +133,7 @@ WHY = (
     "answer, say what you found, what speaks against it and what isn't known. If only the timing "
     "fits, say that this doesn't show it is the reason. If those without the change also stayed as "
     "usual, say that it points to the change but doesn't prove it. If nothing fits, say that the "
-    "data doesn't show why. Only an A/B test can show a cause."
+    "data doesn't show why. Only the metric's own parts and an A/B test can show a cause."
 )
 TEAMS = (
     "When get_context gives an `assumption`, state it in the answer. If the user asks for another "
@@ -165,12 +165,12 @@ Answers questions about business metrics from certified metric definitions. Quer
 {UP_TO} {EVENTS_UP_TO}
 {WARNINGS} {LEAVE_OUT}
 
-{WHY}
-
 Then use list_metrics to search the certified metrics, describe_metric for a definition and the
 exact dimension names, and run_metric_query for numbers (group_by such as metric_time__month;
 start and end are inclusive days). For an A/B test, use get_experiment_results. Amounts are in the
 metric's `currency`.
+
+{WHY}
 """
 # Added to the platform's descriptions, after FIRST.
 NOTES = {
@@ -203,7 +203,8 @@ SQL_TOOL = types.Tool(
     description=(
         f"Reads rows of one table with a DuckDB SELECT, at most {ROWS}. {FIRST} {UNCERTIFIED} "
         # Without the rules that the instructions also hold, so that all the tables fit.
-        f"{UP_TO} {WARNINGS} `column_definitions` says what the columns it read hold.\n\n"
+        f"{UP_TO} For product changes it is the last one's day. {WARNINGS} "
+        "`column_definitions` says what the columns it read hold.\n\n"
         f"{sql_guard.SHAPE} {sql_guard.ALLOWED}"
     ),
     input_schema={

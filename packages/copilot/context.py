@@ -246,8 +246,14 @@ def get_context(question: str, path: Path | None = None, team: str | None = None
     # "Refunds by region" means the region of refunds, not that of another table's metrics.
     metrics = [m for n in named for m in (n, *_to(edges, n, "can_mean"))]
     theirs = {d for m in metrics for d in _to(edges, m, "has_dimension")}
-    if theirs & set(named):
-        named = [n for n in named if nodes[n][0] != "dimension" or n in theirs]
+    taken_names = {nodes[d][1].split("__")[-1] for d in theirs & set(named)}
+    named = [
+        n
+        for n in named
+        if nodes[n][0] != "dimension"
+        or n in theirs
+        or nodes[n][1].split("__")[-1] not in taken_names
+    ]
     # "Churn by region" names a dimension, but still no metric.
     uncovered = {}
     if not any(nodes[node_id][0] in ("metric", "term") for node_id in named):
