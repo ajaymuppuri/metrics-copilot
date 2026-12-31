@@ -1,6 +1,6 @@
 # ADR-0045: A web page on Ajay's own computer
 
-- **Status:** Proposed. Nothing is built until Ajay accepts it. Then it supersedes the part of [ADR-0006](0006-interface-claude-plus-mcp.md) that makes Claude the only place to ask
+- **Status:** Accepted by Ajay on 2026-12-31. It supersedes the part of [ADR-0006](0006-interface-claude-plus-mcp.md) that makes Claude the only place to ask
 - **Date:** 2026-12-31
 
 ## Context
@@ -78,4 +78,4 @@ Tests use the stand-in for `claude` that the evals have, so they cost nothing. T
 - A question takes as long as today or longer: in the last run about 7 seconds for a metric question and 11 for one with SQL, and the check sends most SQL answers back once. The steps show that something happens.
 - It uses the same plan limits as all other use of Claude.
 - For follow-ups, Claude Code keeps the conversation as plain text in its own folder in the user's home. The page deletes it when the conversation or the page ends; after a crash it stays until Claude Code's own clean-up. In step 1 nothing is kept.
-- Read in Claude Code's docs on 2026-12-31, not tried: `claude -p --resume`, with the check, and that the cost can then be of the whole conversation. A small stand-in for the API, part of step 1, tries it before the server is built, as it shapes the server.
+- Tried on 2026-12-31 with Claude Code 2.1.358 and a small stand-in for the API, without a model (`tests/test_resume.py`): `claude -p --resume` goes on with the conversation, the check reads the follow-up's answer too, the tokens and the cost are of the whole conversation, and the conversation is one file in Claude Code's folder.

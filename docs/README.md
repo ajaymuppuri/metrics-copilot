@@ -2,7 +2,7 @@
 
 Everything a person or agent needs to pick up this project without the original conversation.
 
-- [`claude-setup.md`](claude-setup.md): registering the copilot's MCP server in Claude Desktop.
+- [`claude-setup.md`](claude-setup.md): registering the copilot's MCP server in Claude Desktop, `make chat` in Claude Code, and the web page of `make web`.
 - [`plan.md`](plan.md): the phases, what each delivers, and status, then future ideas that aren't scheduled.
 - [`results/`](results/): what the eval runs of each phase showed: the [baseline](results/phase-0-baseline.md), [Phase 1](results/phase-1-context.md) and [Phase 2](results/phase-2-sql.md).
 - [`decisions/`](decisions/): architecture decision records (ADRs), one per decision, with the alternatives considered. Start at the [index](decisions/README.md).

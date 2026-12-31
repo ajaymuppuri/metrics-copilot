@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Metrics Copilot</title>
+<link rel="stylesheet" href="/page.css">
+</head>
+<body>
+<main>
+  <h1>Metrics Copilot</h1>
+  <form id="form">
+    <label for="question">Ask about the metrics</label>
+    <textarea id="question" rows="2" maxlength="4000" required
+      placeholder="What was net revenue in November 2026?"></textarea>
+    <div class="row">
+      <button id="ask">Ask</button>
+      <button id="stop" type="button" hidden>Stop</button>
+      <span class="quiet">Each question stands on its own. It uses your Claude plan.</span>
+    </div>
+  </form>
+  <p id="notice" role="alert" hidden></p>
+  <p id="spoken" role="status"></p>
+  <div id="answers"></div>
+</main>
+<script src="/page.js"></script>
+</body>
+</html>
