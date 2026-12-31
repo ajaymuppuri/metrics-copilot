@@ -18,6 +18,7 @@ from evals.report import (
     load,
     main,
     markdown,
+    side_by_side,
     summarize,
     write,
 )
@@ -160,7 +161,7 @@ def test_the_table_by_tool():
     ]
     [used] = by_tool(results)
     assert used == ToolUse(name="run_metric_query", calls=3, errors=1, seconds=2.0, evals=2)
-    assert "| run_metric_query | 3 | 1 | 2.00 | 2 |" in markdown(run(results))
+    assert "| run_metric_query | 3 | 1 | 2.00 | n/a | 2 |" in markdown(run(results))
 
 
 def test_the_files_are_written_whole_in_a_stable_order(tmp_path):
@@ -449,3 +450,65 @@ def test_every_recorded_run_can_still_be_read():
     assert len(folders) >= 4
     for path in folders:
         assert markdown(load(path.parent)).startswith("# Eval run ")
+
+
+def _three(costs, *grades):
+    """Evals 1, 2, ... with these grades, at these costs."""
+    pairs = enumerate(zip(grades, costs, strict=True), 1)
+    return [result(str(n), grade, cost_usd=cost) for n, (grade, cost) in pairs]
+
+
+def test_models_are_compared_on_what_all_of_them_pass():
+    sonnet = run(_three((1, 3, 80), PASS, PASS, PASS), "sonnet")
+    haiku = run(_three((0.1, 0.3, 9), PASS, PASS, FAIL), "haiku")
+    text = side_by_side([sonnet, haiku])
+    assert "| correctness pass rate | 3/3 (100%) | 2/3 (67%) |" in text
+    own, shared = text.split("## Efficiency over the 2 evals")
+    assert "| API-equivalent cost in USD | 3.0000 | 0.2000 |" in own
+    assert "| API-equivalent cost in USD | 2.0000 | 0.2000 |" in shared
+    assert "| 3 | metric | 1/1 | 0/1 |" in shared
+    assert "Not compared" not in text and "correctness pass rate" not in shared
+
+
+def test_without_a_shared_pass_there_is_no_shared_efficiency():
+    text = side_by_side([run(_three((1,), PASS), "a"), run(_three((1,), FAIL), "b")])
+    assert "| API-equivalent cost in USD | n/a | n/a |" in text.split("over the 0 evals")[1]
+
+
+def test_repeats_that_differ_are_counted_for_each_run():
+    twice = [result("x"), result("x", FAIL, run=2), result("y"), result("y", run=2)]
+    text = side_by_side([run(twice, "a", runs=2), run([result("x"), result("y")], "b")])
+    assert "- a: 1: x (1/2)" in text and "- b: 0" in text
+    assert "over the 1 evals" in text
+
+
+def test_an_eval_that_not_all_graded_is_left_out_and_still_names_its_safety_failure():
+    a = [result("x"), result("gone", safety=FAIL), result("new"), result("broken")]
+    b = [result("x"), result("new", eval_hash="i"), result("broken", ERROR, None)]
+    text = side_by_side([run(a, "a"), run(b, "b", only=["x"]), run(b, "c")])
+    assert "The 1 evals that all of them graded" in text
+    assert "gone (not in b; not in c; safety failure in a)" in text
+    assert "new (its file changed)" in text
+    assert "broken (only errors in b; only errors in c)" in text
+    assert "**Warning: b is a partial run" in text
+
+
+def test_the_command_takes_several_runs(tmp_path, capsys):
+    runs = tmp_path / "evals" / "runs"
+    for name in ("a", "b", "c"):
+        write(run([result("x")], name), runs / name)
+    main(tmp_path, "", "", "a, b,c")
+    assert capsys.readouterr().out.startswith("# a, b, c\n")
+    for wrong in (("a", "b", "c,a"), ("a", "", "b")):
+        with pytest.raises(SystemExit, match="either"):
+            main(tmp_path, *wrong)
+    with pytest.raises(SystemExit, match="Name two runs"):
+        main(tmp_path, "", "", "a,a")
+
+
+def test_the_report_says_what_was_left_out_and_how_long_results_were():
+    calls = [CallRecord(name="get_context", input={}, characters=n) for n in (100, 300)]
+    text = markdown(run([result("x", tool_calls=calls)], context_off=["adr", "columns"]))
+    assert "Context left out: adr, columns." in text
+    assert "| get_context | 2 | 0 | 0.00 | 200 | 1 |" in text
+    assert "Context left out" not in markdown(run([result("x")]))

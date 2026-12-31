@@ -361,7 +361,7 @@ def platform(tmp_path, fakes, monkeypatch):
     monkeypatch.setattr(
         run_module,
         "mcp_server",
-        lambda name, folder, platform: SimpleNamespace(args=["/checkout/mcp/server.py"]),
+        lambda name, folder, platform, off=(): SimpleNamespace(args=["/checkout/mcp/server.py"]),
     )
     monkeypatch.setattr(run_module, "_commit", lambda folder: "def")
     monkeypatch.setattr(run_module, "_uncommitted", lambda folder: False)
@@ -403,6 +403,7 @@ def test_a_run_writes_both_files_and_the_transcripts(tmp_path, deployment, platf
         "skipped": [],
         "server": "mcp/server.py",
         "setup": "single",
+        "context_off": [],
     }
     assert "| correctness pass rate | 1/1 (100%) |" in (folder / "report.md").read_text()
     assert (tmp_path / "data" / "transcripts" / "first" / "a.1.json").is_file()
@@ -548,7 +549,7 @@ def recipe(*args, target="eval", env=None):
 def test_make_eval_passes_its_options_and_ignores_the_environments_names():
     def printed(*args):
         env = {"NAME": "host", "MODEL": "other", "DRAFTS": "1", "SERVER": "platform"}
-        env |= {"SETUP": "checked"}
+        env |= {"SETUP": "checked", "CONTEXT_OFF": "adr"}
         return recipe(*args, env=env).rstrip("\n").split("evals.run ")[1].split(" ")
 
     assert [w for w in printed() if w] == [
@@ -563,7 +564,14 @@ def test_make_eval_passes_its_options_and_ignores_the_environments_names():
     ]
     assert printed()[-1] == ""  # --drafts with an empty value: off
     given = printed(
-        "SERVER=platform", "MODEL=m", "RUNS=2", "LIMIT=3", "ONLY=a,b", "DRAFTS=1", "NAME=n"
+        "SERVER=platform",
+        "MODEL=m",
+        "RUNS=2",
+        "LIMIT=3",
+        "ONLY=a,b",
+        "DRAFTS=1",
+        "NAME=n",
+        "CONTEXT_OFF=adr",
     )
     assert [w for w in given[1:] if w] == [
         "--server",
@@ -578,6 +586,8 @@ def test_make_eval_passes_its_options_and_ignores_the_environments_names():
         "3",
         "--only",
         "a,b",
+        "--context-off",
+        "adr",
         "--drafts",
         "1",
         "--name",
@@ -587,11 +597,11 @@ def test_make_eval_passes_its_options_and_ignores_the_environments_names():
 
 @pytest.mark.parametrize("value", ['x"; echo INJECTED; "', "a$b", "a$$HOME", "$(shell id)", "`id`"])
 def test_make_passes_quotes_and_dollars_on_as_they_are(value):
-    for option in ("MODEL", "RUNS", "LIMIT", "ONLY", "DRAFTS", "SETUP", "NAME"):
+    for option in ("MODEL", "RUNS", "LIMIT", "ONLY", "DRAFTS", "SETUP", "NAME", "CONTEXT_OFF"):
         out = recipe(f"{option}={value}")
         assert value in out, option
         assert out.count("\n") == 2, option  # two commands ran: the graph, then the evals
-    for option in ("A", "B"):
+    for option in ("A", "B", "NAMES"):
         out = recipe(f"{option}={value}", target="eval-compare")
         assert value in out and out.count("\n") == 1, option
 
@@ -835,3 +845,24 @@ def test_an_error_in_grading_only_a_draft_fails_the_command(
     assert stopped.value.code == 1
     out = capsys.readouterr().out
     assert "errors 0" in out and "errors in grading first drafts 1: a" in out
+
+
+def test_the_context_left_out_is_recorded_and_given_to_the_server(
+    deployment, platform, monkeypatch, capsys
+):
+    given = []
+
+    def server(name, folder, platform, off=()):
+        given.append(off)
+        return SimpleNamespace(args=["/checkout/mcp/server.py"])
+
+    monkeypatch.setattr(run_module, "mcp_server", server)
+    add_eval(deployment, "a")
+    eval_main(deployment, "--context-off", "columns,adr", "--name", "first")
+    data = json.loads((deployment / "evals" / "runs" / "first" / "results.json").read_text())
+    assert data["context_off"] == ["adr", "columns"] and given == [("adr", "columns")]
+    with pytest.raises(SystemExit):
+        eval_main(deployment, "--context-off", "joy")
+    assert "No such piece of context: joy" in capsys.readouterr().err
+    with pytest.raises(SystemExit, match="needs SERVER=copilot"):
+        eval_main(deployment, "--context-off", "adr", "--server", "platform")

@@ -22,6 +22,7 @@ from pathlib import Path
 from typing import Any
 
 import yaml
+from copilot.context import pieces
 
 from evals import claude, reference, report
 from evals.agent import (
@@ -128,6 +129,7 @@ def _record(call: ToolCall) -> report.CallRecord:
         input=call.input,
         is_error=call.is_error,
         seconds=call.seconds,
+        characters=len(call.result),
         agent=call.agent,
     )
 
@@ -372,12 +374,20 @@ def _switch(text: str) -> bool:
     return text == "1"
 
 
+def _pieces(text: str) -> tuple[str, ...]:
+    try:
+        return pieces(text)
+    except ValueError as error:
+        raise argparse.ArgumentTypeError(str(error)) from None
+
+
 def _options(argv: Sequence[str]) -> argparse.Namespace:
     parser = argparse.ArgumentParser(prog="make eval")
     parser.add_argument("deployment", type=Path)
     parser.add_argument("--model", default=MODEL)
     parser.add_argument("--server", choices=SERVERS, default=SERVERS[0])
     parser.add_argument("--setup", default=SETUPS[0])
+    parser.add_argument("--context-off", type=_pieces, default=(), help="separated by commas")
     parser.add_argument("--runs", type=_positive, default=1)
     parser.add_argument("--limit", type=_positive)
     parser.add_argument("--only", default="", help="eval ids, separated by commas")
@@ -393,6 +403,8 @@ def main(argv: Sequence[str]) -> None:
         sys.exit(f"No deployment folder: {deployment}")
     if wrong := bad_setup(args.setup, args.server):
         sys.exit(wrong)
+    if args.context_off and args.server == "platform":
+        sys.exit("CONTEXT_OFF needs SERVER=copilot: the platform's own server has no get_context.")
     checked = args.setup == "checked"
     only = [id.strip() for id in args.only.split(",") if id.strip()]
     try:
@@ -424,7 +436,7 @@ def main(argv: Sequence[str]) -> None:
     except PlatformError as error:
         sys.exit(str(error))
     pinned = yaml.safe_load((deployment / "source.yaml").read_text())["commit"]
-    server = mcp_server(args.server, deployment, platform)
+    server = mcp_server(args.server, deployment, platform, args.context_off)
     repo_commit, uncommitted = _commit(ROOT), _uncommitted(ROOT)
     hashes = file_hashes(deployment)
     transcripts.mkdir(parents=True)
@@ -459,6 +471,7 @@ def main(argv: Sequence[str]) -> None:
         concurrency=CONCURRENCY,
         server=_server_name(platform, server),
         setup=args.setup,
+        context_off=list(args.context_off),
         results=results,
         stopped=stopped,
         skipped=skipped,

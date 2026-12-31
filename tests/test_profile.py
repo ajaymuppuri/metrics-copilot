@@ -103,3 +103,17 @@ def test_make_mcp_config_passes_the_user_on(args, user):
         command, cwd=Path(__file__).parents[1], check=True, capture_output=True, text=True
     )
     assert done.stdout.endswith(f"--config {user or ''}\n")
+
+
+def test_only_the_eval_run_says_what_is_left_out(tmp_path, monkeypatch):
+    monkeypatch.setenv(copilot.OFF_VARIABLE, "adr")  # the shell's
+    platform = shop(tmp_path, "country")
+    assert mcp_server("copilot", tmp_path, platform).env[copilot.OFF_VARIABLE] == ""
+    off = mcp_server("copilot", tmp_path, platform, ("adr", "columns"))
+    assert off.env[copilot.OFF_VARIABLE] == "adr,columns"
+
+
+def test_an_unknown_piece_stops_the_server_at_its_start(tmp_path, monkeypatch):
+    monkeypatch.setenv(copilot.OFF_VARIABLE, "joy")
+    with pytest.raises(SystemExit, match="No such piece of context: joy"):
+        copilot.main([str(tmp_path)])

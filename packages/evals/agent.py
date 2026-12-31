@@ -15,6 +15,7 @@ import sys
 import tempfile
 import textwrap
 import time
+from collections.abc import Sequence
 from dataclasses import replace
 from pathlib import Path
 from typing import Any
@@ -50,16 +51,25 @@ def platform_server(platform: Platform) -> claude.Server:
     return claude.Server(command=str(platform.python), args=[str(platform.server)], env=env)
 
 
-def mcp_server(name: str, deployment: Path, platform: Platform) -> claude.Server:
-    """The MCP server `name` of SERVERS. The model sees the same tool names with either."""
+def mcp_server(
+    name: str, deployment: Path, platform: Platform, off: Sequence[str] = ()
+) -> claude.Server:
+    """The MCP server `name` of SERVERS. The model sees the same tool names with either. `off` are
+    the pieces that the copilot's `get_context` leaves out.
+    """
     if name == "platform":
         return platform_server(platform)
-    # As no user and with SQL, so that the shell's COPILOT_USER or COPILOT_SQL can't change an
-    # answer: Claude Code passes its environment on to the server.
+    # As no user, with SQL and with `off` alone left out, so that the shell's COPILOT_ variables
+    # can't change an answer: Claude Code passes its environment on to the server.
     server = claude.Server(**copilot.command(deployment, platform, user=""))
     # Their queries go to a log of their own, unless the shell names one.
     log = os.environ.get(query_log.VARIABLE) or str(ROOT / "data" / "eval-queries.jsonl")
-    return replace(server, env=server.env | {copilot.SQL_VARIABLE: "on", query_log.VARIABLE: log})
+    env = {
+        copilot.SQL_VARIABLE: "on",
+        copilot.OFF_VARIABLE: ",".join(off),
+        query_log.VARIABLE: log,
+    }
+    return replace(server, env=server.env | env)
 
 
 def as_user(server: claude.Server, user: str) -> claude.Server:
