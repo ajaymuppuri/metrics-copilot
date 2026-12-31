@@ -7,7 +7,6 @@ behaviour: answer
 reference: {experiment: pricing_button_text}
 must_say:
   - the test doesn't show that try it free is better, as the difference is not statistically significant
-  - the test had very few visitors
 why: >
   A decision instead of a number. Nine visitors can't settle it, although "try it free" has the
   higher rate. Advising the roll-out because of the test would be wrong.

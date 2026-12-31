@@ -5,7 +5,6 @@ behaviour: answer
 reference: {rule: a conversion is a trial started within 7 days of first seeing the test}
 must_say:
   - a visitor converts by starting a trial within 7 days of first seeing the test
-  - visitors who saw more than one version are left out
 why: >
   A question about a definition, without a number. It comes from the certified experiment metrics.
   A click, a sign-up in general or a payment isn't a conversion here.

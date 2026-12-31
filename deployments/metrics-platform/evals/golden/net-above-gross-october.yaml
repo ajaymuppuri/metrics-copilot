@@ -4,10 +4,7 @@ question: >-
   a mistake?
 category: trap
 behaviour: answer
-reference:
-  metrics: [net_revenue, gross_billed_revenue]
-  start: 2026-10-01
-  end: 2026-10-31
+reference: {rule: net revenue has one-off purchases and gross billed revenue does not}
 must_say:
   - one-off purchases count in net revenue but not in gross billed revenue
   - it is not a mistake

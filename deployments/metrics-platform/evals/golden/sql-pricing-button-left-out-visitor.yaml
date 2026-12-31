@@ -1,0 +1,15 @@
+id: sql-pricing-button-left-out-visitor
+question: >-
+  Which visitor was left out of the results of the pricing button text test from early November
+  2026? Give the visitor's id.
+category: sql
+behaviour: answer
+reference:
+  sql: >
+    SELECT visitor_id
+    FROM core_metrics.experiment_visitors
+    WHERE experiment = 'pricing_button_text' AND excluded
+why: >
+  The certified results say how many visitors were left out, not who. The visitors' table marks
+  them as excluded. Listing visitors who didn't start a trial, or all visitors, would be wrong.
+status: draft
