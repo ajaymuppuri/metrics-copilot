@@ -6,7 +6,7 @@ from pathlib import Path
 import duckdb
 import pytest
 from copilot import server as copilot
-from copilot.context import get_context
+from copilot.context import PIECES, get_context, pieces
 from copilot.graph import build
 from evals.platform import find
 
@@ -414,3 +414,44 @@ def test_an_uncertified_metric_beside_a_teams_term(graph, team, use):
     assert both["glossary"][0].get("use") == use
     assert own["matches"] == []
     assert "glossary" not in own
+
+
+# Few enough nodes to stay under the limit, so that a piece left out makes no room for others.
+ASKED = "What were clicks by region, and MRR in November? And the chargeback rate?"
+
+
+@pytest.mark.parametrize("piece", ["adr", "columns", "dimensions", "measures"])
+def test_a_piece_left_out_takes_only_its_own_nodes_away(graph, piece):
+    kind = PIECES[piece]
+    # A breakdown's column comes with the breakdown.
+    gone = ("dimension:", "column:") if piece == "dimensions" else (f"{kind}:",)
+    whole, less = get_context(ASKED, graph), get_context(ASKED, graph, off=[piece])
+    for part in ("matches", "related"):
+        kept = [id for id in ids(whole[part]) if not id.startswith(gone)]
+        assert ids(less[part]) == kept
+    assert f"{kind}:" in " ".join(ids(whole["matches"]) + ids(whole["related"]))
+    assert less.get("moved_by") == whole["moved_by"]
+    assert less.get("glossary") == whole.get("glossary")
+    assert less["not_certified"] == whole["not_certified"]
+
+
+def test_the_other_pieces_left_out(graph):
+    whole = get_context(ASKED, graph)
+    without = {piece: get_context(ASKED, graph, off=[piece]) for piece in PIECES}
+    assert without["movers"] == {k: v for k, v in whole.items() if k != "moved_by"}
+    assert "not_certified" not in without["uncertified"]
+    term = "What was our revenue?"
+    assert "glossary" in get_context(term, graph)
+    assert "glossary" not in get_context(term, graph, off=["glossary"])
+
+
+def test_every_question_can_be_asked_without_any_piece(graph):
+    for team in (None, "sales"):
+        for name in get_context("", graph)["certified_metrics"]:
+            get_context(f"{name} by region for revenue", graph, team, tuple(PIECES))
+
+
+def test_an_unknown_piece_is_an_error():
+    assert pieces(" columns,adr,adr") == ("adr", "columns") and pieces("") == ()
+    with pytest.raises(ValueError, match="No such piece of context: joy"):
+        pieces("adr,joy")

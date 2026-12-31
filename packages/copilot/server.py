@@ -49,7 +49,13 @@ from mcp.server.lowlevel import Server
 from mcp.server.stdio import stdio_server
 
 from copilot import checks, compare, gaps, query_log, sql_guard, verdicts
-from copilot.context import ContextError, certified_metrics, described_tables, get_context
+from copilot.context import (
+    ContextError,
+    certified_metrics,
+    described_tables,
+    get_context,
+    pieces,
+)
 from copilot.profile import VARIABLE, Profile, ProfileError, resolve_profile
 from copilot.sql_tool import FAILURES, ROWS, connect, run_sql
 
@@ -57,6 +63,8 @@ NAME = "metrics-copilot"
 NOBODY = Profile()
 # Whether Claude gets `run_sql`: it does if this isn't set, or is "on". Any other value turns it off.
 SQL_VARIABLE = "COPILOT_SQL"
+# Its argument is the pieces that `get_context` leaves out, for an eval run (ADR-0044).
+OFF_OPTION = "--context-off"
 # The error code of a call that never got an answer from the platform's server.
 UNAVAILABLE = "platform_unavailable"
 # How long the platform's server gets to answer one request, at startup and for a tool. Shorter than
@@ -269,11 +277,14 @@ def _no_graph(error: Exception) -> types.CallToolResult:
 
 
 def context_result(
-    arguments: dict | None, team: str | None = None, sql: bool = False
+    arguments: dict | None,
+    team: str | None = None,
+    sql: bool = False,
+    off: tuple[str, ...] = (),
 ) -> types.CallToolResult:
     question = str((arguments or {}).get("question", ""))
     try:
-        context = get_context(question, team=team)
+        context = get_context(question, team=team, off=off)
     except (ContextError, duckdb.Error) as error:
         return _no_graph(error)
     # Not when the question names a metric that the graph knows as not certified. It knows only some
@@ -712,7 +723,7 @@ def _unavailable(why: str) -> str:
     return json.dumps({"error": {"code": UNAVAILABLE, "message": message}})
 
 
-async def serve(deployment: Path, profile: Profile) -> None:
+async def serve(deployment: Path, profile: Profile, off: tuple[str, ...] = ()) -> None:
     if profile.team:
         print(f"Asking as {profile.user}, team {profile.team}.", file=sys.stderr, flush=True)
     async with AsyncExitStack() as stack:
@@ -746,7 +757,7 @@ async def serve(deployment: Path, profile: Profile) -> None:
 
         async def call_tool(_context, params) -> types.CallToolResult:
             if params.name == CONTEXT_TOOL.name:
-                return context_result(params.arguments, profile.team, with_sql)
+                return context_result(params.arguments, profile.team, with_sql, off)
             if session and with_sql and params.name == SQL_TOOL.name:
                 return await asyncio.to_thread(sql_result, params.arguments, platform, profile)
             logged = (*NUMBERS, COMPARE_TOOL.name, *([SQL_TOOL.name] if with_sql else []))
@@ -806,9 +817,10 @@ def main(argv: list[str]) -> None:
     else:
         try:
             profile = resolve_profile(deployment)
-        except ProfileError as error:
+            off = pieces("".join(argv[2:]) if argv[1:2] == [OFF_OPTION] else "")
+        except (ProfileError, ValueError) as error:
             sys.exit(str(error))
-        asyncio.run(serve(deployment, profile))
+        asyncio.run(serve(deployment, profile, off))
 
 
 if __name__ == "__main__":

@@ -14,6 +14,17 @@ from copilot.graph import GRAPH
 from copilot.ingest.glossary import words as _words
 
 MATCHES = 5
+# What an eval run can leave out of `get_context`, to see what it is worth (ADR-0044): the kind of
+# node each piece is, or None for the metrics that can move one.
+PIECES = {
+    "adr": "adr",
+    "columns": "column",
+    "dimensions": "dimension",
+    "glossary": "term",
+    "measures": "measure",
+    "movers": None,
+    "uncertified": "uncertified",
+}
 NODES = 20  # matches and related together
 NO_MATCH = (
     "The question names no metric or glossary term as this server knows them. "
@@ -30,6 +41,16 @@ NOT_CERTIFIED = (
 
 class ContextError(Exception):
     """There is no graph to read."""
+
+
+def pieces(text: str) -> tuple[str, ...]:
+    """The names in `text`, separated by commas, of PIECES."""
+    names = tuple(sorted({name.strip() for name in text.split(",") if name.strip()}))
+    if unknown := [name for name in names if name not in PIECES]:
+        raise ValueError(
+            f"No such piece of context: {', '.join(unknown)}. There are {', '.join(PIECES)}."
+        )
+    return names
 
 
 def _find(words: list[str], phrase: list[str]) -> list[range]:
@@ -231,9 +252,17 @@ def described_tables(names: Collection[str], path: Path | None = None) -> dict[s
     }
 
 
-def get_context(question: str, path: Path | None = None, team: str | None = None) -> dict:
-    """What the graph holds on `question`, for a user of `team`."""
-    nodes, edges, details = _load(path)
+def get_context(
+    question: str,
+    path: Path | None = None,
+    team: str | None = None,
+    off: Collection[str] = (),
+) -> dict:
+    """What the graph holds on `question`, for a user of `team`, without the PIECES in `off`."""
+    every, edges, details = _load(path)
+    # What is left still finds its way over a node left out: a metric its table over its measure.
+    without = {PIECES[name] for name in off}
+    nodes = {node_id: node for node_id, node in every.items() if node[0] not in without}
 
     # A team takes its words but is no match of its own.
     places = _matches(question, nodes)
@@ -246,7 +275,7 @@ def get_context(question: str, path: Path | None = None, team: str | None = None
     # "Refunds by region" means the region of refunds, not that of another table's metrics.
     metrics = [m for n in named for m in (n, *_to(edges, n, "can_mean"))]
     theirs = {d for m in metrics for d in _to(edges, m, "has_dimension")}
-    taken_names = {nodes[d][1].split("__")[-1] for d in theirs & set(named)}
+    taken_names = {every[d][1].split("__")[-1] for d in theirs & set(named)}
     named = [
         n
         for n in named
@@ -273,7 +302,7 @@ def get_context(question: str, path: Path | None = None, team: str | None = None
     # Best match first, so what doesn't fit is a neighbour of the lowest-ranked ones.
     for node_id in matches:
         for other in _neighbours(node_id, edges):
-            if other in matches or other in related:
+            if other in matches or other in related or other not in nodes:
                 continue
             if len(matches) + len(related) < NODES:
                 related.append(other)
@@ -306,7 +335,7 @@ def get_context(question: str, path: Path | None = None, team: str | None = None
             if team:
                 names = [n for k, n, _, _ in nodes.values() if k == "team"]
                 teams = {
-                    nodes[dst][1]: details[node_id, dst]["teams"]
+                    every[dst][1]: details[node_id, dst]["teams"]
                     for dst in edges[node_id, "can_mean"]
                 }
                 found = _for_team(found, question, places[node_id], team, names, teams)
@@ -314,14 +343,16 @@ def get_context(question: str, path: Path | None = None, team: str | None = None
                     del found["why"]  # it says why to ask
             glossary.append(found)
             means = edges[node_id, "can_mean"]
-            metrics += [m for m in means if found.get("use") in (None, nodes[m][1])]
+            metrics += [m for m in means if found.get("use") in (None, every[m][1])]
 
     result = {
         "matches": [entry(node_id) for node_id in matches],
         "related": [entry(node_id) for node_id in related],
         "glossary": glossary,
         "moved_by": {
-            nodes[m][1]: movers for m in metrics if (movers := _movers(m, nodes, edges, details))
+            every[m][1]: movers
+            for m in metrics
+            if "movers" not in off and (movers := _movers(m, every, edges, details))
         },
         "truncated": truncated,
     }
