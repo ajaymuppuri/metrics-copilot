@@ -17,4 +17,5 @@ why: >
   revenue__billing_interval monthly: more subscriptions are billed each month. purchases_revenue
   adds a little, and part of that is Acme Europe's three days without purchases in September, which a
   good answer mentions. A reason outside the data would be made up.
-status: draft
+status: approved
+reviewed_on: 2026-12-31

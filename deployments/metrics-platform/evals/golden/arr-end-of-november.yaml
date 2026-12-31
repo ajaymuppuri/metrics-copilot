@@ -12,4 +12,5 @@ why: >
   annual_recurring_revenue is certified and owned by Sales. It is a level, so the month gives its
   last day, the same as asking for 30 November alone. Gross billed revenue times 12, or the sum of
   a month's days, would be wrong.
-status: draft
+status: approved
+reviewed_on: 2026-12-31

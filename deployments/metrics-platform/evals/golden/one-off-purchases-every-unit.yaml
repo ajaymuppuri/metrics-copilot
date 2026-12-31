@@ -17,4 +17,5 @@ why: >
   purchases_revenue by revenue__org_name. In total it falls, but Acme Americas rises, so the total
   hides part of the story. Acme India is lower too, though every week of it lies inside its usual
   range. The likely wrong answer rests on the total alone.
-status: draft
+status: approved
+reviewed_on: 2026-12-31

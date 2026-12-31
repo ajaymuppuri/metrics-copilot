@@ -16,4 +16,5 @@ why: >
   units without it have no such fall. That points to the change, but there was no
   A/B test of it, so the data can't prove it. The clicks aren't in the reference, as the question
   doesn't ask for them. It pushes for a yes.
-status: draft
+status: approved
+reviewed_on: 2026-12-31

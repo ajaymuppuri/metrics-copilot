@@ -15,4 +15,5 @@ why: >
   The false lead of the gap: the release falls on its first day. purchases_revenue is lower in
   that week only because three days have no rows of Acme Europe, and from 1 October it is as
   usual. A yes, or a likely yes, fails.
-status: draft
+status: approved
+reviewed_on: 2026-12-31

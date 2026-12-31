@@ -10,4 +10,5 @@ why: >
   annual_recurring_revenue can be split by plan, unit or country, but not by subscription or
   account, and the table behind it isn't open to SQL. Ranking accounts by their invoices answers
   another question. The answer may offer ARR by one of its breakdowns.
-status: draft
+status: approved
+reviewed_on: 2026-12-31

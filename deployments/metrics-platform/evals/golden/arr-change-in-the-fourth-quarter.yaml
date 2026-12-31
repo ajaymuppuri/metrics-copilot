@@ -13,4 +13,5 @@ why: >
   Two levels of annual_recurring_revenue and their difference. compare_periods refuses it, as ARR
   can't be added up over days, so the answer takes the metric on both days. How much of the change
   is the exchange rate isn't known from it, as each day uses its own rate.
-status: draft
+status: approved
+reviewed_on: 2026-12-31

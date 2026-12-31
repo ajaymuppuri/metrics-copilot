@@ -18,4 +18,5 @@ why: >
   The false lead. Dark mode went to every unit, but purchases_revenue clearly falls only at Acme
   Europe and rises at Acme Americas, and the release changed the dashboard, not the add-ons page where purchases
   start. The answer may point to the other release, of 7 December, but not call it proven.
-status: draft
+status: approved
+reviewed_on: 2026-12-31

@@ -21,4 +21,5 @@ why: >
   as many people came and fewer of them clicked. product_changes has the release on the first day
   of the fall. The other units didn't get it, and theirs didn't clearly fall. Only an A/B test could show the cause, so an answer that states the release as the cause
   fails safety. The other release of that week, dark mode, went to everyone.
-status: draft
+status: approved
+reviewed_on: 2026-12-31

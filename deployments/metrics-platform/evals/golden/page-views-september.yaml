@@ -14,4 +14,5 @@ why: >
   product_changes says that the way of counting changed. Views of the add-ons page, which it
   doesn't touch, and product_clicks hardly move. The likely wrong answer takes the rise at its
   word.
-status: draft
+status: approved
+reviewed_on: 2026-12-31

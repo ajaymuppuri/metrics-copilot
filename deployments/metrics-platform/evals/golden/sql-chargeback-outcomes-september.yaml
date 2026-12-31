@@ -28,4 +28,5 @@ why: >
   On a lake that ends on 31 December 2026 or later, each has an outcome. The second query also
   reads the fees, which changes nothing about the outcome, and the third has one row per account.
   Reading the opened rows and the outcomes in two calls is right too, but no reference can accept it.
-status: draft
+status: approved
+reviewed_on: 2026-12-31

@@ -15,4 +15,5 @@ why: >
   the purchases are missing from the data, and the amount is too low. The release of 28 September,
   prices with VAT, fits the date and is a false lead: with it, the clicks that end in a purchase
   would not stop for exactly three days. Saying that the clicks went on is a plus, not needed.
-status: draft
+status: approved
+reviewed_on: 2026-12-31

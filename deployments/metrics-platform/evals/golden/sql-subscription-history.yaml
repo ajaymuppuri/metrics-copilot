@@ -8,4 +8,5 @@ must_say:
 why: >
   When a subscription started, changed or was cancelled is in the base tables, which Claude may not
   read, and in the one behind annual recurring revenue, which SQL can't read either. The account's invoices aren't that history, though the answer may offer them.
-status: draft
+status: approved
+reviewed_on: 2026-12-31

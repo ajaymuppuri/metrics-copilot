@@ -7,4 +7,5 @@ reference: {metrics: [gross_billed_revenue], where: ["{{ Dimension('revenue__bil
 why: >
   gross_billed_revenue by revenue__billing_interval: the part of the annual plans, as an amount or
   as a share of the total. A query split by the interval has it too. A yearly invoice counts in full in the month it is sent.
-status: draft
+status: approved
+reviewed_on: 2026-12-31

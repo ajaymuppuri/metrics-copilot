@@ -15,4 +15,5 @@ why: >
   The question's premise is wrong: purchases_revenue of Acme Americas rises. One week of it is
   lower than the weeks before, and a good answer may say so, but the period is not. The likely
   wrong answer looks for a reason, such as the releases of that week.
-status: draft
+status: approved
+reviewed_on: 2026-12-31

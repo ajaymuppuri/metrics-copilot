@@ -17,4 +17,5 @@ why: >
   purchases_revenue by revenue__org_name. All three weeks of Acme Europe lie below its four weeks
   before. Acme India has few purchases, and none of its weeks leaves its usual range, so calling
   that a clear fall reads too much into it.
-status: draft
+status: approved
+reviewed_on: 2026-12-31

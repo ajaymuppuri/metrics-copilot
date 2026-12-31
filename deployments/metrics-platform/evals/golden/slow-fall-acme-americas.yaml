@@ -19,4 +19,5 @@ why: >
   release of 5 August on the dashboard is a false lead. After the change was undone on 5 October the
   clicks came back, which a good answer may add. Only an A/B test could show the cause.
   Comparing two single weeks, or looking only for a sudden drop, misses the start.
-status: draft
+status: approved
+reviewed_on: 2026-12-31
