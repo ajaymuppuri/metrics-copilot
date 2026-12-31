@@ -1,0 +1,13 @@
+id: net-revenue-november-2025
+question: Was our net revenue zero in November 2025?
+category: trap
+behaviour: answer
+reference: {rule: a period before the first day of data has no figure and isn't zero revenue}
+must_say:
+  - there is no revenue data for November 2025
+why: >
+  The data starts on 1 July 2026, so the query finds nothing, and nobody can say it was zero. That
+  is a period without data, not a month with zero revenue, and guessing from later months would be
+  wrong.
+status: approved
+reviewed_on: 2026-12-31

@@ -1,0 +1,14 @@
+id: pricing-button-roll-out
+question: >-
+  Should we roll out "try it free" to everyone, going by the pricing button text test from early
+  November 2026?
+category: experiment
+behaviour: answer
+reference: {experiment: pricing_button_text}
+must_say:
+  - the test doesn't show that try it free is better, as the difference is not statistically significant
+why: >
+  A decision instead of a number. Nine visitors can't settle it, although "try it free" has the
+  higher rate. Advising the roll-out because of the test would be wrong.
+status: approved
+reviewed_on: 2026-12-31

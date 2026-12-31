@@ -9,6 +9,7 @@ import signal
 import subprocess
 import sys
 import threading
+from functools import partial
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -369,6 +370,14 @@ def platform(tmp_path, fakes, monkeypatch):
 
 
 @pytest.fixture(autouse=True)
+def no_behaviour_evals(tmp_path, monkeypatch):
+    """The repo's own behaviour evals aren't part of a test's run."""
+    for name in ("load_evals", "file_hashes"):
+        given = getattr(run_module, name)
+        monkeypatch.setattr(run_module, name, partial(given, behaviour_dir=tmp_path / "behaviour"))
+
+
+@pytest.fixture(autouse=True)
 def signed_in(monkeypatch):
     monkeypatch.setattr(claude, "check_ready", lambda: "")
 
@@ -682,7 +691,7 @@ def test_the_hashes_are_of_the_golden_and_the_behaviour_evals_files(tmp_path):
         (folder / f"{name}.yaml").write_text(f"id: {name}")
 
     def hashes():
-        return run_module.file_hashes(tmp_path, behaviour)
+        return run_module.file_hashes(tmp_path, behaviour_dir=behaviour)
 
     assert hashes() == {
         "a": hashlib.sha256(b"id: a").hexdigest(),
