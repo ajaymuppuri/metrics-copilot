@@ -9,6 +9,7 @@ Epic: [#1](https://github.com/ajaymuppuri/metrics-copilot/issues/1). Each phase 
 | 2 | [#4](https://github.com/ajaymuppuri/metrics-copilot/issues/4) | Governed SQL tool on `core_metrics` | Built. Safety gate not passed yet: [results](results/phase-2-sql.md) |
 | 3 | [#5](https://github.com/ajaymuppuri/metrics-copilot/issues/5) | ~50 evals, Sonnet vs Haiku, context pruning, one agent vs several, usage per question | Started: [usage per question](#one-agent-or-several) |
 | 4 | [#6](https://github.com/ajaymuppuri/metrics-copilot/issues/6) | More sources in the knowledge graph, first product use linked to revenue | Started: [the plan](decisions/0040-linking-product-to-revenue.md) |
+| 5 | [#131](https://github.com/ajaymuppuri/metrics-copilot/issues/131) | An own web page to ask questions, on the Claude plan | Proposed: [the plan](decisions/0045-own-web-page.md) |
 
 ## Phase 0: harness and baseline
 
@@ -94,6 +95,16 @@ Ingest code, events, telemetry or query logs into the same node/edge schema, so 
 **The first source, decided on 2026-12-30:** product use and a log of product changes, linked to revenue by account, to answer questions such as "why did this unit's purchases fall?". It starts with a tool that compares two periods on today's data (#118, done). The product data is in metrics-platform (#119, done). A file says which metric can move which, and SQL may read the two new tables (#43). The evals come next (#44). The design and the order: [ADR-0040](decisions/0040-linking-product-to-revenue.md).
 
 **Decided on 2026-12-31:** test data from July 2026 instead of November, with problems in the business and in the data whose true answer is known ([ADR-0042](decisions/0042-history-from-july-with-messy-data.md)).
+
+## Phase 5: an own web page (proposed)
+
+A page on Ajay's own computer that asks the copilot through Claude Code, on the plan. It shows the steps, what is certified, the source, the SQL, warnings, charts and what a question used. Nothing is built until Ajay accepts [ADR-0045](decisions/0045-own-web-page.md).
+
+| Issue | Delivers |
+|---|---|
+| [#128](https://github.com/ajaymuppuri/metrics-copilot/issues/128) | One question at a time, with everything but charts |
+| [#129](https://github.com/ajaymuppuri/metrics-copilot/issues/129) | Follow-up questions |
+| [#130](https://github.com/ajaymuppuri/metrics-copilot/issues/130) | Charts, drawn by code from the results |
 
 ## Future: not scheduled
 

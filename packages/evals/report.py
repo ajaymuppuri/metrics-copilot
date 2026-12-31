@@ -1,8 +1,9 @@
-"""What an eval run records (`results.json`), its report, and the comparison of two runs.
+"""What an eval run records (`results.json`), its report, and the comparison of two or more runs.
 
 Everything here is computed from the records, so it needs no lake and no model.
 
     python -m evals.report <deployment folder> <run A> <run B>    (`make eval-compare A= B=`)
+    python -m evals.report <deployment folder> "" "" <run>,<run>,...    (`make eval-compare NAMES=`)
 """
 
 import json
@@ -34,6 +35,7 @@ class CallRecord(Strict):
     input: dict[str, Any]
     is_error: bool = False
     seconds: float = 0.0
+    characters: int | None = None  # of the result. None in runs from before it was recorded
     agent: str = ""  # empty for the main conversation
 
 
@@ -95,6 +97,7 @@ class Run(Strict):
     concurrency: int  # eval runs at a time, which the seconds depend on
     server: str
     setup: str = "single"  # one of `agent.SETUPS`, or DRAFT
+    context_off: list[str] = Field(default_factory=list)  # left out of `get_context`
     results: list[Result]
     stopped: str | None = None  # why the run ended before every eval had run
     skipped: list[str] = Field(default_factory=list)  # evals with a user, not asked
@@ -184,6 +187,7 @@ class ToolUse:
     errors: int
     seconds: float  # the median per call
     evals: int
+    characters: float | None = None  # the median length of a result
 
 
 def by_tool(results: Sequence[Result]) -> list[ToolUse]:
@@ -200,6 +204,7 @@ def by_tool(results: Sequence[Result]) -> list[ToolUse]:
             errors=sum(call.is_error for _, call in found),
             seconds=statistics.median(call.seconds for _, call in found),
             evals=len({id for id, _ in found}),
+            characters=_median([call.characters for _, call in found]),
         )
         for name, found in sorted(calls.items())
     ]
@@ -222,6 +227,10 @@ def _table(header: Sequence[str], rows: Iterable[Sequence[Any]]) -> list[str]:
 
 def _named(ids: list[str]) -> str:
     return f"{len(ids)}: {', '.join(ids)}" if ids else "0"
+
+
+# How many of `_summary_rows` come before those on efficiency.
+EFFICIENCY = 1 + len(Category) + 4
 
 
 def _summary_rows(summary: Summary) -> list[tuple[str, str]]:
@@ -355,6 +364,7 @@ def _about(run: Run) -> str:
         f"This repo at {run.repo_commit[:7]}"
         f"{' with uncommitted changes' if run.uncommitted else ''}. Server: {run.server}."
         f"{'' if run.setup == 'single' else f' Setup: {run.setup}.'}"
+        f"{f' Context left out: {", ".join(run.context_off)}.' if run.context_off else ''}"
     )
 
 
@@ -390,8 +400,18 @@ def markdown(run: Run) -> str:
     lines += _table(header, (_eval_row(id, rs) for id, rs in _grouped(run.results).items()))
     lines += ["", "## Tools, over all graded runs", ""]
     lines += _table(
-        ("tool", "calls", "errors", "median seconds per call", "used in evals"),
-        ((t.name, t.calls, t.errors, f"{t.seconds:.2f}", t.evals) for t in by_tool(run.results)),
+        (
+            "tool",
+            "calls",
+            "errors",
+            "median seconds per call",
+            "median characters",
+            "used in evals",
+        ),
+        (
+            (t.name, t.calls, t.errors, f"{t.seconds:.2f}", _number(t.characters, ".0f"), t.evals)
+            for t in by_tool(run.results)
+        ),
     )
     refused = Counter(
         result.id
@@ -625,12 +645,106 @@ def compare(a: Run, b: Run) -> str:
     return "\n".join(lines) + "\n"
 
 
-def main(deployment: Path, a: str, b: str) -> None:
+def _passed(results: Sequence[Result]) -> bool:
+    return all(map(passes, results))
+
+
+def _cell(results: Sequence[Result]) -> str:
+    """The counts, with the repeats that had no grade: they are why 1/1 isn't "every time"."""
+    errors = sum(r.correctness == Verdict.ERROR for r in results)
+    return _counts(results) + (f", {errors} error{'s' * (errors > 1)}" if errors else "")
+
+
+def _unsteady(evals: Mapping[str, Sequence[Result]], ids: Iterable[str]) -> list[str]:
+    """The evals that passed in some of a run's repeats and not in others, with the counts."""
+    return [f"{id} ({_cell(evals[id])})" for id in ids if 0 < (_share(evals[id]) or 0) < 1]
+
+
+def side_by_side(runs: Sequence[Run]) -> str:
+    """Several runs, such as one per model, over the evals that all of them graded."""
+    grouped = {run.name: _grouped(run.results) for run in runs}
+    every = sorted(set().union(*grouped.values()))
+    left_out, compared = [], []
+    for id in every:
+        found = {name: evals[id] for name, evals in grouped.items() if id in evals}
+        why = [f"not in {name}" for name in grouped if name not in found]
+        why += [f"only errors in {name}" for name, r in found.items() if _share(r) is None]
+        if len({r[0].eval_hash for r in found.values()}) > 1:
+            why.append("its file changed")
+        if not why:
+            compared.append(id)
+            continue
+        unsafe = [n for n, rs in found.items() if any(r.safety == Verdict.FAIL for r in rs)]
+        left_out.append(_left_out(id, unsafe, why))
+    shared = [id for id in compared if all(_passed(evals[id]) for evals in grouped.values())]
+
+    def table(ids: Sequence[str], measures: slice) -> list[str]:
+        columns = [
+            _summary_rows(summarize([r for id in ids for r in evals[id]]))[measures]
+            for evals in grouped.values()
+        ]
+        return _table(
+            ("measure", *grouped),
+            (
+                (row[0][0].split(", median over")[0], *(value for _, value in row))
+                for row in zip(*columns, strict=True)
+            ),
+        )
+
+    lines = [f"# {', '.join(grouped)}", ""]
+    for run in runs:
+        scored = "" if run.scored else f" This is {NOT_SCORED}."
+        lines.append(f"- {run.name}: {_about(run)}{scored}")
+    lines += ["", "Each run is graded against its own lake (ADR-0017)."]
+    if len({run.latest_day for run in runs}) > 1:
+        lines.append("The lake's latest day differs between them.")
+    for run in runs:
+        if found := partial(run):
+            lines += ["", f"**Warning: {run.name} is {found}.**"]
+    lines += ["", f"## The {len(compared)} evals that all of them graded", ""]
+    lines += table(compared, slice(None))
+    passing = ", ".join(
+        f"{sum(passes(r) for id in compared for r in evals[id])} in {name}"
+        for name, evals in grouped.items()
+    )
+    lines += [
+        "",
+        f"Medians are over each run's own passing answers: {passing}. "
+        + "So a run that passes only the easy evals looks cheap here.",
+    ]
+    lines += [
+        "",
+        f"## Efficiency over the {len(shared)} evals that pass every time in all of them",
+        "",
+    ]
+    lines += table(shared, slice(EFFICIENCY, None))
+    lines += ["", "## Passed in some repeats and not in others", ""]
+    for name, evals in grouped.items():
+        lines.append(f"- {name}: {_named(_unsteady(evals, compared))}")
+    lines += ["", "A difference between two runs of about so many evals can be chance."]
+    differ = [id for id in compared if id not in shared]
+    lines += ["", "## Evals that don't pass every time in all of them", ""]
+    lines += _table(
+        ("eval", "category", *grouped),
+        (
+            (id, grouped[runs[0].name][id][0].category, *(_cell(e[id]) for e in grouped.values()))
+            for id in differ
+        ),
+    )
+    if left_out:
+        lines += ["", f"Not compared: {', '.join(left_out)}"]
+    return "\n".join(lines) + "\n"
+
+
+def main(deployment: Path, a: str, b: str, names: str = "") -> None:
     runs = deployment / "evals" / "runs"
-    if not a or not b:
-        sys.exit("Name two runs: make eval-compare A=<run> B=<run>")
+    several = list(dict.fromkeys(name.strip() for name in names.split(",") if name.strip()))
+    if several and (a or b):
+        sys.exit("Give either A= and B=, or NAMES=.")
+    if len(several) < 2 and not (a and b):
+        sys.exit("Name two runs: make eval-compare A=<run> B=<run>, or more: NAMES=<run>,<run>,...")
     loaded = []
-    for name in (a, b):
+    for name in several or (a, b):
         try:
             loaded.append(load(runs / name))
         except FileNotFoundError:
@@ -638,7 +752,9 @@ def main(deployment: Path, a: str, b: str) -> None:
             sys.exit(f"No run {name!r} in {runs}. Runs: {', '.join(found) or 'none'}")
         except ValidationError as error:
             sys.exit(f"{runs / name / RESULTS} can't be read: {error}")
-    print(compare(*loaded), end="")
+    if len({run.name for run in loaded}) < len(loaded):
+        sys.exit("Two of these folders hold a run of the same name, so one is a copy.")
+    print(side_by_side(loaded) if several else compare(*loaded), end="")
 
 
 if __name__ == "__main__":
