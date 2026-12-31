@@ -11,6 +11,8 @@ ADR-0004 allows SQL for non-metric questions. The podcast's guest found the sema
 
 The SQL tool, in this repo's MCP server, reads only `core_metrics.revenue_events`, `core_metrics.daily_revenue` and `core_metrics.experiment_visitors`, read-only. This is enforced server-side (allow-listed tables), not only in the prompt. Its answers are labelled *uncertified*, and a certified metric is always preferred when one fits.
 
+**Since 2026-12-31** it also reads `core_metrics.product_events` and `core_metrics.product_changes` ([ADR-0040](0040-linking-product-to-revenue.md)).
+
 ## Alternatives considered
 
 - **`base` layer.** More detail (accounts, subscriptions, invoices), but joins, FX conversion and business rules would be redone ad hoc, with high risk of wrong numbers.

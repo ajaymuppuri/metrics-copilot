@@ -139,6 +139,29 @@ def test_an_uncertified_name_that_a_metric_has_fails_the_build(tmp_path, wording
         build(platform, tmp_path / "context.duckdb", terms)
 
 
+def links(tmp_path, *entries):
+    path = tmp_path / "relationships.yaml"
+    path.write_text("".join(f"- {{{entry}, why: so, delay: same day}}\n" for entry in entries))
+    return path
+
+
+@pytest.mark.parametrize(
+    ("entries", "error"),
+    [
+        (["metric: takings, moved_by: visits"], "metric:takings moved_by metric:visits: no node"),
+        (["metric: visits, moved_by: takings"], "metric:visits moved_by metric:takings: no node"),
+        (["metric: takings, moved_by: takings"], "takings can't move itself"),
+        (["metric: takings, moved_by: visits"] * 2, "takings moved by visits is listed twice"),
+        (["metric: takings, moved_by: visits, since: today"], "Extra inputs are not permitted"),
+    ],
+)
+def test_a_wrong_relationship_fails_the_build(tmp_path, entries, error):
+    platform = shop(tmp_path, "country", owner="shopkeepers")
+    with pytest.raises((GraphError, ValueError), match=error):
+        build(platform, tmp_path / "context.duckdb", links=links(tmp_path, *entries))
+    assert not list(tmp_path.glob("context.duckdb*"))
+
+
 def record(tmp_path, name, text):
     folder = tmp_path / "checkout" / "docs" / "adr"
     folder.mkdir(parents=True, exist_ok=True)

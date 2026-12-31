@@ -2,25 +2,30 @@
 # else.
 repo: https://github.com/ajaymuppuri/metrics-platform
 branch: main
-commit: c3c3c28c8a0363f4c465317ddc365a4b8fa34ef2
+commit: ae4580138f84ebf42f6ad1db4441ab44e492a17a
 # The checkout whose lake we connect to, relative to this repo's root (METRICS_PLATFORM_DIR=<path>
 # overrides it), and the folder in it where metrics-platform keeps its lake.
 path: ../metrics-platform
 lake: data
 # Make variables `make platform` passes to metrics-platform's `make lake`. EXPERIMENTS=sample adds
-# its hand-worked experiment, which the experiment evals ask about.
+# its hand-worked experiment, which the experiment evals ask about. STORY=add_ons adds product
+# releases, which the investigation evals ask about (ADR-0040).
 lake_vars:
   EXPERIMENTS: sample
-# The only tables Claude may read (ADR-0005).
+  STORY: add_ons
+# The only tables Claude may read (ADR-0005, ADR-0040).
 tables:
   - core_metrics.revenue_events
   - core_metrics.daily_revenue
   - core_metrics.experiment_visitors
+  - core_metrics.product_events
+  - core_metrics.product_changes
 # The copilot warns when a table's latest day is more than this many days ago (ADR-0036). Only for
 # tables that get rows every day: an A/B test that has ended gets no new visitors.
 stale_after_days:
   core_metrics.revenue_events: 2
   core_metrics.daily_revenue: 2
+  core_metrics.product_events: 2
 # The table where metrics-platform keeps the results of its data checks (its ADR-0013). A number
 # from a table that failed one is held back (ADR-0037).
 check_results: checks.test_results

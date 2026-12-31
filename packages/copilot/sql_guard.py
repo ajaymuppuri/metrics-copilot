@@ -31,10 +31,13 @@ SHAPE = (
     "A query is one SELECT on one table, with WHERE, GROUP BY, HAVING, ORDER BY, LIMIT and OFFSET. "
     "Joins, subqueries, WITH, UNION and anything else are refused."
 )
-CALCULATION = (
+ALLOWED = (
     "Only count(*), and sum, avg, min and max of one plain column are allowed, with date_trunc and "
     "date_part for dates. In a filter: comparisons, BETWEEN, IN with constants, IS NULL, LIKE, AND, "
-    "OR and NOT. For any other calculation use a certified metric (list_metrics); if none fits, "
+    "OR and NOT."
+)
+CALCULATION = (
+    f"{ALLOWED} For any other calculation use a certified metric (list_metrics); if none fits, "
     "tell the user that no certified metric covers it."
 )
 

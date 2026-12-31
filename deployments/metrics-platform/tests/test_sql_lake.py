@@ -221,11 +221,28 @@ def _error(answer) -> dict:
     return json.loads(answer.content[0].text)["error"]
 
 
+def test_the_releases_and_the_use_of_the_product_can_be_read(platform):
+    def ask(sql):
+        return json.loads(copilot.sql_result({"sql": sql}, platform).content[0].text)
+
+    releases = ask("SELECT * FROM core_metrics.product_changes ORDER BY event_date")
+    assert releases["source"]["label"] == "uncertified"
+    days = [row[releases["columns"].index("event_date")] for row in releases["rows"]]
+    # The day of the last release, not how far the data goes.
+    assert len(days) > 1 and releases["data_up_to"] == {"core_metrics.product_changes": days[-1]}
+    [[clicks]] = ask(
+        "SELECT count(*) FROM core_metrics.product_events WHERE page = 'add_ons' AND "
+        "event_type = 'click'"
+    )["rows"]
+    assert clicks > 0
+
+
 def test_errors_have_a_code(platform, tmp_path, monkeypatch):
     def code(sql, platform=platform):
         return _error(copilot.sql_result({"sql": sql}, platform))["code"]
 
-    assert code("SELECT * FROM base.accounts") == "table_not_allowed"
+    for table in ("base.accounts", "base.product_events", "core_metrics.metricflow_time_spine"):
+        assert code(f"SELECT * FROM {table}") == "table_not_allowed"
     assert code(f"SELECT sum(event_type) FROM {EVENTS}") == "query_failed"
     assert _error(copilot.sql_result(None, platform))["code"] == "not_a_select"
     elsewhere = replace(platform, data_dir=tmp_path)

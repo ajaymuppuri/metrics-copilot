@@ -62,7 +62,7 @@ Not included: access rules per team. They need real sign-in first.
 
 Answer non-metric questions without inventing metrics ([ADR-0004](decisions/0004-never-invent-metrics.md), [ADR-0005](decisions/0005-sql-scope-core-metrics.md)).
 
-- Read-only SQL tool, allow-listed to the three `core_metrics` tables, enforced in the server; answers labelled *uncertified*.
+- Read-only SQL tool, allow-listed to the three `core_metrics` tables (five since Phase 4), enforced in the server; answers labelled *uncertified*.
 - Requests for uncertified metrics (MRR, churn) are refused or redirected.
 - **Done when:** out-of-scope queries are rejected, with tests; SQL-path evals are approved and pass the safety gate.
 
@@ -91,7 +91,7 @@ Ajay decided the order on 2026-12-30: #108, #109 and #111 first, which don't wai
 
 Ingest code, events, telemetry or query logs into the same node/edge schema, so Claude can answer "why" and "where does this come from". Add evals for each source only when they show a gain.
 
-**The first source, decided on 2026-12-30:** product use and a log of product changes, linked to revenue by account, to answer questions such as "why did this unit's purchases fall?". It starts with a tool that compares two periods on today's data (#118). The design and the order: [ADR-0040](decisions/0040-linking-product-to-revenue.md).
+**The first source, decided on 2026-12-30:** product use and a log of product changes, linked to revenue by account, to answer questions such as "why did this unit's purchases fall?". It starts with a tool that compares two periods on today's data (#118, done). The product data is in metrics-platform (#119, done). A file says which metric can move which, and SQL may read the two new tables (#43). The evals come next (#44). The design and the order: [ADR-0040](decisions/0040-linking-product-to-revenue.md).
 
 ## Future: not scheduled
 

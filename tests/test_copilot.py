@@ -221,6 +221,20 @@ def test_numbers_come_without_a_date_when_it_cannot_be_told(monkeypatch, day):
 RULES = {"up to": copilot.UP_TO, "warnings": copilot.WARNINGS, "means": copilot.MEANS}
 
 
+def test_claude_is_told_how_to_look_for_a_reason():
+    assert copilot.WHY in copilot.INSTRUCTIONS
+    assert "moved_by" in copilot.CONTEXT_TOOL.description
+    assert "moved_by" in copilot.COMPARE_TOOL.description
+
+
+def test_claude_is_told_which_warnings_and_dates_need_care():
+    assert copilot.LEAVE_OUT in copilot.INSTRUCTIONS
+    assert copilot.EVENTS_UP_TO in copilot.INSTRUCTIONS
+    assert all(copilot.LEAVE_OUT in copilot.NOTES[name] for name in copilot.NUMBERS)
+    assert copilot.LEAVE_OUT in copilot.COMPARE_TOOL.description
+    assert copilot.EVENTS_UP_TO in copilot.NOTES["get_experiment_results"]
+
+
 @pytest.mark.parametrize("rule", RULES.values(), ids=RULES)
 def test_claude_is_told_what_to_say_with_a_number(rule):
     assert rule in copilot.INSTRUCTIONS

@@ -9,7 +9,7 @@ Everything a person or agent needs to pick up this project without the original 
 - [`background/podcast-notes.md`](background/podcast-notes.md): the podcast notes that inspired the project.
 - [`background/metrics-platform-summary.md`](background/metrics-platform-summary.md): what the base repo contains and how this repo uses it.
 
-Outside `docs/`: `packages/` holds the code (the eval harness is `packages/evals/`; the copilot, its MCP server and the knowledge graph `make graph` builds, is `packages/copilot/`) and `tests/` its pytest tests, [`evals/`](../evals/README.md) the eval format and the behaviour evals that hold for any data platform, `deployments/metrics-platform/` what is specific to metrics-platform (the pinned commit and where its checkout and lake are, its made-up users and their teams in `users.yaml`, with the lake tests, its golden evals and its recorded eval runs in `evals/runs/`), with `pyproject.toml` and `uv.lock` for the Python environment. The `Makefile`, `scripts/` and `.github/workflows/` hold the checks and CI ([ADR-0013](decisions/0013-git-workflow-like-metrics-platform.md)); [`AGENTS.md`](../AGENTS.md) lists every folder.
+Outside `docs/`: `packages/` holds the code (the eval harness is `packages/evals/`; the copilot, its MCP server and the knowledge graph `make graph` builds, is `packages/copilot/`) and `tests/` its pytest tests, [`evals/`](../evals/README.md) the eval format and the behaviour evals that hold for any data platform, `deployments/metrics-platform/` what is specific to metrics-platform (the pinned commit and where its checkout and lake are, its made-up users and their teams in `users.yaml`, its glossary, which metric can move which in `relationships.yaml`, with the lake tests, its golden evals and its recorded eval runs in `evals/runs/`), with `pyproject.toml` and `uv.lock` for the Python environment. The `Makefile`, `scripts/` and `.github/workflows/` hold the checks and CI ([ADR-0013](decisions/0013-git-workflow-like-metrics-platform.md)); [`AGENTS.md`](../AGENTS.md) lists every folder.
 
 ## Adding a glossary term
 
@@ -24,6 +24,16 @@ A deployment's `glossary.yaml` lists the words that can mean more than one thing
 A metric the platform doesn't certify, whose written-out name would match a term or a certified metric by accident, gets an entry too: `uncertified`, its name, and `also`, its other wordings. `get_context` then says it isn't certified, and doesn't match the words inside it.
 
 Ajay confirms every reading, default, team, ask-back choice and uncertified name. Then run `make graph`: it fails on a reading's name or team that isn't in the graph, and on an uncertified name that a certified metric has as its name, label or synonym.
+
+## Adding a relationship
+
+A deployment's `relationships.yaml` lists which metric can move which, so that Claude knows where to look when a number rose or fell ([ADR-0040](decisions/0040-linking-product-to-revenue.md)). Add one entry per pair:
+
+- `metric`: the certified metric that moves, and `moved_by`: the certified metric that can move it.
+- `why`: the reason in plain words. Say what can happen, never that it did, and leave out what a product change led to: Claude has to find that.
+- `delay`: how long it takes, such as "same day".
+
+Ajay confirms every entry. Then run `make graph`: it fails on a metric that isn't in the graph and on a pair that is listed twice.
 
 ## How the design was made
 
