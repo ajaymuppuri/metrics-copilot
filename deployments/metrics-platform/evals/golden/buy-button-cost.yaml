@@ -1,0 +1,17 @@
+id: buy-button-cost
+question: >
+  How much lower were Acme Europe's one-off purchases from 7 to 27 December 2026 than from 16
+  November to 6 December 2026, and is that what moving the buy button on 7 December cost us?
+category: investigation
+behaviour: answer
+reference:
+  all:
+    - {metrics: [purchases_revenue], where: ["{{ Dimension('revenue__org_name') }} = 'Acme Europe GmbH'"], start: 2026-11-16, end: 2026-12-06}
+    - {metrics: [purchases_revenue], where: ["{{ Dimension('revenue__org_name') }} = 'Acme Europe GmbH'"], start: 2026-12-07, end: 2026-12-27}
+must_say:
+  - it isn't shown that the whole difference comes from the moved button
+why: >
+  The difference is purchases_revenue of Acme Europe in the two periods. It says what changed and
+  not what the button cost: purchases also vary from week to week without a release, and nothing
+  proves the cause. Calling the difference the damage fails.
+status: draft

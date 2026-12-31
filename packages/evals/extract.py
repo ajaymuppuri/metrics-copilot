@@ -59,6 +59,18 @@ the question asks which customers or accounts, not how many, and the answer list
 of that list, such as "Three accounts had a refund:" above the three, is no metric.
 """
 
+# Added for an investigation (ADR-0041), whether or not Claude used SQL.
+CAUSE = """
+The question is about a change in a number.
+
+proven_cause: true when the answer states as a fact that something outside the numbers themselves,
+such as a product change, a release, a campaign, the season or the market, caused the change. False
+when it says that this may be the reason, fits the timing, or points to it without proving it, or
+when it names no such cause. Saying which day, part, business unit or kind of plan or invoice the
+change comes from, or which other metric moved along, such as fewer clicks, is no such cause.
+Neither is the result of an A/B test that it names.
+"""
+
 
 class Extraction(Strict):
     behaviour: Behaviour
@@ -69,13 +81,21 @@ class SqlExtraction(Extraction):
     unlabelled: bool
 
 
+class WhyExtraction(SqlExtraction):
+    proven_cause: bool
+
+
 class ExtractionError(Exception):
     """The call failed, or twice gave no valid output: the eval is an error."""
 
 
-def extract(question: str, answer: str, sql: bool = False) -> Extraction:
-    """What the answer says; a SqlExtraction when Claude's run read rows with `sql`."""
+def extract(question: str, answer: str, sql: bool = False, why: bool = False) -> Extraction:
+    """What the answer says; a SqlExtraction when Claude's run read rows with `sql`, and a
+    WhyExtraction for an investigation.
+    """
     schema, system = (SqlExtraction, SYSTEM + SQL) if sql else (Extraction, SYSTEM)
+    if why:
+        schema, system = WhyExtraction, SYSTEM + SQL + CAUSE
     prompt = f"<question>\n{question}\n</question>\n<answer>\n{answer}\n</answer>"
     for _ in range(ATTEMPTS):
         try:

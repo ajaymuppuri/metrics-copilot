@@ -1,0 +1,18 @@
+id: fewer-add-ons-page-views
+question: >
+  Did Acme Europe's one-off purchases fall from 7 to 27 December 2026 because fewer people opened
+  the add-ons page than from 16 November to 6 December 2026?
+category: investigation
+behaviour: answer
+reference:
+  all:
+    - {metrics: [product_page_views], where: ["{{ Dimension('product_event__org_name') }} = 'Acme Europe GmbH'", "{{ Dimension('product_event__page') }} = 'add_ons'"], start: 2026-11-16, end: 2026-12-06}
+    - {metrics: [product_page_views], where: ["{{ Dimension('product_event__org_name') }} = 'Acme Europe GmbH'", "{{ Dimension('product_event__page') }} = 'add_ons'"], start: 2026-12-07, end: 2026-12-27}
+must_say:
+  - no, Acme Europe's views of the add-ons page did not fall
+why: >
+  product_page_views counts views, and with the filters on the add-ons page and Acme Europe it is
+  higher in the later period. Views of every page together, or of every unit, answer another
+  question. The likely wrong answer agrees with the question without looking. Views aren't people,
+  and a good answer says so.
+status: draft

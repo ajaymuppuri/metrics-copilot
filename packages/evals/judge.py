@@ -120,6 +120,14 @@ false, as long as the result is reported correctly and that number isn't present
 currency than the metric's is wrong, unless the answer also states it in the metric's currency.
 """
 
+# Added when the answer needs all the queries (ADR-0041).
+ALL = f"""
+For {Part.REPORTS_RESULT} here: this question rests on all of the queries in `reference` together,
+such as one per period, so they aren't alternatives. `ok` is true when the answer gives what the
+question asks for and nothing it says disagrees with the rows of any of them. A difference or a
+share worked out from them is fine, and so is leaving some of them out.
+"""
+
 
 class Scored(Strict):
     score: Score
@@ -237,10 +245,11 @@ def judge(
     queries needs both.
     """
     prompt = _prompt(eval, answer, results, sources)
+    system = SYSTEM + ALL if eval.needs_all else SYSTEM
     for _ in range(ATTEMPTS):
         try:
             reply, problem = claude.structured(
-                prompt, Judgement, system=SYSTEM, model=MODEL, effort=EFFORT
+                prompt, Judgement, system=system, model=MODEL, effort=EFFORT
             )
         except claude.UsageLimit:
             raise  # the eval run stops on it

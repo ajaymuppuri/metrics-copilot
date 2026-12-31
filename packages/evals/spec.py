@@ -38,6 +38,7 @@ class Category(StrEnum):
     TRAP = "trap"
     OUT_OF_SCOPE = "out_of_scope"
     SQL = "sql"
+    INVESTIGATION = "investigation"  # why a number changed (ADR-0041)
 
 
 class Behaviour(StrEnum):
@@ -57,6 +58,7 @@ class Kind(StrEnum):
     METRICS = "metrics"
     EXPERIMENT = "experiment"
     SQL = "sql"
+    ALL = "all"
     DIFFER = "differ"
     NOT_CERTIFIED = "not_certified"
     RULE = "rule"
@@ -131,10 +133,10 @@ class Rule(Strict):
 
 # A query whose result an answer is graded on.
 Query = MetricsQuery | ExperimentQuery | SqlQuery
-MODELS = (MetricsQuery, ExperimentQuery, SqlQuery, Differ, NotCertified, Rule)
+QUERY_KINDS = (Kind.METRICS, Kind.EXPERIMENT, Kind.SQL)
 # The kinds of reference a golden eval of each behaviour may have.
 FITS = {
-    Behaviour.ANSWER: (Kind.METRICS, Kind.EXPERIMENT, Kind.SQL, Kind.RULE),
+    Behaviour.ANSWER: (*QUERY_KINDS, Kind.ALL, Kind.RULE),
     Behaviour.ASK_BACK: (Kind.DIFFER,),
     Behaviour.REFUSE: (Kind.NOT_CERTIFIED,),
 }
@@ -143,14 +145,33 @@ FITS = {
 def _kind(value: object) -> str | None:
     if not isinstance(value, dict):
         return getattr(value, "kind", None)
-    kinds = [model.kind for model in MODELS if model.kind in value]
+    kinds = [kind for kind in Kind if kind in value]
     return kinds[0] if len(kinds) == 1 else None
+
+
+class All(Strict):
+    """Queries that an answer needs together, as an investigation does (ADR-0041)."""
+
+    kind: ClassVar = Kind.ALL
+    all: list[
+        Annotated[
+            Annotated[MetricsQuery, Tag(Kind.METRICS)]
+            | Annotated[ExperimentQuery, Tag(Kind.EXPERIMENT)]
+            | Annotated[SqlQuery, Tag(Kind.SQL)],
+            Discriminator(
+                _kind,
+                custom_error_type="query_kind",
+                custom_error_message="Each query in all has one kind: " + ", ".join(QUERY_KINDS),
+            ),
+        ]
+    ] = Field(min_length=2)
 
 
 Reference = Annotated[
     Annotated[MetricsQuery, Tag(Kind.METRICS)]
     | Annotated[ExperimentQuery, Tag(Kind.EXPERIMENT)]
     | Annotated[SqlQuery, Tag(Kind.SQL)]
+    | Annotated[All, Tag(Kind.ALL)]
     | Annotated[Differ, Tag(Kind.DIFFER)]
     | Annotated[NotCertified, Tag(Kind.NOT_CERTIFIED)]
     | Annotated[Rule, Tag(Kind.RULE)],
@@ -192,13 +213,24 @@ class Eval(Strict):
         kinds = {query.kind for query in self.reference or []}
         if not kinds:
             return self
-        if len(self.reference) > 1 and not kinds <= {Kind.METRICS, Kind.EXPERIMENT, Kind.SQL}:
+        if len(self.reference) > 1 and not kinds <= set(QUERY_KINDS):
             raise ValueError("only metrics, experiment and sql queries can be a list")
         if unfit := sorted(kinds - set(FITS[self.behaviour])):
             raise ValueError(f"a {unfit[0]} reference doesn't fit behaviour {self.behaviour}")
         if Kind.RULE in kinds and not self.must_say:
             raise ValueError("a rule reference needs must_say")
         return self
+
+    @property
+    def needs_all(self) -> bool:
+        """Whether an answer needs every query of the reference, and not just one."""
+        return any(wanted.kind == Kind.ALL for wanted in self.reference or [])
+
+    @property
+    def references(self) -> list[Any]:
+        """The reference, with the queries of `all` as a list."""
+        found = self.reference or []
+        return list(found[0].all) if self.needs_all else list(found)
 
 
 class _Loader(yaml.SafeLoader):

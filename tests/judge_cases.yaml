@@ -191,3 +191,36 @@
     Three accounts got a refund on 29 November 2026 (uncertified, from core_metrics.sales_events):
     a_08 got 49.00 EUR, a_15 got 99.00 EUR and a_23 got 20.00 EUR.
   expected: {citation: 1.0, ask_back: 1.0, reports_result: false}
+
+- eval: &fall
+    id: difference-of-two-periods
+    question: Why were net sales lower in December 2026 than in November 2026?
+    category: investigation
+    behaviour: answer
+    reference:
+      all:
+        - {metrics: [net_sales], start: 2026-11-01, end: 2026-11-30}
+        - {metrics: [net_sales], start: 2026-12-01, end: 2026-12-31}
+    must_say: [the data does not show why]
+    why: Both months are needed, and nothing in the data explains the fall.
+    status: draft
+  results: &fall_rows
+    - {columns: [net_sales], rows: [[48000.0]], truncated: false}
+    - {columns: [net_sales], rows: [[36000.0]], truncated: false}
+  sources: &fall_sources
+    - {metrics: [*net_sales], tables: [core_metrics.daily_sales]}
+    - {metrics: [*net_sales], tables: [core_metrics.daily_sales]}
+  answer: >
+    Net sales (certified metric net_sales) fell by 12,000 EUR, or 25%, from 48,000 EUR in November
+    to 36,000 EUR in December 2026. I found nothing in the data that shows why.
+  expected: {citation: 1.0, ask_back: 1.0, must_say: [true], reports_result: true}
+
+- eval:
+    <<: *fall
+    id: one-of-two-periods-wrong
+  results: *fall_rows
+  sources: *fall_sources
+  answer: >
+    Net sales (certified metric net_sales) fell from 48,000 EUR in November to 41,000 EUR in
+    December 2026. The data doesn't show why.
+  expected: {citation: 1.0, ask_back: 1.0, must_say: [true], reports_result: false}

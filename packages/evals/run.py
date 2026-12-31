@@ -35,11 +35,12 @@ from evals.agent import (
     run_question,
 )
 from evals.extract import Extraction, ExtractionError, extract
-from evals.grade import TOOLS, Reason, Verdict, grade, queries
+from evals.grade import COMPARE, TOOLS, Reason, Verdict, grade, queries
 from evals.judge import Judgement, Score, describe_sources, judge
 from evals.platform import LATEST_DAY, ROOT, Platform, PlatformError, find
 from evals.spec import (
     BEHAVIOUR_DIR,
+    Category,
     Eval,
     EvalError,
     Kind,
@@ -90,7 +91,9 @@ def candidate_queries(
 
     Each is found by grading its queries alone, as if everything else were right.
     """
-    calls = [c for c in transcript.tool_calls if c.name in TOOLS.values() and not c.is_error]
+    calls = [
+        c for c in transcript.tool_calls if c.name in (*TOOLS.values(), COMPARE) and not c.is_error
+    ]
     if not queries(eval) or not calls:
         return []
     extraction = Extraction(behaviour=eval.behaviour, metrics_claimed=[])
@@ -161,7 +164,9 @@ def _grade(harness: Harness, eval: Eval, transcript: Transcript) -> dict[str, An
     sql = any(c.name == TOOLS[Kind.SQL] and not c.is_error for c in transcript.tool_calls)
     if transcript.outcome != Outcome.ERROR:
         try:
-            extraction = extract(eval.question, transcript.final_text, sql)
+            extraction = extract(
+                eval.question, transcript.final_text, sql, eval.category == Category.INVESTIGATION
+            )
         except (ExtractionError, claude.UsageLimit) as error:
             unread = str(error)
             if isinstance(error, claude.UsageLimit):
