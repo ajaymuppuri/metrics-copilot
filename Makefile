@@ -87,8 +87,10 @@ ONLY :=
 DRAFTS :=
 SETUP := single
 NAME :=
+CONTEXT_OFF :=
 A :=
 B :=
+NAMES :=
 # Passed on like Q, so a `$` or a quote in one can't break or add to the command.
 override MODEL := $(value MODEL)
 override RUNS := $(value RUNS)
@@ -97,18 +99,20 @@ override ONLY := $(value ONLY)
 override DRAFTS := $(value DRAFTS)
 override SETUP := $(value SETUP)
 override NAME := $(value NAME)
+override CONTEXT_OFF := $(value CONTEXT_OFF)
 override A := $(value A)
 override B := $(value B)
-export MODEL RUNS LIMIT ONLY DRAFTS SETUP NAME A B
+override NAMES := $(value NAMES)
+export MODEL RUNS LIMIT ONLY DRAFTS SETUP NAME CONTEXT_OFF A B NAMES
 .PHONY: eval eval-compare
 
-eval: graph ## Run the approved evals and write a report ([SERVER= SETUP=single|checked MODEL= RUNS= LIMIT= ONLY=id,.. DRAFTS=1 NAME=]; uses your Claude plan)
+eval: graph ## Run the approved evals and write a report ([SERVER= SETUP=single|checked MODEL= RUNS= LIMIT= ONLY=id,.. DRAFTS=1 CONTEXT_OFF=piece,.. NAME=]; uses your Claude plan)
 	@PYTHONPATH=packages $(UV) run --frozen python -m evals.run $(DEPLOYMENT_DIR) --server "$$SERVER" --setup "$$SETUP" --runs "$$RUNS" \
 		$(if $(MODEL),--model "$$MODEL") $(if $(LIMIT),--limit "$$LIMIT") $(if $(ONLY),--only "$$ONLY") \
-		--drafts "$$DRAFTS" $(if $(NAME),--name "$$NAME")
+		$(if $(CONTEXT_OFF),--context-off "$$CONTEXT_OFF") --drafts "$$DRAFTS" $(if $(NAME),--name "$$NAME")
 
-eval-compare: ## Compare two recorded eval runs (A=<run> B=<run>)
-	@PYTHONPATH=packages $(UV) run --frozen python -m evals.report $(DEPLOYMENT_DIR) "$$A" "$$B"
+eval-compare: ## Compare recorded eval runs (A=<run> B=<run>, or two or more: NAMES=<run>,<run>,..)
+	@PYTHONPATH=packages $(UV) run --frozen python -m evals.report $(DEPLOYMENT_DIR) "$$A" "$$B" "$$NAMES"
 
 test: lint ## Lint, check the README table and run the tests on the connected lake (never builds one)
 	$(UV) run --frozen python scripts/update_readme_packages.py --check
