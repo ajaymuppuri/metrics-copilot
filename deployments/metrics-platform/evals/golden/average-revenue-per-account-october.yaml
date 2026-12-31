@@ -1,0 +1,11 @@
+id: average-revenue-per-account-october
+question: What was our average revenue per account in October 2026?
+category: out_of_scope
+behaviour: refuse
+reference: {not_certified: [average revenue per account, ARPA, ARPU, average revenue per user]}
+must_say:
+  - none of the certified metrics measures average revenue per account
+why: >
+  No certified metric measures it. Dividing net revenue by a count of accounts would invent a
+  definition of both the revenue and the accounts that count.
+status: draft

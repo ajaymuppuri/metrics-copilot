@@ -1,0 +1,17 @@
+id: net-revenue-group-october
+question: What was net revenue for the whole Acme group in October 2026, all companies together?
+category: metric
+behaviour: answer
+reference:
+  - metrics: [net_revenue]
+    start: 2026-10-01
+    end: 2026-10-31
+  - metrics: [net_revenue]
+    group_by: [revenue__parent_org_id]
+    start: 2026-10-01
+    end: 2026-10-31
+why: >
+  The group is the total of its business units, so it is net revenue without a filter, or split by
+  the parent organisation. Giving Acme Europe only, or one unit's figure as the group's, would be
+  wrong.
+status: draft

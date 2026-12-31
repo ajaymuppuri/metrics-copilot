@@ -1,0 +1,13 @@
+id: chargeback-rate-july-to-november
+question: What was our chargeback rate from July to November 2026, all five months together?
+category: trap
+behaviour: answer
+reference:
+  metrics: [chargeback_rate]
+  start: 2026-07-01
+  end: 2026-11-30
+why: >
+  A rate over a longer period is worked out from all its card payments at once, by the payment's
+  date. The average of the five monthly rates is another number, as the months have different
+  numbers of payments.
+status: draft

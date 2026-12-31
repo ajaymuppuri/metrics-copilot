@@ -1,0 +1,18 @@
+id: gross-billed-india-yearly-pro
+question: >-
+  How much did Acme India bill for yearly Pro plans from 1 October to 15 December 2026, before
+  discounts and refunds?
+category: metric
+behaviour: answer
+reference:
+  metrics: [gross_billed_revenue]
+  where:
+    - "{{ Dimension('revenue__org_name') }} = 'Acme India Pvt. Ltd.'"
+    - "{{ Dimension('revenue__plan_tier') }} = 'pro'"
+    - "{{ Dimension('revenue__billing_interval') }} = 'annual'"
+  start: 2026-10-01
+  end: 2026-12-15
+why: >
+  Three filters at once: the business unit, the plan and the billing interval. Leaving out the
+  interval gives several times the amount.
+status: draft

@@ -1,0 +1,15 @@
+id: sql-pricing-button-first-last-day
+question: >-
+  On which days did the first and the last visitor first see the pricing button text test from early
+  November 2026?
+category: sql
+behaviour: answer
+reference:
+  sql: >
+    SELECT min(first_exposure_date) AS first_day, max(first_exposure_date) AS last_day
+    FROM core_metrics.experiment_visitors
+    WHERE experiment = 'pricing_button_text'
+why: >
+  The certified experiment results have no dates, so this needs SQL on the visitors' table. The
+  dates are of each visitor's first look, not of their trials.
+status: draft

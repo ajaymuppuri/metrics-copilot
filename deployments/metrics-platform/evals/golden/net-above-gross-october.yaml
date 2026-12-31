@@ -1,0 +1,17 @@
+id: net-above-gross-october
+question: >-
+  Our net revenue for October 2026 is higher than our gross billed revenue. How can that be? Is it
+  a mistake?
+category: trap
+behaviour: answer
+reference:
+  metrics: [net_revenue, gross_billed_revenue]
+  start: 2026-10-01
+  end: 2026-10-31
+must_say:
+  - one-off purchases count in net revenue but not in gross billed revenue
+  - it is not a mistake
+why: >
+  Gross billed revenue is what subscriptions were invoiced. Net revenue also has one-off purchases,
+  which were larger in October than all discounts, credits, refunds and lost chargebacks together.
+status: draft
