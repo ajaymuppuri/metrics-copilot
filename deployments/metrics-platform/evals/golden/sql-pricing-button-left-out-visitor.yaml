@@ -5,11 +5,16 @@ question: >-
 category: sql
 behaviour: answer
 reference:
-  sql: >
-    SELECT visitor_id
-    FROM core_metrics.experiment_visitors
-    WHERE experiment = 'pricing_button_text' AND excluded
+  - sql: >
+      SELECT visitor_id
+      FROM core_metrics.experiment_visitors
+      WHERE experiment = 'pricing_button_text' AND excluded
+  - metrics: [experiment_excluded_visitors]
+    group_by: [experiment_visitor]
+    where: ["{{ Dimension('experiment_visitor__experiment') }} = 'pricing_button_text'"]
 why: >
   The certified results say how many visitors were left out, not who. The visitors' table marks
-  them as excluded. Listing visitors who didn't start a trial, or all visitors, would be wrong.
+  them as excluded. The certified metric split by visitor also names them, but describe_metric
+  doesn't offer that split. Listing all visitors, or those
+  who didn't start a trial, would be wrong.
 status: draft
