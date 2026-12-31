@@ -22,7 +22,7 @@ Much of it exists. `make eval` starts Claude Code for a question, follows each s
 | The question, and a button to stop | The user |
 | The steps while Claude works: "compares one-off purchases of two periods" | Claude Code's events, put in words by code |
 | The answer, once the check in code has passed it. If it didn't pass, the page says so | Claude Code, with `SETUP=checked` |
-| **Certified** or **uncertified**, the metric or table, and the latest day of the data, on each result. The answer as a whole is uncertified if any result of the conversation so far is, as a follow-up can use an earlier figure without a new query | The results. Not Claude's text |
+| **Certified** or **uncertified**, the metric or table, and the latest day of the data, on each result. The answer as a whole is uncertified if any result of its own question is. If only an earlier one was, it says "may use uncertified figures from earlier in this conversation" | The results. Not Claude's text |
 | Every warning, such as missing days, and every number held back after a failed check | The results and their errors, so also when Claude leaves one out |
 | The numbers of every query, under its step, with the last one open: as a table, and as a chart where one fits | The results. A comparison shows both periods and the biggest movers, an A/B test its versions and the differences. One too long for Claude shows its error |
 | The SQL of each query, folded | The results. A comparison's result has none, so its SQL comes from the server's query log. An A/B test has no SQL, and the page says so |
