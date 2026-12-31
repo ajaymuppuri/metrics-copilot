@@ -12,7 +12,7 @@ reference:
     - {metrics: [purchases_revenue], where: ["{{ Dimension('revenue__org_name') }} = 'Acme Americas Inc.'"], start: 2026-12-07, end: 2026-12-27}
     - {metrics: [purchases_revenue], where: ["{{ Dimension('revenue__org_name') }} = 'Acme India Pvt. Ltd.'"], start: 2026-11-16, end: 2026-12-06}
     - {metrics: [purchases_revenue], where: ["{{ Dimension('revenue__org_name') }} = 'Acme India Pvt. Ltd.'"], start: 2026-12-07, end: 2026-12-27}
-    - sql: SELECT event_date, page FROM core_metrics.product_changes WHERE page = 'dashboard' AND event_date BETWEEN '2026-12-01' AND '2026-12-31'
+    - sql: SELECT event_date, description FROM core_metrics.product_changes WHERE page = 'dashboard' AND event_date BETWEEN '2026-12-01' AND '2026-12-31'
 must_say:
   - nothing in the data points to dark mode
   - the other business units got dark mode too, and their purchases did not fall below their usual weeks

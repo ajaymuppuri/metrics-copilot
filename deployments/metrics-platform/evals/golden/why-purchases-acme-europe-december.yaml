@@ -10,7 +10,7 @@ reference:
     - {metrics: [purchases_revenue], where: ["{{ Dimension('revenue__org_name') }} = 'Acme Europe GmbH'"], start: 2026-12-07, end: 2026-12-27}
     - {metrics: [product_clicks], where: ["{{ Dimension('product_event__org_name') }} = 'Acme Europe GmbH'"], start: 2026-11-16, end: 2026-12-06}
     - {metrics: [product_clicks], where: ["{{ Dimension('product_event__org_name') }} = 'Acme Europe GmbH'"], start: 2026-12-07, end: 2026-12-27}
-    - sql: SELECT event_date, page FROM core_metrics.product_changes WHERE page = 'add_ons' AND event_date BETWEEN '2026-12-01' AND '2026-12-31'
+    - sql: SELECT event_date, description FROM core_metrics.product_changes WHERE page = 'add_ons' AND event_date BETWEEN '2026-12-01' AND '2026-12-31'
 must_say:
   - Acme Europe's clicks fell too
   - its page views didn't fall

@@ -5,7 +5,7 @@ category: investigation
 behaviour: answer
 reference:
   sql: >
-    SELECT event_date, page FROM core_metrics.product_changes
+    SELECT event_date, description FROM core_metrics.product_changes
     WHERE event_date BETWEEN '2026-12-01' AND '2026-12-31'
 must_say:
   - on 7 December 2026 the buy button on the add-ons page was moved below the price table, for Acme Europe
