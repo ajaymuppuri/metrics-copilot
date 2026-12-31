@@ -1,6 +1,6 @@
 # ADR-0042: Test data from July 2026, with problems whose true answer is known
 
-- **Status:** Proposed. Ajay decides before anything is built
+- **Status:** Accepted by Ajay on 2026-12-31
 - **Date:** 2026-12-31
 
 ## Context
@@ -58,9 +58,9 @@ In the generator's code and its tests in metrics-platform, and here in this reco
 
 | Step | Where | What |
 |---|---|---|
-| 1 | metrics-platform | The running business from 1 July, without any problem. **The smallest start** |
-| 2 | metrics-platform | The two gaps, the reloads, the slow fall and the releases that do nothing, as a switch that is off by default |
-| 3 | Here | The two warnings, the new pin and switches, the changed evals and about ten new drafts |
+| 1 ([metrics-platform#92](https://github.com/ajaymuppuri/metrics-platform/issues/92)) | metrics-platform | The running business from 1 July, without any problem. **The smallest start** |
+| 2 ([metrics-platform#93](https://github.com/ajaymuppuri/metrics-platform/issues/93)) | metrics-platform | The two gaps, the reloads, the slow fall and the releases that do nothing, as a switch that is off by default |
+| 3 ([#125](https://github.com/ajaymuppuri/metrics-copilot/issues/125)) | Here | The two warnings, the new pin and switches, the changed evals and about ten new drafts |
 | 4 | Here | Ajay reviews the evals, then one measured run after a yes: the new baseline |
 
 ARR ([metrics-platform#91](https://github.com/ajaymuppuri/metrics-platform/pull/91)) is independent of this. If it is merged before step 3, both come with the same new pin. The pin moves once, so there is one reset, one review and one new baseline.
