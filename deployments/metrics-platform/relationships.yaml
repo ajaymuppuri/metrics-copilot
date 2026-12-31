@@ -1,7 +1,8 @@
 # Which metric can move which, so that Claude knows where to look next when a number rose or fell
 # (ADR-0040). An entry says that it can happen, never that it did. Nothing here may say what a
-# release led to. Ajay confirms every entry; these ten on
-# 2026-12-31. How to add one: docs/README.md.
+# release led to. Ajay confirms every link; these ten on
+# 2026-12-31, before the reason for gross_billed_revenue was shortened. How to add one:
+# docs/README.md.
 #
 # metric: the one that moves. moved_by: the one that can move it. delay: how long that takes.
 # The breakdowns both share aren't listed: the graph works them out from the metrics.
@@ -17,7 +18,7 @@
 # The parts of net revenue.
 - metric: net_revenue
   moved_by: gross_billed_revenue
-  why: Its largest part. A yearly plan is billed once a year, so a day with many of them doesn't come back the next month.
+  why: "Its largest part: what was put on invoices, yearly plans included."
   delay: same day
 - metric: net_revenue
   moved_by: purchases_revenue
