@@ -3,9 +3,14 @@
 import http.client
 import json
 import os
+import signal
+import subprocess
+import sys
 import threading
 import time
 from contextlib import contextmanager
+from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 from agents import check
@@ -14,7 +19,7 @@ from evals.agent import CUT_OFF
 from evals.claude import Server
 from evals.transcript import Check, Outcome, ToolCall, Transcript
 from web import view
-from web.server import HEADERS, MAX_BODY, Asker, Page
+from web.server import HEADERS, MAX_BODY, Asker, Page, collect_ended
 
 LINE = check.LINE.format("core_metrics.revenue_events")
 SOURCE = {"certified": True, "metrics": ["net_revenue"], "tables": ["core_metrics.daily_revenue"]}
@@ -236,7 +241,8 @@ def test_a_second_question_is_refused_while_one_runs(page, scripted, fake_claude
             assert second.status == 409
         with sent(page, "/stop", body=b"{}") as stopped:
             assert stopped.status == 200
-        assert json.loads(first.read().splitlines()[-1]) == {"type": "stopped"}
+        last = json.loads(first.read().splitlines()[-1])
+        assert last["type"] == "stopped" and 0 < last["seconds"] < 20
     assert len(fake_claude.calls) == 1
     scripted()
     assert ask(page)[-1]["type"] == "answer"  # and the next one works
@@ -256,7 +262,8 @@ def test_stopping_ends_claude_and_keeps_the_query_log(page, scripted, fake_claud
 
 def test_a_stop_before_claude_starts_counts(page, scripted, fake_claude, monkeypatch):
     monkeypatch.setattr("web.server.claude.check_ready", page.asker.stop)
-    assert ask(page) == [{"type": "stopped"}]
+    [only] = ask(page)
+    assert only["type"] == "stopped"
 
 
 def test_closing_the_page_ends_claude(page, scripted, fake_claude):
@@ -273,6 +280,74 @@ def test_ending_the_server_ends_claude(page, scripted, fake_claude):
         reply.readline()
         page.close()
         assert gone(fake_claude.folder)
+
+
+def start(deployment, tmp_path, user="", **env):
+    """`make web` as a process of its own, with nothing asked of a platform unless a test wants it."""
+    packages = Path(__file__).parents[1] / "packages"
+    code = (
+        "import sys; from pathlib import Path; from web import server;"
+        f"server.LOGS = Path({str(tmp_path / 'web')!r});"
+    )
+    if "METRICS_PLATFORM_DIR" not in env:
+        code += (
+            "server.find = lambda _: None; server.copilot.command = "
+            "lambda *_, user: {'command': 'python', 'args': ['server.py'], 'env': {}};"
+        )
+    code += "server.main(Path(sys.argv[1]), sys.argv[2])"
+    return subprocess.Popen(
+        [sys.executable, "-c", code, str(deployment), user],
+        env=os.environ | {"PYTHONPATH": str(packages)} | env,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.PIPE,
+        text=True,
+    )
+
+
+@pytest.mark.parametrize("number", [signal.SIGINT, signal.SIGTERM, signal.SIGHUP])
+def test_ctrl_c_and_a_closed_terminal_end_the_server_and_claude(
+    scripted, fake_claude, tmp_path, monkeypatch, number
+):
+    monkeypatch.setenv("COPILOT_QUERY_LOG", str(tmp_path / "queries.jsonl"))
+    scripted(sleep=30)
+    process = start(tmp_path, tmp_path, "typo")
+    try:
+        assert "'typo' is not in" in process.stdout.readline()
+        assert "No API key" in process.stdout.readline()
+        host, secret = process.stdout.readline().split("http://")[1].strip().split("/#")
+        page = SimpleNamespace(host=host, secret=secret, server_port=int(host.split(":")[1]))
+        with sent(page) as reply:
+            reply.readline()
+            process.send_signal(number)
+            assert process.wait(15) == 0
+        assert gone(fake_claude.folder)
+        assert len(lines(tmp_path / "queries.jsonl")) == 1
+    finally:
+        process.kill()
+        process.communicate()
+
+
+def test_no_lake_stops_the_start_and_says_what_to_do(fake_claude, tmp_path):
+    source = "repo: https://example.com/metrics\ncommit: abc\npath: x\nlake: data\ntables: []\n"
+    (tmp_path / "source.yaml").write_text(source)
+    process = start(tmp_path, tmp_path, METRICS_PLATFORM_DIR=str(tmp_path / "none"))
+    out, error = process.communicate(timeout=20)
+    assert process.returncode == 1 and "http://" not in out
+    assert "make" in error and "Traceback" not in error
+
+
+def test_the_logs_of_an_ended_server_are_collected_and_a_running_ones_are_left(
+    tmp_path, monkeypatch
+):
+    monkeypatch.setenv("COPILOT_QUERY_LOG", str(tmp_path / "queries.jsonl"))
+    ended = subprocess.Popen([sys.executable, "-c", ""])
+    ended.wait()
+    for name in (str(ended.pid), str(os.getpid())):
+        (tmp_path / "web" / name).mkdir(parents=True)
+        (tmp_path / "web" / name / "q.jsonl").write_text(json.dumps({"of": name}) + "\n")
+    collect_ended(tmp_path / "web")
+    assert lines(tmp_path / "queries.jsonl") == [{"of": str(ended.pid)}]
+    assert [folder.name for folder in (tmp_path / "web").iterdir()] == [str(os.getpid())]
 
 
 def test_a_missing_sign_in_says_what_to_do(page, fake_claude):
@@ -364,15 +439,66 @@ def test_an_ab_test_shows_its_versions_and_differences_and_that_it_has_no_sql():
     versions = [{"variant": "a", "visitors": 5, "conversions": 3, "conversion_rate": 0.6}]
     against = [{"variant": "b", "baseline": "a", "absolute_lift": 0.1, "p_value": 0.6}]
     payload = {"source": SOURCE, "variants": versions, "comparisons": against}
+    payload |= {"excluded_visitors": 1, "confidence_level": 0.95, "reason": "no_control"}
     [step] = view.answer(transcript(call(payload, "get_experiment_results")), [])["steps"]
     assert step["tables"][0]["rows"] == [["a", 5, 3, 0.6]]
     assert step["tables"][1]["rows"] == [["b", "a", 0.1, None, None, 0.6, None]]
+    assert step["notes"] == [
+        "Left out, as they saw more than one version: 1 visitor(s).",
+        "The interval is at 95% confidence.",
+        "No comparison: no control.",
+    ]
     assert step["sql"] is None and "without its SQL" in step["no_sql"]
 
 
 def test_a_result_that_was_too_long_says_so():
     shown = view.answer(transcript(call(f"{CUT_OFF[0]} ...", is_error=True)), [])
     assert "too long" in shown["steps"][0]["error"]
+    # Claude got its start and can answer from it, so the label and the warnings still count.
+    given = {"metrics": ["net_revenue"]}
+    log = [{"tool": "run_metric_query", "arguments": given, "warnings": ["days_missing"]}]
+    long = call(f"{CUT_OFF[0]} ...", given=given, is_error=True)
+    shown = view.answer(transcript(long), log)
+    assert (shown["label"], shown["sources"]) == ("certified", ["net_revenue"])
+    assert "Queries net revenue" in shown["warnings"][0] and "days missing" in shown["warnings"][0]
+    by_sql = call(f"{CUT_OFF[1]} ...", "run_sql", is_error=True)
+    shown = view.answer(transcript(long, by_sql), [])
+    assert shown["label"] == "uncertified" and len(shown["warnings"]) == 2
+
+
+@pytest.mark.parametrize("rows", [[], [[None]]])
+def test_a_result_without_rows_keeps_its_label_and_warnings(rows):
+    nothing = METRIC | {
+        "rows": rows,
+        "warnings": [{"code": "nothing_found", "message": "Nothing."}],
+    }
+    shown = view.answer(transcript(call(nothing)), [])
+    assert (shown["label"], shown["warnings"]) == ("certified", ["Nothing."])
+    assert shown["steps"][0]["tables"][0]["rows"] == rows
+
+
+def test_a_filter_is_said_in_the_step():
+    where = [
+        "{{ Dimension('revenue__org_name') }} = 'Acme Europe GmbH'",
+        "{{ TimeDimension('x', 'day') }} > '1'",
+    ]
+    given = {"metrics": ["net_revenue"], "where": where, "start": "2026-11-01"}
+    words = view.step("run_metric_query", given)
+    assert words == (
+        "Queries net revenue, 2026-11-01 to today, only where revenue org name = "
+        "'Acme Europe GmbH' and x > '1'"
+    )
+    assert view.step("compare_periods", {"metric": "m", "where": "a = 1"}).endswith("where a = 1")
+
+
+def test_the_platforms_own_error_is_shown_without_its_json():
+    said = (
+        'Error executing tool run_metric_query: {"error": {"code": "x", "message": "No such y."}}'
+    )
+    [step] = view.answer(transcript(call(said, is_error=True)), [])["steps"]
+    assert step["error"] == "No such y."
+    [step] = view.answer(transcript(call("Broken {", is_error=True)), [])["steps"]
+    assert step["error"] == "Broken {"
 
 
 def test_months_come_in_order_unless_an_order_was_asked_for():

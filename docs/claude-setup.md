@@ -133,7 +133,7 @@ make web USER_ID=finance-user  # asks as that user
 A page with one question at a time ([ADR-0045](decisions/0045-own-web-page.md)). Claude Code answers on your Claude plan, signed in by you, with the copilot's tools and the check of `SETUP=checked`. The page shows:
 
 - the steps while Claude works, then the answer once the check has passed it, or that it didn't pass;
-- from the results and not from Claude's text: **certified** or **uncertified**, the metrics and tables, how recent the data is, every warning, and a number that was held back;
+- from the results and not from Claude's text: **certified** or **uncertified**, the metrics and tables, how recent the data is, every warning, and a number that was held back. Of a result that was too long for Claude, only the warnings' names are known;
 - each query's result as a table, with its SQL. An A/B test has no SQL;
 - the time, tokens and cost at API prices, which isn't what your plan is charged.
 

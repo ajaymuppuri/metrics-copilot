@@ -16,6 +16,7 @@ HELD_BACK = (verdicts.FAILED, verdicts.UNREADABLE)
 MOVERS = 3  # parts of a breakdown with the biggest change, for each breakdown
 BLOCKS = re.compile(r"(?P<fence>```)|(?P<head>#{1,6}) +|(?P<item>[-*+]|\d+[.)]) +|(?P<row>\|)")
 INLINE = re.compile(r"`([^`]+)`|\*\*(.+?)\*\*")
+FILTER = re.compile(r"\{\{\s*\w+\(\s*['\"]([^'\"]+)['\"][^)]*\)\s*\}\}")
 RULE = re.compile(r"\|?[\s:|-]*-[\s:|-]*")
 
 
@@ -27,10 +28,20 @@ def _list(value: Any) -> str:
     return ", ".join(map(_words, value)) if isinstance(value, list) else _words(value)
 
 
+def _only(where: Any) -> str:
+    """A query's filters: a number of one part mustn't read as the whole's."""
+    if not where:
+        return ""
+    filters = where if isinstance(where, list) else [where]
+    said = (FILTER.sub(lambda match: _words(match[1]), str(one)) for one in filters)
+    return f", only where {' and '.join(said)}"
+
+
 def step(name: str, given: dict[str, Any]) -> str:
     """One step of Claude in words."""
     span = f", {given.get('start') or 'the start'} to {given.get('end') or 'today'}"
     span = span if given.get("start") or given.get("end") else ""
+    span += _only(given.get("where"))
     if name == "run_metric_query":
         by = f" by {_list(given['group_by'])}" if given.get("group_by") else ""
         return f"Queries {_list(given.get('metrics', 'a metric'))}{by}{span}"
@@ -119,6 +130,52 @@ def _tables(result: dict[str, Any], given: dict[str, Any]) -> list[dict[str, Any
     return [_table("", columns, rows)]
 
 
+def _notes(result: dict[str, Any]) -> list[str]:
+    """What else has to be known to read the tables."""
+    notes = ["There are more rows than these."] if result.get("truncated") else []
+    if "variants" in result:
+        if left_out := result.get("excluded_visitors"):
+            notes.append(f"Left out, as they saw more than one version: {left_out} visitor(s).")
+        if level := result.get("confidence_level"):
+            notes.append(f"The interval is at {level:.0%} confidence.")
+        if reason := result.get("reason"):
+            notes.append(f"No comparison: {_words(reason)}.")
+    return notes
+
+
+def _payload(text: str) -> dict[str, Any]:
+    """The JSON of a result. The platform puts words before that of an error."""
+    try:
+        payload = json.loads(text[text.index("{") :])
+    except ValueError:
+        return {}
+    return payload if isinstance(payload, dict) else {}
+
+
+def _too_long(call: ToolCall, line: dict[str, Any] | None) -> dict[str, Any]:
+    """A result that Claude Code cut off. Claude got its start, so an answer can rest on it: what is
+    known without the result is still said.
+    """
+    said = "This result was too long for Claude, which got only its start. It isn't shown."
+    if call.name not in check.TOOLS:
+        return {"error": said}
+    codes = ", ".join(map(_words, (line or {}).get("warnings") or []))
+    warning = (
+        f"{step(call.name, call.input)}: the result was too long, and its warnings are cut off"
+    )
+    return {
+        "error": said,
+        "certified": call.name != "run_sql",
+        "sources": _asked(call.input),
+        "warnings": [f"{warning}: {codes}." if codes else f"{warning}."],
+    }
+
+
+def _asked(given: dict[str, Any]) -> list[str]:
+    names = given.get("metrics") or [given[k] for k in ("metric", "experiment") if k in given]
+    return list(map(str, names if isinstance(names, list) else [names]))
+
+
 def result(call: ToolCall, log: list[dict[str, Any]]) -> dict[str, Any]:
     """One step with its result. `log` is the question's own query log: a comparison's SQL is only
     there. A line that is used is taken out.
@@ -130,16 +187,12 @@ def result(call: ToolCall, log: list[dict[str, Any]]) -> dict[str, Any]:
     )
     if line:
         log.remove(line)
-    try:
-        payload = json.loads(call.result)
-    except ValueError:
-        payload = {}
-    if not isinstance(payload, dict):
-        payload = {}
+    if call.result.startswith(CUT_OFF):
+        return shown | _too_long(call, line)
+    payload = _payload(call.result)
     if call.is_error:
-        error = payload.get("error") or {}
-        if call.result.startswith(CUT_OFF):
-            return shown | {"error": "The result was too long for Claude, so it isn't shown."}
+        error = payload.get("error")
+        error = error if isinstance(error, dict) else {}
         said = error.get("message") or call.result
         return shown | {"error": said, "held_back": error.get("code") in HELD_BACK}
     if call.name not in check.TOOLS:
@@ -151,7 +204,7 @@ def result(call: ToolCall, log: list[dict[str, Any]]) -> dict[str, Any]:
         "sources": _sources(source, payload.get("data_up_to") or {}),
         "warnings": [w["message"] for w in payload.get("warnings", [])],
         "tables": _tables(payload, call.input),
-        "cut": bool(payload.get("truncated")),
+        "notes": _notes(payload),
         "sql": sql,
         "no_sql": None if sql else "This result comes without its SQL.",
     }

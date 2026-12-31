@@ -8,6 +8,7 @@ const askButton = document.getElementById("ask");
 const stopButton = document.getElementById("stop");
 const notice = document.getElementById("notice");
 const answers = document.getElementById("answers");
+const spoken = document.getElementById("spoken"); // for a screen reader
 
 function add(parent, tag, text, name) {
   const made = document.createElement(tag);
@@ -32,9 +33,11 @@ function write(parent, nodes) {
 function shown(value) {
   if (value === null || value === undefined) return "–";
   if (typeof value !== "number") return String(value);
-  // A year is a number too: no separator below 10,000.
+  const size = Math.abs(value);
+  // Six digits that count below 1, so that nothing small becomes 0. Above it only the noise of
+  // floating point goes. A year is a number too: no separator below 10,000.
   return value.toLocaleString("en-US", {
-    maximumFractionDigits: Math.abs(value) < 1 ? 4 : 2, useGrouping: Math.abs(value) >= 10000,
+    maximumSignificantDigits: size < 1 ? 6 : 15, useGrouping: size >= 10000,
   });
 }
 
@@ -69,6 +72,7 @@ function step(parent, found, open) {
   box.open = open;
   add(box, "summary", found.words);
   if (found.error !== undefined) {
+    if (found.certified !== undefined) label(add(box, "p"), found.certified);
     add(box, "p", found.error);
     return;
   }
@@ -77,7 +81,7 @@ function step(parent, found, open) {
   line.append(`${found.sources.join(", ")} · ${found.seconds.toFixed(1)} s`);
   for (const one of found.warnings) add(box, "p", one, "care");
   for (const one of found.tables) table(box, one);
-  if (found.cut) add(box, "p", "There are more rows than these.", "quiet");
+  for (const one of found.notes) add(box, "p", one, "quiet");
   if (found.sql) {
     const sql = add(box, "details");
     add(sql, "summary", "SQL");
@@ -137,11 +141,14 @@ async function read(reply, card, progress) {
     for (const message of lines.map((line) => JSON.parse(line))) {
       if (message.type === "step") {
         add(progress, "li", message.words);
+        spoken.textContent = message.words;
       } else if (message.type === "stopped") {
         ended = true;
-        add(card, "p", "Stopped. What it used until then isn't known.", "care");
+        spoken.textContent = "Stopped.";
+        add(card, "p", `Stopped after ${message.seconds.toFixed(1)} s. What it used until then isn't known.`, "care");
       } else if (message.type === "answer") {
         ended = true;
+        spoken.textContent = "The answer is ready.";
         progress.remove();
         answer(card, message);
       }
@@ -161,7 +168,7 @@ form.addEventListener("submit", async (event) => {
   const card = document.createElement("article");
   add(card, "h2", asked);
   const state = add(card, "p", "Working…", "quiet");
-  state.setAttribute("role", "status");
+  state.setAttribute("aria-hidden", "true");
   const progress = add(card, "ol", undefined, "quiet");
   const clock = setInterval(() => {
     state.textContent = `Working… ${Math.round((Date.now() - began) / 1000)} s`;
@@ -181,6 +188,7 @@ form.addEventListener("submit", async (event) => {
     clearInterval(clock);
     state.remove();
     askButton.disabled = false;
+    if (document.activeElement === stopButton) question.focus();
     stopButton.hidden = true;
   }
 });

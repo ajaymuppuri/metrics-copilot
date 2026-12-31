@@ -14,10 +14,12 @@ import asyncio
 import datetime as dt
 import hmac
 import json
+import os
 import secrets
 import signal
 import sys
 import threading
+import time
 import uuid
 from collections.abc import Callable
 from dataclasses import replace
@@ -28,6 +30,7 @@ from typing import Any
 from agents.chat import USAGE
 from copilot import query_log
 from copilot import server as copilot
+from copilot.profile import users
 from evals.agent import run_question
 from evals.platform import ROOT, PlatformError, find
 from evals.transcript import Transcript
@@ -50,7 +53,8 @@ HEADERS = {
 }
 MAX_BODY = 20_000  # bytes
 SIGN_OF_LIFE = 1.0  # seconds between two looks whether the page is still open
-LOGS = ROOT / "data" / "web-queries"  # each question's own query log, until it is collected
+# Each question's own query log, until it is collected, in a folder for each running server.
+LOGS = ROOT / "data" / "web-queries"
 
 Emit = Callable[[dict[str, Any]], None]
 
@@ -63,6 +67,18 @@ def collect(folder: Path) -> None:
         for line in _lines(file):
             query_log.append(query_log.path(), line)
         file.unlink()
+
+
+def collect_ended(logs: Path) -> None:
+    """The same for servers that have ended. Another one may be running, for another user."""
+    for folder in logs.glob("*"):
+        try:
+            os.kill(int(folder.name), 0)
+        except ProcessLookupError:
+            collect(folder)
+            folder.rmdir()
+        except (ValueError, OSError):
+            continue  # not a server's folder, or its server runs
 
 
 def _lines(file: Path) -> list[dict[str, Any]]:
@@ -97,7 +113,7 @@ def used(transcript: Transcript, asked: dt.datetime) -> dict[str, Any]:
 class Asker:
     """Asks one question at a time, however many pages are open."""
 
-    def __init__(self, server: claude.Server, logs: Path = LOGS, usage: Path = USAGE) -> None:
+    def __init__(self, server: claude.Server, logs: Path, usage: Path = USAGE) -> None:
         self.server, self.logs, self.usage = server, logs, usage
         self.busy = threading.Lock()
         self.stopped = False  # also while there is nothing to cancel yet
@@ -121,7 +137,7 @@ class Asker:
             self.server, env=self.server.env | {query_log.VARIABLE: str(log.resolve())}
         )
         prefix = f"mcp__{server.name}__"
-        asked = dt.datetime.now(dt.UTC)
+        asked, began = dt.datetime.now(dt.UTC), time.monotonic()
 
         def on_event(event: dict[str, Any]) -> None:
             for words in view.live(event, prefix):
@@ -143,7 +159,7 @@ class Asker:
                 await asyncio.wait({task}, timeout=SIGN_OF_LIFE)
                 emit({"type": "alive"})
             if task.cancelled():
-                emit({"type": "stopped"})
+                emit({"type": "stopped", "seconds": time.monotonic() - began})
                 return
             transcript = task.result()
             if transcript.cost_usd is not None:
@@ -279,7 +295,10 @@ def main(deployment: Path, user: str) -> None:
         server = claude.Server(**copilot.command(deployment, find(deployment), user=user))
     except (claude.ClaudeError, PlatformError) as error:
         sys.exit(str(error))
-    page = Page(Asker(server))
+    if user and user not in users(deployment):
+        print(f"{user!r} is not in {deployment / 'users.yaml'}, so it asks without a team.")
+    collect_ended(LOGS)
+    page = Page(Asker(server, LOGS / str(os.getpid())))
     print(claude.USES_PLAN)
     print(f"Open {page.address}\nOnly this computer can. Ctrl-C ends it.", flush=True)
     for name in (signal.SIGTERM, signal.SIGHUP):
