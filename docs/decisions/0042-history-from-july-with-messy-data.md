@@ -59,7 +59,7 @@ In the generator's code and its tests in metrics-platform, and here in this reco
 | Step | Where | What |
 |---|---|---|
 | 1 ([metrics-platform#92](https://github.com/ajaymuppuri/metrics-platform/issues/92)) | metrics-platform | The running business from 1 July, without any problem. **The smallest start** |
-| 2 ([metrics-platform#93](https://github.com/ajaymuppuri/metrics-platform/issues/93)) | metrics-platform | The two gaps, the reloads, the slow fall and the releases that do nothing, as a switch that is off by default |
+| 2 ([metrics-platform#93](https://github.com/ajaymuppuri/metrics-platform/issues/93)) | metrics-platform | The two gaps, the reloads, the slow fall and the releases that do nothing, each with a switch that is off by default |
 | 3 ([#125](https://github.com/ajaymuppuri/metrics-copilot/issues/125)) | Here | The two warnings, the new pin and switches, the changed evals and about ten new drafts |
 | 4 | Here | Ajay reviews the evals, then one measured run after a yes: the new baseline |
 
@@ -69,7 +69,7 @@ ARR ([metrics-platform#91](https://github.com/ajaymuppuri/metrics-platform/pull/
 
 ## What it changes
 
-- **The 36 approved evals:** the query and the expected behaviour stay, the numbers don't. Two need a change and Ajay's new approval on account of the data: `sql-subscription-history` names an account that would no longer exist, and `sql-chargeback-outcomes-early-november` would have only open chargebacks, so nothing to say on how they ended. The ones on revenue from 1 to 3 November need a check that the two definitions still differ enough to ask back. The five on the A/B test stay as they are. ARR alone touches two more: `mrr-november` and `sql-mrr-from-invoice-lines` need a `why` that names it, as ARR divided by 12 is then a likely wrong answer. It also changes the `why` of `sql-subscription-history`, which says there is no metric of subscriptions.
+- **The 36 approved evals:** the query and the expected behaviour stay, the numbers don't. Two need a change and Ajay's new approval on account of the data: `sql-subscription-history` names an account that would no longer exist, and `sql-chargeback-outcomes-early-november` would have only open chargebacks, so nothing to say on how they ended. The ones on revenue from 1 to 3 November need a check that the two definitions still differ enough to ask back. The five on the A/B test stay as they are. ARR alone touches two more: `mrr-november` and `sql-mrr-from-invoice-lines` need a `why` that names it, as ARR divided by 12 is then a likely wrong answer.
 - **The 11 drafts:** five have a wrong answer in the simulation. Net revenue in December no longer has 1 November to explain it. Purchases in total do fall. One week of Acme Americas is below its usual ones, which three drafts say doesn't happen. They are rewritten on the final data.
 - **Recorded runs** stay as history. The next run is a new baseline and not better or worse than an old one.
 - **Everyone's lake has to be deleted and built again** (`make lake-reset`, then `make lake`), Ajay's too. `make lake` should refuse a history that starts on another day than the lake: today it would build a lake with empty months and say nothing. The reset also deletes events of the experiments app that aren't kept elsewhere.
