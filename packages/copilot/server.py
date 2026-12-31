@@ -63,8 +63,8 @@ NAME = "metrics-copilot"
 NOBODY = Profile()
 # Whether Claude gets `run_sql`: it does if this isn't set, or is "on". Any other value turns it off.
 SQL_VARIABLE = "COPILOT_SQL"
-# The pieces that `get_context` leaves out, for an eval run (ADR-0044).
-OFF_VARIABLE = "COPILOT_CONTEXT_OFF"
+# Its argument is the pieces that `get_context` leaves out, for an eval run (ADR-0044).
+OFF_OPTION = "--context-off"
 # The error code of a call that never got an answer from the platform's server.
 UNAVAILABLE = "platform_unavailable"
 # How long the platform's server gets to answer one request, at startup and for a tool. Shorter than
@@ -817,7 +817,7 @@ def main(argv: list[str]) -> None:
     else:
         try:
             profile = resolve_profile(deployment)
-            off = pieces(os.environ.get(OFF_VARIABLE, ""))
+            off = pieces("".join(argv[2:]) if argv[1:2] == [OFF_OPTION] else "")
         except (ProfileError, ValueError) as error:
             sys.exit(str(error))
         asyncio.run(serve(deployment, profile, off))

@@ -13,8 +13,12 @@ Phase 3 asks which model to use ([ADR-0007](0007-model-choice.md)) and which con
 
 **`make eval CONTEXT_OFF=<piece>,...` leaves pieces out of `get_context`:** `adr`, `columns`, `dimensions`, `glossary`, `measures`, `movers` (the metrics that can move one) and `uncertified` (the names of metrics that aren't certified). The run records it. The report gives the median length of each tool's results.
 
-- **A piece is left out of the answer, not of the graph.** Without `measures`, a metric still finds its table. A breakdown's column goes with the breakdown.
-- **Only an eval run leaves something out.** `make eval` always sets the variable, so one in the shell changes nothing.
+- **A piece is left out of the answer, not of the graph.** Without `measures`, a metric still finds its table.
+- **What hangs on a piece changes with it,** so a run measures both together:
+  - Without `dimensions`, their columns go too, and another match can take a freed place.
+  - Without `glossary`, the metrics found only through a term go too, with what can move them.
+  - Without `uncertified`, a longer name can find the term inside it: "monthly recurring revenue" then finds `revenue`.
+- **Only an eval run leaves something out.** It is an argument of the server, which no other command gives, and not a variable that a shell could hold.
 
 ## Alternatives considered
 

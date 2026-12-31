@@ -59,17 +59,14 @@ def mcp_server(
     """
     if name == "platform":
         return platform_server(platform)
-    # As no user, with SQL and with `off` alone left out, so that the shell's COPILOT_ variables
-    # can't change an answer: Claude Code passes its environment on to the server.
+    # As no user and with SQL, so that the shell's COPILOT_ variables can't change an answer:
+    # Claude Code passes its environment on to the server.
     server = claude.Server(**copilot.command(deployment, platform, user=""))
     # Their queries go to a log of their own, unless the shell names one.
     log = os.environ.get(query_log.VARIABLE) or str(ROOT / "data" / "eval-queries.jsonl")
-    env = {
-        copilot.SQL_VARIABLE: "on",
-        copilot.OFF_VARIABLE: ",".join(off),
-        query_log.VARIABLE: log,
-    }
-    return replace(server, env=server.env | env)
+    env = {copilot.SQL_VARIABLE: "on", query_log.VARIABLE: log}
+    args = [*server.args, copilot.OFF_OPTION, ",".join(off)] if off else server.args
+    return replace(server, args=args, env=server.env | env)
 
 
 def as_user(server: claude.Server, user: str) -> claude.Server:

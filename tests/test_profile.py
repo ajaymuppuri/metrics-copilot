@@ -106,14 +106,19 @@ def test_make_mcp_config_passes_the_user_on(args, user):
 
 
 def test_only_the_eval_run_says_what_is_left_out(tmp_path, monkeypatch):
-    monkeypatch.setenv(copilot.OFF_VARIABLE, "adr")  # the shell's
+    served = []
+
+    async def serve(deployment, profile, off):
+        served.append(off)
+
+    monkeypatch.setattr(copilot, "serve", serve)
     platform = shop(tmp_path, "country")
-    assert mcp_server("copilot", tmp_path, platform).env[copilot.OFF_VARIABLE] == ""
-    off = mcp_server("copilot", tmp_path, platform, ("adr", "columns"))
-    assert off.env[copilot.OFF_VARIABLE] == "adr,columns"
+    for off in ((), ("adr", "columns")):
+        # The first argument is the server's file.
+        copilot.main(mcp_server("copilot", tmp_path, platform, off).args[1:])
+    assert [list(off) for off in served] == [[], ["adr", "columns"]]
 
 
-def test_an_unknown_piece_stops_the_server_at_its_start(tmp_path, monkeypatch):
-    monkeypatch.setenv(copilot.OFF_VARIABLE, "joy")
+def test_an_unknown_piece_stops_the_server_at_its_start(tmp_path):
     with pytest.raises(SystemExit, match="No such piece of context: joy"):
-        copilot.main([str(tmp_path)])
+        copilot.main([str(tmp_path), copilot.OFF_OPTION, "joy"])

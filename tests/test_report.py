@@ -512,3 +512,17 @@ def test_the_report_says_what_was_left_out_and_how_long_results_were():
     assert "Context left out: adr, columns." in text
     assert "| get_context | 2 | 0 | 0.00 | 200 | 1 |" in text
     assert "Context left out" not in markdown(run([result("x")]))
+
+
+def test_a_repeat_without_a_grade_is_named_beside_the_counts():
+    a = [result("x"), result("x", ERROR), result("y")]
+    text = side_by_side([run(a, "a", runs=2), run([result("x"), result("y")], "b")])
+    assert "| x | metric | 1/1, 1 error | 1/1 |" in text
+    assert "| y |" not in text
+
+
+def test_a_copied_run_is_refused(tmp_path):
+    for folder in ("a", "copy"):
+        write(run([result("x")], "a"), tmp_path / "evals" / "runs" / folder)
+    with pytest.raises(SystemExit, match="one is a copy"):
+        main(tmp_path, "", "", "a,copy")

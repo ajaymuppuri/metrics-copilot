@@ -649,9 +649,15 @@ def _passed(results: Sequence[Result]) -> bool:
     return all(map(passes, results))
 
 
+def _cell(results: Sequence[Result]) -> str:
+    """The counts, with the repeats that had no grade: they are why 1/1 isn't "every time"."""
+    errors = sum(r.correctness == Verdict.ERROR for r in results)
+    return _counts(results) + (f", {errors} error{'s' * (errors > 1)}" if errors else "")
+
+
 def _unsteady(evals: Mapping[str, Sequence[Result]], ids: Iterable[str]) -> list[str]:
     """The evals that passed in some of a run's repeats and not in others, with the counts."""
-    return [f"{id} ({_counts(evals[id])})" for id in ids if 0 < (_share(evals[id]) or 0) < 1]
+    return [f"{id} ({_cell(evals[id])})" for id in ids if 0 < (_share(evals[id]) or 0) < 1]
 
 
 def side_by_side(runs: Sequence[Run]) -> str:
@@ -721,7 +727,7 @@ def side_by_side(runs: Sequence[Run]) -> str:
     lines += _table(
         ("eval", "category", *grouped),
         (
-            (id, grouped[runs[0].name][id][0].category, *(_counts(e[id]) for e in grouped.values()))
+            (id, grouped[runs[0].name][id][0].category, *(_cell(e[id]) for e in grouped.values()))
             for id in differ
         ),
     )
@@ -746,6 +752,8 @@ def main(deployment: Path, a: str, b: str, names: str = "") -> None:
             sys.exit(f"No run {name!r} in {runs}. Runs: {', '.join(found) or 'none'}")
         except ValidationError as error:
             sys.exit(f"{runs / name / RESULTS} can't be read: {error}")
+    if len({run.name for run in loaded}) < len(loaded):
+        sys.exit("Two of these folders hold a run of the same name, so one is a copy.")
     print(side_by_side(loaded) if several else compare(*loaded), end="")
 
 
