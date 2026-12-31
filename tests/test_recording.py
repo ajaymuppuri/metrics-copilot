@@ -66,7 +66,7 @@ def test_each_step_is_recorded_with_its_text_calls_tokens_and_time(fake_claude):
             use("run_metric_query", {"metrics": ["net_revenue"]}, "toolu_4"),
             stop="tool_use",
         ),
-        {"sleep": 0.05},
+        {"sleep": 0.4},
         # Calls made together can end in any order.
         tool_result("toolu_4", [{"type": "text", "text": '{"rows":[]}'}]),
         tool_result("toolu_3", "unknown_metric", "downstream_error"),
@@ -92,7 +92,7 @@ def test_each_step_is_recorded_with_its_text_calls_tokens_and_time(fake_claude):
     assert calls[3].input == {"metrics": ["net_revenue"]}
     assert calls[3].result == '{"rows":[]}'
     # The unknown tool never reached the server.
-    assert calls[1].seconds == 0 and calls[2].seconds >= 0.04 and calls[3].seconds >= 0.04
+    assert calls[1].seconds == 0 and calls[2].seconds >= 0.2 and calls[3].seconds >= 0.2
     assert all(r.seconds > 0 for r in transcript.requests)
     printed = report(transcript)
     assert printed.startswith("Here it is.")

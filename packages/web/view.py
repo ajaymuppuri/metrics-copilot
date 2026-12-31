@@ -34,6 +34,7 @@ def _only(where: Any) -> str:
         return ""
     filters = where if isinstance(where, list) else [where]
     said = (FILTER.sub(lambda match: _words(match[1]), str(one)) for one in filters)
+    said = [f"({one})" if len(filters) > 1 else one for one in said]
     return f", only where {' and '.join(said)}"
 
 
@@ -156,7 +157,7 @@ def _too_long(call: ToolCall, line: dict[str, Any] | None) -> dict[str, Any]:
     """A result that Claude Code cut off. Claude got its start, so an answer can rest on it: what is
     known without the result is still said.
     """
-    said = "This result was too long for Claude, which got only its start. It isn't shown."
+    said = "This result was too long for Claude, which got its start at most. It isn't shown."
     if call.name not in check.TOOLS:
         return {"error": said}
     codes = ", ".join(map(_words, (line or {}).get("warnings") or []))

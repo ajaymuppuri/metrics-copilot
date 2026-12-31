@@ -22,6 +22,7 @@ import threading
 import time
 import uuid
 from collections.abc import Callable
+from contextlib import suppress
 from dataclasses import replace
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
@@ -66,7 +67,7 @@ def collect(folder: Path) -> None:
     for file in sorted(folder.glob("*.jsonl")):
         for line in _lines(file):
             query_log.append(query_log.path(), line)
-        file.unlink()
+        file.unlink(missing_ok=True)
 
 
 def collect_ended(logs: Path) -> None:
@@ -74,11 +75,14 @@ def collect_ended(logs: Path) -> None:
     for folder in logs.glob("*"):
         try:
             os.kill(int(folder.name), 0)
+            continue  # its server runs
         except ProcessLookupError:
-            collect(folder)
-            folder.rmdir()
+            pass
         except (ValueError, OSError):
-            continue  # not a server's folder, or its server runs
+            continue  # not a server's folder, or another user's process
+        collect(folder)
+        with suppress(OSError):  # something else is in it, or another start was faster
+            folder.rmdir()
 
 
 def _lines(file: Path) -> list[dict[str, Any]]:

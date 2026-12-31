@@ -345,8 +345,13 @@ def test_the_logs_of_an_ended_server_are_collected_and_a_running_ones_are_left(
     for name in (str(ended.pid), str(os.getpid())):
         (tmp_path / "web" / name).mkdir(parents=True)
         (tmp_path / "web" / name / "q.jsonl").write_text(json.dumps({"of": name}) + "\n")
+    (tmp_path / "web" / str(ended.pid) / ".DS_Store").touch()  # as Finder does
+    collect_ended(tmp_path / "web")
     collect_ended(tmp_path / "web")
     assert lines(tmp_path / "queries.jsonl") == [{"of": str(ended.pid)}]
+    assert (tmp_path / "web" / str(os.getpid()) / "q.jsonl").exists()
+    (tmp_path / "web" / str(ended.pid) / ".DS_Store").unlink()
+    collect_ended(tmp_path / "web")
     assert [folder.name for folder in (tmp_path / "web").iterdir()] == [str(os.getpid())]
 
 
@@ -485,8 +490,8 @@ def test_a_filter_is_said_in_the_step():
     given = {"metrics": ["net_revenue"], "where": where, "start": "2026-11-01"}
     words = view.step("run_metric_query", given)
     assert words == (
-        "Queries net revenue, 2026-11-01 to today, only where revenue org name = "
-        "'Acme Europe GmbH' and x > '1'"
+        "Queries net revenue, 2026-11-01 to today, only where (revenue org name = "
+        "'Acme Europe GmbH') and (x > '1')"
     )
     assert view.step("compare_periods", {"metric": "m", "where": "a = 1"}).endswith("where a = 1")
 
