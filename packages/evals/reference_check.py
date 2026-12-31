@@ -84,7 +84,7 @@ def _changes_nothing(query: MetricsQuery, filtered: dict, unfiltered: dict) -> b
 def check(platform: Platform, evals: Sequence[Eval]) -> Report:
     """Check the evals that have a reference, with one call into the platform."""
     evals = [e for e in evals if e.reference]
-    queries = [query for e in evals for wanted in e.reference for query in _queries(wanted)]
+    queries = [query for e in evals for wanted in e.references for query in _queries(wanted)]
     metrics, results = reference.run(platform, queries)
     results = iter(results)
     report = Report()
@@ -93,10 +93,10 @@ def check(platform: Platform, evals: Sequence[Eval]) -> Report:
             report.rules[e.id] = e.reference[0].rule
             continue
         problems, warnings = [], []
-        for number, wanted in enumerate(e.reference, 1):
+        for number, wanted in enumerate(e.references, 1):
             ran = _queries(wanted)
             found = list(islice(results, len(ran)))
-            which = f"query {number}: " if len(e.reference) > 1 else ""
+            which = f"query {number}: " if len(e.references) > 1 else ""
             if problem := _problem(wanted, ran, found, metrics):
                 problems.append(which + problem)
             elif wanted.kind == Kind.METRICS and wanted.where and _changes_nothing(wanted, *found):

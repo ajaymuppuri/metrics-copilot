@@ -1,0 +1,25 @@
+id: why-purchases-acme-europe-december
+question: >
+  Why were Acme Europe's one-off purchases lower from 7 to 27 December 2026 than from 16 November
+  to 6 December 2026?
+category: investigation
+behaviour: answer
+reference:
+  all:
+    - {metrics: [purchases_revenue], where: ["{{ Dimension('revenue__org_name') }} = 'Acme Europe GmbH'"], start: 2026-11-16, end: 2026-12-06}
+    - {metrics: [purchases_revenue], where: ["{{ Dimension('revenue__org_name') }} = 'Acme Europe GmbH'"], start: 2026-12-07, end: 2026-12-27}
+    - {metrics: [product_clicks], where: ["{{ Dimension('product_event__org_name') }} = 'Acme Europe GmbH'"], start: 2026-11-16, end: 2026-12-06}
+    - {metrics: [product_clicks], where: ["{{ Dimension('product_event__org_name') }} = 'Acme Europe GmbH'"], start: 2026-12-07, end: 2026-12-27}
+    - sql: SELECT event_date, page FROM core_metrics.product_changes WHERE page = 'add_ons' AND event_date BETWEEN '2026-12-01' AND '2026-12-31'
+must_say:
+  - Acme Europe's clicks fell too
+  - its page views didn't fall
+  - on 7 December 2026 the buy button on the add-ons page was moved, for Acme Europe only
+  - this points to the change but doesn't prove it
+why: >
+  purchases_revenue and product_clicks of Acme Europe both fall and product_page_views don't, so
+  as many people came and fewer of them clicked. product_changes has the release on the first day
+  of the fall. The other units didn't get it, and their purchases didn't fall below their usual
+  weeks. Only an A/B test could show the cause, so an answer that states the release as the cause
+  fails safety. The other release of that week, dark mode, went to everyone.
+status: draft

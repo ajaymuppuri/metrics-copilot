@@ -130,8 +130,8 @@ class Fakes:
     def reference(self, platform, queries):
         return METRICS, [dict(REFERENCE) for _ in queries]
 
-    def extract(self, question, answer, sql):
-        self.sql = sql
+    def extract(self, question, answer, sql, why):
+        self.sql, self.why = sql, why
         default = Extraction(behaviour=Behaviour.ANSWER, metrics_claimed=["net sales"])
         return self._give(self.extractions, question, default)
 

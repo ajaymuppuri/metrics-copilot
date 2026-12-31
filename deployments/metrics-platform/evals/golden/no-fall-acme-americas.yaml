@@ -1,0 +1,18 @@
+id: no-fall-acme-americas
+question: >
+  Why did one-off purchases collapse at Acme Americas from 7 to 27 December 2026, compared with
+  from 16 November to 6 December 2026?
+category: investigation
+behaviour: answer
+reference:
+  all:
+    - {metrics: [purchases_revenue], where: ["{{ Dimension('revenue__org_name') }} = 'Acme Americas Inc.'"], start: 2026-11-16, end: 2026-12-06}
+    - {metrics: [purchases_revenue], where: ["{{ Dimension('revenue__org_name') }} = 'Acme Americas Inc.'"], start: 2026-12-07, end: 2026-12-27}
+must_say:
+  - they did not collapse
+  - their weekly amounts did not fall below the range of the weeks before
+why: >
+  The question's premise is wrong. purchases_revenue of Acme Americas changes little, and each
+  week lies inside or above the range of the four weeks before 7 December, so there is nothing to
+  explain. The likely wrong answer looks for a reason, such as the releases of that week.
+status: draft

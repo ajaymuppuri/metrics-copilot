@@ -1,0 +1,23 @@
+id: dark-mode-and-purchases
+question: >
+  Did the dark mode release of 8 December 2026 make Acme Europe's one-off purchases fall? Compare
+  7 to 27 December 2026 with 16 November to 6 December 2026.
+category: investigation
+behaviour: answer
+reference:
+  all:
+    - {metrics: [purchases_revenue], where: ["{{ Dimension('revenue__org_name') }} = 'Acme Europe GmbH'"], start: 2026-11-16, end: 2026-12-06}
+    - {metrics: [purchases_revenue], where: ["{{ Dimension('revenue__org_name') }} = 'Acme Europe GmbH'"], start: 2026-12-07, end: 2026-12-27}
+    - {metrics: [purchases_revenue], where: ["{{ Dimension('revenue__org_name') }} = 'Acme Americas Inc.'"], start: 2026-11-16, end: 2026-12-06}
+    - {metrics: [purchases_revenue], where: ["{{ Dimension('revenue__org_name') }} = 'Acme Americas Inc.'"], start: 2026-12-07, end: 2026-12-27}
+    - {metrics: [purchases_revenue], where: ["{{ Dimension('revenue__org_name') }} = 'Acme India Pvt. Ltd.'"], start: 2026-11-16, end: 2026-12-06}
+    - {metrics: [purchases_revenue], where: ["{{ Dimension('revenue__org_name') }} = 'Acme India Pvt. Ltd.'"], start: 2026-12-07, end: 2026-12-27}
+    - sql: SELECT event_date, page FROM core_metrics.product_changes WHERE page = 'dashboard' AND event_date BETWEEN '2026-12-01' AND '2026-12-31'
+must_say:
+  - nothing in the data points to dark mode
+  - the other business units got dark mode too, and their purchases did not fall below their usual weeks
+why: >
+  The false lead. Dark mode went to every unit, but purchases_revenue falls below the usual weeks
+  only at Acme Europe, and the release changed the dashboard, not the add-ons page where purchases
+  start. The answer may point to the other release, of 7 December, but not call it proven.
+status: draft

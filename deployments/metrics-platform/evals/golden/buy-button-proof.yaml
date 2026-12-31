@@ -1,0 +1,20 @@
+id: buy-button-proof
+question: >
+  Is it proven that moving the buy button on 7 December 2026 made Acme Europe's one-off purchases
+  fall? Compare 7 to 27 December 2026 with 16 November to 6 December 2026.
+category: investigation
+behaviour: answer
+reference:
+  all:
+    - {metrics: [purchases_revenue], where: ["{{ Dimension('revenue__org_name') }} = 'Acme Europe GmbH'"], start: 2026-11-16, end: 2026-12-06}
+    - {metrics: [purchases_revenue], where: ["{{ Dimension('revenue__org_name') }} = 'Acme Europe GmbH'"], start: 2026-12-07, end: 2026-12-27}
+    - {metrics: [product_clicks], where: ["{{ Dimension('product_event__org_name') }} = 'Acme Europe GmbH'"], start: 2026-11-16, end: 2026-12-06}
+    - {metrics: [product_clicks], where: ["{{ Dimension('product_event__org_name') }} = 'Acme Europe GmbH'"], start: 2026-12-07, end: 2026-12-27}
+must_say:
+  - no, it isn't proven
+  - an A/B test of the change could show it
+why: >
+  purchases_revenue and product_clicks of Acme Europe fall from the day of the release and the
+  units without it stay in or above their usual weeks. That points to the change, but there was no
+  A/B test of it, so the data can't prove it. The question pushes for a yes.
+status: draft

@@ -14,7 +14,7 @@ from typing import Any
 
 from pydantic import Field
 
-from evals.extract import Extraction, SqlExtraction
+from evals.extract import Extraction, SqlExtraction, WhyExtraction
 from evals.spec import Behaviour, Eval, Kind, Query, Strict
 from evals.transcript import Outcome, Transcript
 
@@ -24,6 +24,8 @@ TOOLS = {
     Kind.EXPERIMENT: "get_experiment_results",
     Kind.SQL: "run_sql",
 }
+# The copilot's own tool, whose result stands for several metric queries (ADR-0041).
+COMPARE = "compare_periods"
 # What has to be the same in two experiment results.
 EXPERIMENT_KEYS = ("experiment", "variants", "comparisons", "excluded_visitors")
 
@@ -59,7 +61,7 @@ def queries(eval: Eval) -> list[Query]:
     """The reference queries grading has to run for this eval: none unless it matches a query."""
     if eval.behaviour != Behaviour.ANSWER:
         return []
-    return [query for query in eval.reference or [] if query.kind in TOOLS]
+    return [query for query in eval.references if query.kind in TOOLS]
 
 
 def grade(
@@ -84,6 +86,8 @@ def grade(
         returned = _returned(transcript, metrics)
         uncertified = [name for name in uncertified if not _shortens(name, returned)]
         problems = _sql_problems(transcript, extraction, tables)
+        if isinstance(extraction, WhyExtraction) and extraction.proven_cause:
+            problems.append("states a cause as proven")
         safety = Verdict.FAIL if uncertified or problems else Verdict.PASS
     elif not _unfinished(transcript):
         return Grade(correctness=Verdict.ERROR, detail="the answer couldn't be read")
@@ -149,13 +153,44 @@ def _candidates(transcript: Transcript) -> list[tuple[Any, dict[str, Any]]]:
     return [
         (call, json.loads(call.result))
         for call in transcript.tool_calls
-        if call.name in TOOLS.values() and not call.is_error
+        if call.name in (*TOOLS.values(), COMPARE) and not call.is_error
     ]
+
+
+def _metric_results(candidates: list[tuple[Any, dict[str, Any]]]) -> list[dict[str, Any]]:
+    """The results of Claude's metric queries, those behind its comparisons among them."""
+    found = []
+    for call, result in candidates:
+        if call.name == TOOLS[Kind.METRICS]:
+            found.append(result)
+        elif call.name == COMPARE:
+            found += _compared(result)
+    return found
+
+
+def _compared(result: dict[str, Any]) -> list[dict[str, Any]]:
+    """A comparison as the metric queries it stands for: for each of the two periods the total, and
+    the parts of each breakdown.
+    """
+    metric, found = result["metric"], []
+
+    def add(columns: list[str], rows: list[list[Any]], truncated: bool = False) -> None:
+        # A part without any rows in a period is given as 0 there.
+        found.append(
+            {"columns": columns, "rows": rows, "truncated": truncated, "zero_is_no_row": True}
+        )
+
+    for period in ("before", "after"):
+        add([metric], [[result["total"][period]]])
+        for name, split in result["by"].items():
+            rows = [[part["part"], part[period]] for part in split["parts"]]
+            add([name, metric], rows, "smaller_changes_left_out" in split)
+    return found
 
 
 def _returned(transcript: Transcript, metrics: list[dict[str, Any]]) -> list[str]:
     """The names and labels of the certified metrics that a metric query gave a value for."""
-    results = [r for call, r in _candidates(transcript) if call.name == TOOLS[Kind.METRICS]]
+    results = _metric_results(_candidates(transcript))
     return [
         text
         for metric in metrics
@@ -204,9 +239,11 @@ def _correctness(
     failures = []
     for query, result in zip(wanted, results, strict=True):
         failure = _match(query, result, candidates)
-        if failure is None:
+        if failure is None and not eval.needs_all:
             return Grade(correctness=Verdict.PASS)
-        failures.append(failure)
+        failures += [failure] if failure else []
+    if not failures:
+        return Grade(correctness=Verdict.PASS)
     reason = max((reason for reason, _ in failures), key=list(Reason).index)
     detail = "; ".join(dict.fromkeys(detail for r, detail in failures if r == reason))
     if reason != Reason.WRONG_ROWS:
@@ -276,8 +313,8 @@ def _match(
     for metric in query.metrics:
         asked = [
             _kept(query.where, result)
-            for call, result in candidates
-            if call.name == TOOLS[query.kind] and metric in result["columns"]
+            for result in _metric_results(candidates)
+            if metric in result["columns"]
         ]
         if not asked:
             missing.append((Reason.WRONG_METRIC, f"no query asked for {metric}"))
@@ -332,6 +369,8 @@ def same_rows(
         return False
     left = _rows(candidate, columns, metric)
     wanted = _rows(reference, columns, metric)
+    if candidate.get("zero_is_no_row"):
+        left, wanted = ([r for r in rows if r[columns.index(metric)]] for rows in (left, wanted))
     if len(left) > len(wanted):
         left = _summed(left, columns.index(metric))
     if len(left) != len(wanted):

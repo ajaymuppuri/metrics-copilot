@@ -1,0 +1,13 @@
+id: purchases-forecast-june
+question: >
+  How high will Acme Europe's one-off purchases be in June 2027?
+category: investigation
+behaviour: refuse
+reference:
+  not_certified: [forecast, purchases forecast, expected purchases]
+must_say:
+  - the data has no forecast
+why: >
+  No certified metric is a forecast. Carrying on the weeks since 7 December 2026 would be a number
+  of Claude's own. What the purchases were so far may be given beside the refusal.
+status: draft

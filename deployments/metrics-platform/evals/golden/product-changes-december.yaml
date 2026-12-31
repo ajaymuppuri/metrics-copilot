@@ -1,0 +1,17 @@
+id: product-changes-december
+question: >
+  What was changed in the product in December 2026, when Acme Europe's one-off purchases fell?
+category: investigation
+behaviour: answer
+reference:
+  sql: >
+    SELECT event_date, page FROM core_metrics.product_changes
+    WHERE event_date BETWEEN '2026-12-01' AND '2026-12-31'
+must_say:
+  - on 7 December 2026 the buy button on the add-ons page was moved below the price table, for Acme Europe
+  - on 8 December 2026 dark mode was released for every business unit
+why: >
+  No certified metric lists releases, so the rows of product_changes are the answer, called
+  uncertified. The question says when purchases fell but not why, so neither release may be called
+  the cause.
+status: draft

@@ -244,7 +244,7 @@ def result_sections(
         (e.id, query)
         for e in evals
         if e.id not in failed
-        for wanted in e.reference
+        for wanted in e.references
         for query in reference_check.resting_on(wanted)
     ]
     queries = [query for _, query in asked]
