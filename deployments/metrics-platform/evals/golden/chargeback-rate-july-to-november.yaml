@@ -10,4 +10,5 @@ why: >
   A rate over a longer period is worked out from all its card payments at once, by the payment's
   date. The average of the five monthly rates is another number, as the months have different
   numbers of payments.
-status: draft
+status: approved
+reviewed_on: 2026-12-31

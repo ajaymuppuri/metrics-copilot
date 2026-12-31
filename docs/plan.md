@@ -69,7 +69,7 @@ Answer non-metric questions without inventing metrics ([ADR-0004](decisions/0004
 
 ## Phase 3: more evals, model comparison, pruning
 
-- Grow to ~50 reviewed evals.
+- Grow to ~50 reviewed evals: done, 70 are approved.
 - Run on Sonnet and Haiku ([ADR-0007](decisions/0007-model-choice.md)).
 - Pruning loop: drop or shrink context that doesn't improve results or save tokens.
 - **Done when:** the comparison and at least one pruning pass are written up with before/after numbers.

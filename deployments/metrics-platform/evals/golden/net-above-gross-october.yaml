@@ -11,4 +11,5 @@ must_say:
 why: >
   Gross billed revenue is what subscriptions were invoiced. Net revenue also has one-off purchases,
   which were larger in October than all discounts, credits, refunds and lost chargebacks together.
-status: draft
+status: approved
+reviewed_on: 2026-12-31

@@ -17,4 +17,5 @@ why: >
   them as excluded. The certified metric split by visitor also names them, but describe_metric
   doesn't offer that split. Listing all visitors, or those
   who didn't start a trial, would be wrong.
-status: draft
+status: approved
+reviewed_on: 2026-12-31

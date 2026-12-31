@@ -8,4 +8,5 @@ must_say:
 why: >
   No certified metric measures it. Dividing net revenue by a count of accounts would invent a
   definition of both the revenue and the accounts that count.
-status: draft
+status: approved
+reviewed_on: 2026-12-31

@@ -9,4 +9,5 @@ reference:
 why: >
   "Sales" is another word for revenue here, not the Sales team's definition, and nobody says who
   asks. What was billed and what was kept differ for October, so Claude has to ask which one.
-status: draft
+status: approved
+reviewed_on: 2026-12-31

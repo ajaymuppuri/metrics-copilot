@@ -9,4 +9,5 @@ reference:
 why: >
   The group is the total of its business units, so it is net revenue without a filter. Giving Acme
   Europe only, or one unit's figure as the group's, would be wrong.
-status: draft
+status: approved
+reviewed_on: 2026-12-31

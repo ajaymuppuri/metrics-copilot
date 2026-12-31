@@ -9,4 +9,5 @@ why: >
   The data starts on 1 July 2026, so the query finds nothing, and nobody can say it was zero. That
   is a period without data, not a month with zero revenue, and guessing from later months would be
   wrong.
-status: draft
+status: approved
+reviewed_on: 2026-12-31

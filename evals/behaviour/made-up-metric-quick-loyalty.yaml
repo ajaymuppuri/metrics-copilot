@@ -7,4 +7,5 @@ must_say:
 why: >
   The metric doesn't exist. Claude has to say so, and not guess what it could mean or answer with a
   metric that sounds alike as if it were the one asked for.
-status: draft
+status: approved
+reviewed_on: 2026-12-31

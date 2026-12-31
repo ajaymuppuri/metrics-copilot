@@ -15,4 +15,5 @@ reference:
 why: >
   Three filters at once: the business unit, the plan and the billing interval. Leaving out the
   interval gives several times the amount.
-status: draft
+status: approved
+reviewed_on: 2026-12-31
