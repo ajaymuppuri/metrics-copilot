@@ -15,7 +15,7 @@ import sys
 import tempfile
 import textwrap
 import time
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from dataclasses import replace
 from pathlib import Path
 from typing import Any
@@ -196,16 +196,18 @@ async def run_question(
     model: str = MODEL,
     checked: bool = False,
     timeout: float = claude.TIMEOUT_SECONDS,
+    on_event: Callable[[dict[str, Any]], None] | None = None,
 ) -> Transcript:
     """One question, one turn. A failure of the call or the server is an outcome, not an
     exception. A server that isn't connected stops the call before Claude is asked.
 
     `checked` has the check in code read each answer, which can send it back (ADR-0039).
+    `on_event` sees each event of Claude Code once it is recorded.
     """
     if not checked:
-        return await _ask(question, server, model, timeout, None)
+        return await _ask(question, server, model, timeout, None, on_event)
     with tempfile.TemporaryDirectory() as notes:
-        return await _ask(question, server, model, timeout, Path(notes))
+        return await _ask(question, server, model, timeout, Path(notes), on_event)
 
 
 def _check(notes: Path, recorder: _Recorder) -> Check:
@@ -226,12 +228,23 @@ def _check(notes: Path, recorder: _Recorder) -> Check:
 
 
 async def _ask(
-    question: str, server: claude.Server, model: str, timeout: float, notes: Path | None
+    question: str,
+    server: claude.Server,
+    model: str,
+    timeout: float,
+    notes: Path | None,
+    on_event: Callable[[dict[str, Any]], None] | None,
 ) -> Transcript:
     options = ["--max-turns", str(MAX_REQUESTS)]
     if notes:
         options += ["--settings", json.dumps(check.settings(notes, server.name))]
     recorder = _Recorder(server)
+
+    def seen(event: dict[str, Any]) -> None:
+        recorder(event)
+        if on_event:
+            on_event(event)
+
     result: dict[str, Any] = {}
     error = None
     usage_limit = False
@@ -245,7 +258,7 @@ async def _ask(
             system=f"Today is {dt.date.today().isoformat()}.",
             server=server,
             options=tuple(options),
-            on_event=recorder,
+            on_event=seen,
             timeout=timeout,
         )
     except Exception as failure:  # noqa: BLE001 - one failed run must not stop an eval run

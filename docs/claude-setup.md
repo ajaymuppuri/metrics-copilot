@@ -123,6 +123,26 @@ The numbers are Claude Code's telemetry, sent to `make chat` on this machine onl
 
 **A chat doesn't stop at your plan's limit.** With usage credits turned on in claude.ai, Claude goes on and bills them ([ADR-0023](decisions/0023-evals-on-the-plan.md)); an eval run stops. Turn them off if you never want that. The status line shows how full the limits are.
 
+## A web page of your own
+
+```bash
+make web                       # prints an address that only this computer can open; Ctrl-C ends it
+make web USER_ID=finance-user  # asks as that user
+```
+
+A page with one question at a time ([ADR-0045](decisions/0045-own-web-page.md)). Claude Code answers on your Claude plan, signed in by you, with the copilot's tools and the check of `SETUP=checked`. The page shows:
+
+- the steps while Claude works, then the answer once the check has passed it, or that it didn't pass;
+- from the results and not from Claude's text: **certified** or **uncertified**, the metrics and tables, how recent the data is, every warning, and a number that was held back;
+- each query's result as a table, with its SQL. An A/B test has no SQL;
+- the time, tokens and cost at API prices, which isn't what your plan is charged.
+
+Each question stands on its own: when Claude asks back, ask again with the answer in the question. Stop ends Claude, and so does closing the page. Nothing of the conversation is kept.
+
+It writes the same files as `make chat`: a line of numbers per question in `data/usage.jsonl`, with `plan` null, as Claude Code gives the limits only in a terminal, and each query in the [query log](#the-query-log). A stopped question is only in the query log: what it used isn't known. Unlike a chat, the page stops at your plan's limit, and when Claude Code would go on with paid credits. What was sent by then may be billed.
+
+The address holds a key that is new on each start, so an old one stops working. Don't share it, and don't put the page behind a public address: Claude's terms allow your own sign-in, not answering others through your plan.
+
 ## Troubleshooting
 
 | Symptom | Fix |
