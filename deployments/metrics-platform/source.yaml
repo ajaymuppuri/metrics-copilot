@@ -2,17 +2,17 @@
 # else.
 repo: https://github.com/ajaymuppuri/metrics-platform
 branch: main
-commit: ae4580138f84ebf42f6ad1db4441ab44e492a17a
+commit: 473941360fded03f0c79fbb3f6ffe0b0e5b93054
 # The checkout whose lake we connect to, relative to this repo's root (METRICS_PLATFORM_DIR=<path>
 # overrides it), and the folder in it where metrics-platform keeps its lake.
 path: ../metrics-platform
 lake: data
 # Make variables `make platform` passes to metrics-platform's `make lake`. EXPERIMENTS=sample adds
-# its hand-worked experiment, which the experiment evals ask about. STORY=add_ons adds product
-# releases, which the investigation evals ask about (ADR-0040).
+# its hand-worked experiment, which the experiment evals ask about. STORY=all adds product
+# releases and problems in the data, which the investigation evals ask about (ADR-0040, ADR-0042).
 lake_vars:
   EXPERIMENTS: sample
-  STORY: add_ons
+  STORY: all
 # The only tables Claude may read (ADR-0005, ADR-0040).
 tables:
   - core_metrics.revenue_events
@@ -20,12 +20,52 @@ tables:
   - core_metrics.experiment_visitors
   - core_metrics.product_events
   - core_metrics.product_changes
+# Tables that only certified metrics read, never SQL: ARR's holds single subscriptions (ADR-0043).
+metric_tables:
+  - core_metrics.subscription_days
 # The copilot warns when a table's latest day is more than this many days ago (ADR-0036). Only for
 # tables that get rows every day: an A/B test that has ended gets no new visitors.
 stale_after_days:
   core_metrics.revenue_events: 2
   core_metrics.daily_revenue: 2
   core_metrics.product_events: 2
+  core_metrics.subscription_days: 2
 # The table where metrics-platform keeps the results of its data checks (its ADR-0013). A number
 # from a table that failed one is held back (ADR-0037).
 check_results: checks.test_results
+# Kinds of rows that come nearly every day (ADR-0043). If one has none for three days in a row, and
+# is never without for as long otherwise, the copilot warns that they are probably missing. That is
+# looked at in total and for each `part`, in the first of `tables`. `metrics` are those that count
+# these rows. Refunds, credits and chargebacks aren't here: they don't come every day.
+daily_rows:
+  - name: one-off purchases
+    tables: [core_metrics.revenue_events, core_metrics.daily_revenue]
+    rows: event_type = 'purchase'
+    day: event_date
+    part: org_name
+    metrics: [purchases_revenue, net_revenue]
+  - name: invoice lines
+    tables: [core_metrics.revenue_events, core_metrics.daily_revenue]
+    rows: event_type = 'invoice_line'
+    day: event_date
+    part: org_name
+    metrics: [gross_billed_revenue, net_revenue]
+  - name: clicks
+    tables: [core_metrics.product_events]
+    rows: event_type = 'click'
+    day: event_date
+    part: org_name
+    metrics: [product_clicks]
+  - name: page views
+    tables: [core_metrics.product_events]
+    rows: event_type = 'page_view'
+    day: event_date
+    part: org_name
+    metrics: [product_page_views]
+# Days from which a metric counts something else (ADR-0043), as product_changes says it. The copilot
+# warns when a period has days from before and after.
+counting_changes:
+  - since: 2026-09-01
+    what: page views also count automatic reloads of the dashboard. Views of the add-ons page aren't affected.
+    tables: [core_metrics.product_events]
+    metrics: [product_page_views]

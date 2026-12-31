@@ -36,6 +36,6 @@ Code checks every result of `run_metric_query`, `get_experiment_results` and `ru
 
 - A wrong number still gets through: nothing here can notice it.
 - For `run_sql` the period is in the query's text, and for a metric query it can be in `where`. There the period checks don't apply (days given both in `where` and as `start` and `end` can get `more_days_than_asked` without need), and `day_not_over` and `data_is_old` come even when the question is about earlier days only. Claude may then leave them out, as with `cut_off` when somebody asked for the top few.
-- A day in the middle that was never loaded isn't noticed.
+- A day in the middle that was never loaded isn't noticed. Since [ADR-0043](0043-missing-days-and-changed-counts.md), three in a row are.
 - One small query more when a date is given, about a tenth of a second.
 - That Claude says the warnings is asked in text only.

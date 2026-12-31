@@ -46,3 +46,4 @@ One file per decision: context, the decision, the alternatives considered, and c
 | [0040](0040-linking-product-to-revenue.md) | Link product use to revenue, so Claude can look for why a number moved | Accepted |
 | [0041](0041-grading-investigations.md) | An investigation is graded on all its queries, and may not call a cause proven | Accepted |
 | [0042](0042-history-from-july-with-messy-data.md) | Test data from July 2026, with problems whose true answer is known | Accepted |
+| [0043](0043-missing-days-and-changed-counts.md) | Warn about missing days and changed counts, and answer ARR without opening its table | Accepted |

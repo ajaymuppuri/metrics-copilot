@@ -77,9 +77,11 @@ def _fields(value: dict[str, Any], prefix: str = "") -> dict[str, Any]:
 
 
 def lake_columns(platform: Platform) -> set[str]:
-    """The columns of the tables Claude may read, as layer.table.column."""
+    """The columns of the tables Claude may read, directly or through a metric, as
+    layer.table.column."""
     columns = {row[0] for row in platform.run(COLUMNS)}
-    return {column for column in columns if column.rsplit(".", 1)[0] in platform.tables}
+    tables = (*platform.tables, *platform.metric_tables)
+    return {column for column in columns if column.rsplit(".", 1)[0] in tables}
 
 
 def definitions(target: Path, columns: set[str]) -> Definitions:

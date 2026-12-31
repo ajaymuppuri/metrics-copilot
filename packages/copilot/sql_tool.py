@@ -8,14 +8,14 @@ its settings locked.
 import datetime as dt
 import json
 import threading
-from collections.abc import Callable
+from collections.abc import Callable, Iterable
 from decimal import Decimal
 from pathlib import Path
 from typing import Any
 
 import duckdb
 
-from copilot import verdicts
+from copilot import gaps, verdicts
 from copilot.sql_guard import CATALOG, SqlError, check
 
 ROWS = 200
@@ -32,11 +32,13 @@ def run_sql(
     tables: dict[str, dict],
     started: Callable[[str], None] | None = None,
     check_results: str | None = None,
+    daily_rows: Iterable[dict] = (),
 ) -> dict:
     """The rows `sql` gives, of the lake in `data_dir`. `tables` has the `columns` of each table
     that may be read, with their descriptions. Raises SqlError. `started` is told DuckDB's version
     right before it runs `sql`, and never if it doesn't. With `check_results`, the table that has
     them, a table that failed one is refused, and `unchecked` lists the table if nobody checked it.
+    `gaps` has those of the table, by `daily_rows` (`copilot.gaps`).
     """
     table, read = check(sql, {name: table["columns"] for name, table in tables.items()})
     con = connect(data_dir)
@@ -60,6 +62,10 @@ def run_sql(
             failed, unchecked = verdicts.read(con, check_results, [table])
         if failed:
             raise SqlError(verdicts.FAILED, verdicts.refusal(failed))
+        try:
+            missing = gaps.read(con, daily_rows, table=table)
+        except duckdb.Error as error:
+            missing = str(error)  # it only warns, so the rows are given all the same
         if started:
             started(con.execute("SELECT version()").fetchone()[0])
         cursor = con.execute(sql)
@@ -90,6 +96,7 @@ def run_sql(
         "columns": columns,
         "rows": shown,
         "truncated": len(rows) > len(shown),
+        "gaps": missing,
     } | ({"unchecked": unchecked} if check_results else {})
 
 

@@ -175,7 +175,9 @@ def ask(monkeypatch):
     monkeypatch.setattr(copilot, "certified_metrics", lambda: CERTIFIED)
 
     def ask(session=None, ran=None, **arguments):
-        there = SimpleNamespace(stale_after={}, check_results=None)
+        there = SimpleNamespace(
+            stale_after={}, check_results=None, daily_rows=(), counting_changes=()
+        )
         result = asyncio.run(
             copilot.compare_periods(session or Session(), {"metric": "m"} | arguments, there, ran)
         )

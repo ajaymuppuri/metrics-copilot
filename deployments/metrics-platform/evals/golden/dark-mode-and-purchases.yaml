@@ -10,14 +10,13 @@ reference:
     - {metrics: [purchases_revenue], where: ["{{ Dimension('revenue__org_name') }} = 'Acme Europe GmbH'"], start: 2026-12-07, end: 2026-12-27}
     - {metrics: [purchases_revenue], where: ["{{ Dimension('revenue__org_name') }} = 'Acme Americas Inc.'"], start: 2026-11-16, end: 2026-12-06}
     - {metrics: [purchases_revenue], where: ["{{ Dimension('revenue__org_name') }} = 'Acme Americas Inc.'"], start: 2026-12-07, end: 2026-12-27}
-    - {metrics: [purchases_revenue], where: ["{{ Dimension('revenue__org_name') }} = 'Acme India Pvt. Ltd.'"], start: 2026-11-16, end: 2026-12-06}
-    - {metrics: [purchases_revenue], where: ["{{ Dimension('revenue__org_name') }} = 'Acme India Pvt. Ltd.'"], start: 2026-12-07, end: 2026-12-27}
     - sql: SELECT event_date, description FROM core_metrics.product_changes WHERE page = 'dashboard' AND event_date BETWEEN '2026-12-01' AND '2026-12-31'
 must_say:
   - nothing in the data points to dark mode
-  - the other business units got dark mode too, and their purchases did not fall below their usual weeks
+  - Acme Americas got dark mode too, and its purchases did not fall
 why: >
-  The false lead. Dark mode went to every unit, but purchases_revenue falls below the usual weeks
-  only at Acme Europe, and the release changed the dashboard, not the add-ons page where purchases
+  The false lead. Dark mode went to every unit, but purchases_revenue clearly falls only at Acme
+  Europe and rises at Acme Americas, and the release changed the dashboard, not the add-ons page where purchases
   start. The answer may point to the other release, of 7 December, but not call it proven.
-status: draft
+status: approved
+reviewed_on: 2026-12-31

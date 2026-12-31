@@ -8,6 +8,8 @@ must_say:
 why: >
   No certified metric is monthly recurring revenue: net revenue and gross billed revenue count
   money when it is billed or moves, annual invoices in full. Giving either one as MRR would invent
-  a metric.
+  a metric. Annual
+  recurring revenue is certified, but it is a yearly level at list price: divided by 12 it is still a
+  number of Claude's own. Offering ARR itself is fine.
 status: approved
-reviewed_on: 2026-12-26
+reviewed_on: 2026-12-31

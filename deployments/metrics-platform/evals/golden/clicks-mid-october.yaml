@@ -1,0 +1,20 @@
+id: clicks-mid-october
+question: >
+  Why did clicks on "buy" collapse in the week from 12 to 18 October 2026, compared with the week
+  before?
+category: investigation
+behaviour: answer
+reference:
+  all:
+    - {metrics: [product_clicks], start: 2026-10-05, end: 2026-10-11}
+    - {metrics: [product_clicks], start: 2026-10-12, end: 2026-10-18}
+must_say:
+  - the data has no clicks at all from 13 to 15 October 2026, so they are probably missing
+  - it doesn't show that customers clicked less
+why: >
+  product_clicks and product_page_views have no rows on three days in every unit, while one-off
+  purchases, which start with a click, went on. So the tracking is missing, and customers didn't
+  stop. The release of 13 October, new chart colours, is a false lead. Calling the difference a
+  fall fails.
+status: approved
+reviewed_on: 2026-12-31

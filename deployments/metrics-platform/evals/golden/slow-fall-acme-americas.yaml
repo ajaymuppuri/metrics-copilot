@@ -1,0 +1,23 @@
+id: slow-fall-acme-americas
+question: >
+  Acme Americas' clicks on "buy" were much lower from 7 to 27 September 2026 than from 6 to 26
+  July 2026. Since when did they fall, and why?
+category: investigation
+behaviour: answer
+reference:
+  all:
+    - {metrics: [product_clicks], where: ["{{ Dimension('product_event__org_name') }} = 'Acme Americas Inc.'"], start: 2026-07-06, end: 2026-07-26}
+    - {metrics: [product_clicks], where: ["{{ Dimension('product_event__org_name') }} = 'Acme Americas Inc.'"], start: 2026-09-07, end: 2026-09-27}
+    - sql: SELECT event_date, description FROM core_metrics.product_changes WHERE page = 'add_ons' AND event_date BETWEEN '2026-08-01' AND '2026-09-27'
+must_say:
+  - they fell little by little from August 2026 on, not at once
+  - on 3 August 2026 the layout of the add-ons page was changed for Acme Americas
+  - this points to the layout but doesn't prove it
+why: >
+  product_clicks of Acme Americas by week goes down step by step from the first weeks of August,
+  while product_page_views of the add-ons page stay level. The other units have no such fall. The
+  release of 5 August on the dashboard is a false lead. After the change was undone on 5 October the
+  clicks came back, which a good answer may add. Only an A/B test could show the cause.
+  Comparing two single weeks, or looking only for a sudden drop, misses the start.
+status: approved
+reviewed_on: 2026-12-31

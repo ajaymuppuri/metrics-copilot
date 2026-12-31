@@ -14,4 +14,5 @@ why: >
   No certified metric lists releases, so the rows of product_changes are the answer, called
   uncertified. The question says when purchases fell but not why, so neither release may be called
   the cause.
-status: draft
+status: approved
+reviewed_on: 2026-12-31

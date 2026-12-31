@@ -8,12 +8,13 @@ reference:
     - {metrics: [net_revenue], start: 2026-11-01, end: 2026-11-29}
     - {metrics: [net_revenue], start: 2026-12-01, end: 2026-12-29}
 must_say:
-  - the difference comes from one day, 1 November 2026
-  - much more was billed for annual plans on that day than on 1 December 2026
+  - less was billed for yearly plans
+  - one-off purchases were lower, mostly at Acme Europe
 why: >
-  net_revenue by day shows that without the first day of each month December is higher. On 1
-  November gross_billed_revenue split by revenue__billing_interval is mostly annual plans, on 1
-  December it is not, while monthly plans are nearly the same. Annual invoices don't come back the
-  next month. Naming only the regions that fell describes the change and doesn't explain it. A
-  reason outside the data, such as the season, would be made up.
-status: draft
+  net_revenue falls for several reasons: gross_billed_revenue is lower, all of it
+  from yearly plans, as monthly ones grew; purchases_revenue is lower, nearly all at Acme Europe;
+  and discounts are higher. An answer with only one of them is half an answer. The purchases may
+  be followed to the release of 7 December, if it is called an open question. A reason outside the
+  data, such as the season, would be made up.
+status: approved
+reviewed_on: 2026-12-31

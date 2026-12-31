@@ -51,8 +51,6 @@
 # or a certified metric.
 - uncertified: monthly recurring revenue
   also: [MRR, monthly recurring revenues]
-- uncertified: annual recurring revenue
-  also: [ARR]
 - uncertified: average revenue per user
   also: [ARPU]
 - uncertified: average revenue per account

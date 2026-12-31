@@ -5,6 +5,7 @@ The caller gets the reference results from `reference.run` and the extraction fr
 `extract.extract`; `evals/README.md` says how an answer passes.
 """
 
+import datetime as dt
 import json
 import math
 import re
@@ -26,6 +27,8 @@ TOOLS = {
 }
 # The copilot's own tool, whose result stands for several metric queries (ADR-0041).
 COMPARE = "compare_periods"
+TIME = "metric_time__"  # how the column of a split by time starts
+MONTHS = {"month": 1, "quarter": 3, "year": 12}
 # What has to be the same in two experiment results.
 EXPERIMENT_KEYS = ("experiment", "variants", "comparisons", "excluded_visitors")
 
@@ -318,7 +321,11 @@ def _match(
         ]
         if not asked:
             missing.append((Reason.WRONG_METRIC, f"no query asked for {metric}"))
-        elif not any(same_rows(reference, result, query.metrics, metric) for result in asked):
+        elif not any(
+            same_rows(reference, rows, query.metrics, metric)
+            for result in asked
+            for rows in (result, *_by_time(query, reference, result))
+        ):
             missing.append((Reason.WRONG_ROWS, f"other rows for {metric}"))
     return max(missing, key=lambda f: list(Reason).index(f[0]), default=None)
 
@@ -339,6 +346,38 @@ def _kept(where: list[str], result: dict[str, Any]) -> dict[str, Any]:
             at = result["columns"].index(match[1])
             rows = [row for row in rows if row[at] == match[2]]
     return result | {"rows": rows}
+
+
+def _by_time(
+    query: Query, reference: dict[str, Any], result: dict[str, Any]
+) -> list[dict[str, Any]]:
+    """`result` with only the days, weeks or months of the reference's period, if it is split by
+    time and the reference isn't: one query for two periods has both (ADR-0043).
+
+    For a level, a period stands for its last day.
+    """
+    split = [c for c in result["columns"] if c.startswith(TIME)]
+    if len(split) != 1 or query.start is None or query.end is None:
+        return []
+    if any(c.startswith(TIME) for c in reference["columns"]):
+        return []
+    at, grain = result["columns"].index(split[0]), split[0].removeprefix(TIME)
+    rows = []
+    for row in result["rows"]:
+        first = dt.date.fromisoformat(str(row[at])[:10])
+        last = _last_day(first, grain)
+        within = query.start <= first and last <= query.end
+        if within or query.start == query.end == last:
+            rows.append(row)
+    return [result | {"rows": rows}]
+
+
+def _last_day(first: dt.date, grain: str) -> dt.date:
+    """The last day of the period that starts on `first`."""
+    if grain not in MONTHS:
+        return first + dt.timedelta(days=6 if grain == "week" else 0)
+    month = first.month - 1 + MONTHS[grain]
+    return dt.date(first.year + month // 12, month % 12 + 1, 1) - dt.timedelta(days=1)
 
 
 def _rows(result: dict[str, Any], columns: list[str], metric: str) -> list[list[Any]]:

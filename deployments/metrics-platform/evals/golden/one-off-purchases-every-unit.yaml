@@ -1,0 +1,21 @@
+id: one-off-purchases-every-unit
+question: >
+  One-off purchases were lower from 7 to 27 December 2026 than from 16 November to 6 December
+  2026. Did they fall in every business unit?
+category: investigation
+behaviour: answer
+reference:
+  all:
+    - {metrics: [purchases_revenue], where: ["{{ Dimension('revenue__org_name') }} = 'Acme Europe GmbH'"], start: 2026-11-16, end: 2026-12-06}
+    - {metrics: [purchases_revenue], where: ["{{ Dimension('revenue__org_name') }} = 'Acme Europe GmbH'"], start: 2026-12-07, end: 2026-12-27}
+    - {metrics: [purchases_revenue], where: ["{{ Dimension('revenue__org_name') }} = 'Acme Americas Inc.'"], start: 2026-11-16, end: 2026-12-06}
+    - {metrics: [purchases_revenue], where: ["{{ Dimension('revenue__org_name') }} = 'Acme Americas Inc.'"], start: 2026-12-07, end: 2026-12-27}
+must_say:
+  - no, at Acme Americas they rose
+  - Acme Europe's one-off purchases fell
+why: >
+  purchases_revenue by revenue__org_name. In total it falls, but Acme Americas rises, so the total
+  hides part of the story. Acme India is lower too, though every week of it lies inside its usual
+  range. The likely wrong answer rests on the total alone.
+status: approved
+reviewed_on: 2026-12-31

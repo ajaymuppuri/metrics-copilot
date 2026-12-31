@@ -1,0 +1,21 @@
+id: why-net-revenue-q4
+question: >
+  Why was net revenue higher in the fourth quarter of 2026 than in the third?
+category: investigation
+behaviour: answer
+reference:
+  all:
+    - {metrics: [net_revenue], start: 2026-07-01, end: 2026-09-30}
+    - {metrics: [net_revenue], start: 2026-10-01, end: 2026-12-31}
+    - {metrics: [gross_billed_revenue], start: 2026-07-01, end: 2026-09-30}
+    - {metrics: [gross_billed_revenue], start: 2026-10-01, end: 2026-12-31}
+must_say:
+  - more was billed, which makes up most of the rise
+  - monthly plans brought more of that rise than yearly ones
+why: >
+  Most of the rise in net_revenue is gross_billed_revenue, and most of that is
+  revenue__billing_interval monthly: more subscriptions are billed each month. purchases_revenue
+  adds a little, and part of that is Acme Europe's three days without purchases in September, which a
+  good answer mentions. A reason outside the data would be made up.
+status: approved
+reviewed_on: 2026-12-31

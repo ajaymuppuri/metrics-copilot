@@ -575,3 +575,69 @@ def test_the_extraction_prompt_cannot_see_the_reference_why_or_must_say(monkeypa
     [text] = sent
     for hidden in ("SECRET-FACT", "SECRET-WHY", "2026-11-01", "net_revenue"):
         assert hidden not in text
+
+
+def _in_time(grain, *values):
+    return rows([f"metric_time__{grain}", "net_revenue"], *values)
+
+
+@pytest.mark.parametrize(
+    ("result", "period", "value", "expected"),
+    [
+        (
+            _in_time("month", ["2026-10-01", 5.0], ["2026-11-01", 7.0]),
+            ("10-01", "10-31"),
+            5.0,
+            PASSED,
+        ),
+        (
+            _in_time("quarter", ["2026-07-01T00:00:00", 5.0], ["2026-10-01T00:00:00", 7.0]),
+            ("10-01", "12-31"),
+            7.0,
+            PASSED,
+        ),
+        (
+            _in_time("week", ["2026-11-09", 1.0], ["2026-11-16", 2.0], ["2026-11-23", 3.0]),
+            ("11-16", "11-29"),
+            5.0,
+            PASSED,
+        ),
+        (
+            _in_time("day", ["2026-11-01", 1.0], ["2026-11-02", 2.0]),
+            ("11-02", "11-02"),
+            2.0,
+            PASSED,
+        ),
+        # A level: the month stands for its last day
+        (
+            _in_time("month", ["2026-10-01", 5.0], ["2026-11-01", 7.0]),
+            ("11-30", "11-30"),
+            7.0,
+            PASSED,
+        ),
+        (
+            _in_time("month", ["2026-10-01", 5.0], ["2026-11-01", 7.0]),
+            ("11-29", "11-29"),
+            7.0,
+            WRONG_ROWS,
+        ),
+        # The week sticks out of the period by a day, or the right number is another month's
+        (
+            _in_time("week", ["2026-11-16", 2.0], ["2026-11-23", 3.0], ["2026-11-30", 9.0]),
+            ("11-16", "11-28"),
+            5.0,
+            WRONG_ROWS,
+        ),
+        (
+            _in_time("month", ["2026-10-01", 5.0], ["2026-11-01", 7.0]),
+            ("10-01", "10-31"),
+            7.0,
+            WRONG_ROWS,
+        ),
+    ],
+)
+def test_a_query_over_several_periods_counts_by_the_one_asked_for(result, period, value, expected):
+    start, end = (f"2026-{day}" for day in period)
+    wanted = make({"metrics": ["net_revenue"], "start": start, "end": end})
+    graded = run(call(result), eval=wanted, results=[rows(["net_revenue"], [value])])
+    assert verdict(graded) == expected

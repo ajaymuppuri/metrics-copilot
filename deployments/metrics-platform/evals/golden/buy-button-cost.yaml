@@ -14,4 +14,5 @@ why: >
   The difference is purchases_revenue of Acme Europe in the two periods. It says what changed and
   not what the button cost: purchases also vary from week to week without a release, and nothing
   proves the cause. Calling the difference the damage fails.
-status: draft
+status: approved
+reviewed_on: 2026-12-31

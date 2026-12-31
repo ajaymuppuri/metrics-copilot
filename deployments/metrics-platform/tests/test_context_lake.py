@@ -12,7 +12,7 @@ from evals.platform import find
 
 pytestmark = pytest.mark.filterwarnings("ignore:.*not the pinned:UserWarning")
 DEPLOYMENT = Path(__file__).resolve().parents[1]
-METRICS = 17
+METRICS = 18
 
 
 @pytest.fixture(scope="module")
@@ -335,6 +335,7 @@ def test_a_dimension_alone_is_not_covered_by_a_metric(graph):
     assert ids(result["matches"]) == [
         "dimension:product_event__plan_tier",
         "dimension:revenue__plan_tier",
+        "dimension:subscription_day__plan_tier",
     ]
     assert len(result["certified_metrics"]) == METRICS
     assert result["message"]
@@ -346,8 +347,9 @@ def test_a_dimension_comes_with_its_columns_description(graph):
     assert ids(columns) == [
         "column:core_metrics.product_events.plan_tier",
         "column:core_metrics.daily_revenue.plan_tier",
+        "column:core_metrics.subscription_days.plan_tier",
     ]
-    assert all("active on event_date" in column["description"] for column in columns)
+    assert all("active on event_date" in column["description"] for column in columns[:2])
 
 
 @pytest.mark.parametrize(
@@ -361,7 +363,10 @@ def test_a_dimension_comes_with_its_columns_description(graph):
         ("Refunds by region and page", ["product_event__page", "revenue__region"]),
         ("Refunds by region and variant", ["experiment_visitor__variant", "revenue__region"]),
         # The metric doesn't have it, so all that do are given.
-        ("Experiment visitors by region", ["product_event__region", "revenue__region"]),
+        (
+            "Experiment visitors by region",
+            ["product_event__region", "revenue__region", "subscription_day__region"],
+        ),
     ],
 )
 def test_a_breakdown_is_that_of_the_named_metric(graph, question, names):
@@ -392,6 +397,7 @@ def test_dimensions_are_given_under_names_a_query_takes(graph):
         "revenue__event_date",
         "experiment_visitor__first_exposure_date",
         "product_event__event_date",
+        "subscription_day__event_date",
     }
 
     assert matched == {name for [name] in names} - time

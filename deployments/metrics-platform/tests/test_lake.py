@@ -33,7 +33,7 @@ def results(platform):
 
 
 def test_the_certified_metrics_are_listed(results):
-    assert len(results["metrics"]) == 17
+    assert len(results["metrics"]) == 18
 
 
 def test_net_revenue_is_one_row_that_is_not_null(results):
