@@ -1,7 +1,7 @@
 # ADR-0045: A web page on Ajay's own computer
 
 - **Status:** Accepted by Ajay on 2026-12-31. It supersedes the part of [ADR-0006](0006-interface-claude-plus-mcp.md) that makes Claude the only place to ask
-- **Date:** 2026-12-31
+- **Date:** 2026-12-31. Changed on 2027-01-01: Ajay tried the first step, asked for follow-ups that become a thread, and chose to have conversations saved
 
 ## Context
 
@@ -49,15 +49,26 @@ Much of it exists. `make eval` starts Claude Code for a question, follows each s
 
 Text from Claude and from the data is never run as HTML.
 
+**Conversations are saved on this computer, until the user deletes them.** The first plan deleted them with the page. After trying it, Ajay wrote: "I need to remember the question and its answer", and chose to keep them.
+
+- The page lists them, the last used first. An opened one shows each question with its answer, steps, numbers, warnings and SQL, as they were shown then, with the time it was asked. They aren't asked again, so an old answer has the data of its day.
+- Each is one file in `data/web-threads/`, which git ignores and only its user can read. With `USER_ID` each user sees only their own, as a word can mean another metric to another team.
+- **An opened one can take new questions.** Claude Code needs its own copy for that, in its folder in the user's home, and deletes it by itself after a while, by default 30 days. Then the page says that it can only be read.
+- Deleting one on the page deletes both. The query log and `data/usage.jsonl` keep their lines, as for every question.
+
+**A follow-up is a `claude -p --resume --fork-session` of the last answer.** Claude gets the whole conversation, and the check reads the new answer alone. The fork is a copy, so a question that was stopped or failed leaves nothing behind: it stays on the page, which says that Claude doesn't remember it, and the next one goes on from the last answer. Once there is a new copy, the old one is deleted. Claude Code counts tokens and cost for the whole conversation, so the page takes off what it had counted before.
+
+**An answer without a query says so.** "What share is that?" can be answered from the conversation, without a result to label. The page then says that its figures come from earlier, with the source and the warnings they had there. An answer with a query of its own can mix in an earlier figure too, which code can't tell. So the page says that it may, if an earlier answer had warnings or was uncertified.
+
 ## The order
 
 | Step | What it gives |
 |---|---|
 | 1. Ask and see ([#128](https://github.com/ajaymuppuri/metrics-copilot/issues/128)) | One question at a time with everything in the table above, except charts |
-| 2. Follow-up questions ([#129](https://github.com/ajaymuppuri/metrics-copilot/issues/129)) | A conversation, each question a `claude -p --resume` of the one before. Needed soon, as Claude asks back when "revenue" can mean two metrics |
+| 2. Follow-up questions ([#129](https://github.com/ajaymuppuri/metrics-copilot/issues/129)) | A conversation, saved on this computer. Needed soon, as Claude asks back when "revenue" can mean two metrics |
 | 3. Charts ([#130](https://github.com/ajaymuppuri/metrics-copilot/issues/130)) | The three fixed kinds |
 
-Each step is usable and has its own issue and pull request. Not part of it: saved conversations, dashboards ([ADR-0014](0014-conversational-dashboards.md)), users and teams with real sign-in, access from another device.
+Each step is usable and has its own issue and pull request. Not part of it: dashboards ([ADR-0014](0014-conversational-dashboards.md)), users and teams with real sign-in, access from another device.
 
 Tests use the stand-in for `claude` that the evals have, so they cost nothing. Trying the page with real questions uses Ajay's plan, and waits for a yes.
 
@@ -77,5 +88,6 @@ Tests use the stand-in for `claude` that the evals have, so they cost nothing. T
 - The page depends on the events of Claude Code, which can change with a new version. The eval runner depends on them too, so its tests would notice.
 - A question takes as long as today or longer: in the last run about 7 seconds for a metric question and 11 for one with SQL, and the check sends most SQL answers back once. The steps show that something happens.
 - It uses the same plan limits as all other use of Claude.
-- For follow-ups, Claude Code keeps the conversation as plain text in its own folder in the user's home. The page deletes it when the conversation or the page ends; after a crash it stays until Claude Code's own clean-up. In step 1 nothing is kept.
-- Tried on 2026-12-31 with Claude Code 2.1.358 and a small stand-in for the API, without a model (`tests/test_resume.py`): `claude -p --resume` goes on with the conversation, the check reads the follow-up's answer too, the tokens and the cost are of the whole conversation, and the conversation is one file in Claude Code's folder.
+- The questions, answers and numbers of each conversation are on this computer as plain text, in two places: `data/web-threads/` and Claude Code's own folder. After a crash in the middle of a question, Claude Code's copy of that question stays until its own clean-up.
+- A follow-up uses more tokens than a first question, as Claude reads the conversation again. A new conversation is cheaper for a new topic.
+- Tried on 2026-12-31 with Claude Code 2.1.358 and a small stand-in for the API, without a model (`tests/test_resume.py`): `claude -p --resume` goes on with the conversation, the check reads the follow-up's answer too, the tokens and the cost are of the whole conversation, and the conversation is one file in Claude Code's folder. On 2027-01-01 the same with `--fork-session`: the copy it goes on from stays as it was and can be deleted afterwards, and nothing of this repo, its branch or Claude Code's own notes on it reaches Claude.

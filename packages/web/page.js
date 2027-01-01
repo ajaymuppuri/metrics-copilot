@@ -1,6 +1,8 @@
 // Everything is put in as text: no HTML from Claude or the data is ever read as HTML (ADR-0045).
 "use strict";
 
+const LOST = "The page lost its server. Is `make web` still running? Its last address is the one to open.";
+const NOT_REMEMBERED = "Claude doesn't remember this question when you ask on.";
 const TAGS = ["p", "h3", "ul", "ol", "li", "strong", "code", "pre", "table", "tr", "th", "td"];
 const form = document.getElementById("form");
 const question = document.getElementById("question");
@@ -8,6 +10,11 @@ const askButton = document.getElementById("ask");
 const stopButton = document.getElementById("stop");
 const notice = document.getElementById("notice");
 const answers = document.getElementById("answers");
+const newButton = document.getElementById("new");
+const threads = document.getElementById("threads");
+const asking = document.getElementById("asking");
+let current = null; // the open conversation's id, null for a new one
+let last = sessionStorage.getItem("thread"); // the one to open again after a reload
 const spoken = document.getElementById("spoken"); // for a screen reader
 
 function add(parent, tag, text, name) {
@@ -91,7 +98,7 @@ function step(parent, found, open) {
   }
 }
 
-function answer(card, found) {
+function answer(card, found, last) {
   if (found.problem) add(card, "p", found.problem, "care").setAttribute("role", "alert");
   if (found.label !== "none") {
     const line = add(card, "p");
@@ -99,6 +106,7 @@ function answer(card, found) {
     add(line, "span", found.sources.join(", "), "quiet");
   }
   write(card, found.text);
+  for (const one of found.earlier) add(card, "p", one, "care");
   if (found.warnings.length) {
     const box = add(card, "div", undefined, "care");
     add(box, "p", "What the copilot told Claude to pass on:");
@@ -107,13 +115,19 @@ function answer(card, found) {
   }
   if (found.steps.length) {
     add(card, "h3", "Steps");
-    const last = found.steps.findLastIndex((one) => one.tables);
-    found.steps.forEach((one, at) => step(card, one, at === last));
+    const open = last ? found.steps.findLastIndex((one) => one.tables) : -1;
+    found.steps.forEach((one, at) => step(card, one, at === open));
   }
   const cost = found.cost_usd === null
     ? "cost not known" : `$${found.cost_usd.toFixed(4)} at API prices, not what your plan is charged`;
   const back = found.sent_back ? ` · sent back by the check ${found.sent_back} time(s)` : "";
   add(card, "p", `${found.seconds.toFixed(1)} s · ${found.tokens.toLocaleString("en-US")} tokens · ${cost}${back}`, "quiet");
+  if (!found.remembered) add(card, "p", NOT_REMEMBERED, "quiet");
+}
+
+function stopped(card, found) {
+  add(card, "p", `Stopped after ${found.seconds.toFixed(1)} s. What it used until then isn't known.`, "care");
+  add(card, "p", NOT_REMEMBERED, "quiet");
 }
 
 function post(path, body) {
@@ -133,29 +147,124 @@ async function read(reply, card, progress) {
   const reader = reply.body.pipeThrough(new TextDecoderStream()).getReader();
   let rest = "";
   let ended = false;
+  let turns = 0;
   for (;;) {
     const { done, value } = await reader.read();
     if (done) break;
     const lines = (rest + value).split("\n");
     rest = lines.pop();
     for (const message of lines.map((line) => JSON.parse(line))) {
+      if (message.type === "stopped" || message.type === "answer") {
+        current = message.thread;
+        turns = message.turns;
+        say(message.notice);
+      }
       if (message.type === "step") {
         add(progress, "li", message.words);
         spoken.textContent = message.words;
       } else if (message.type === "stopped") {
         ended = true;
         spoken.textContent = "Stopped.";
-        add(card, "p", `Stopped after ${message.seconds.toFixed(1)} s. What it used until then isn't known.`, "care");
+        stopped(card, message);
       } else if (message.type === "answer") {
         ended = true;
         spoken.textContent = "The answer is ready.";
         progress.remove();
-        answer(card, message);
+        answer(card, message, true);
       }
     }
   }
   if (!ended) throw new Error("ended early");
+  return turns;
 }
+
+// What the server gives for a request that answers at once. Null, with a notice, if it refuses.
+async function get(path, body) {
+  try {
+    const reply = await post(path, body);
+    const found = await reply.json();
+    if (reply.ok) return found;
+    say(found.message);
+  } catch {
+    say(LOST);
+  }
+  return null;
+}
+
+// Whether a question runs: then the open conversation stays open.
+function busy() {
+  return askButton.disabled;
+}
+
+function free() {
+  if (busy()) say("A question is still running. Wait for it, or stop it first.");
+  return !busy();
+}
+
+function show(id) {
+  current = id;
+  // For a reload of this tab only.
+  if (id) sessionStorage.setItem("thread", id); else sessionStorage.removeItem("thread");
+  asking.textContent = id ? "Ask a follow-up question" : "Ask about the metrics";
+  question.placeholder = id ? "And by country?" : "What was net revenue in November 2026?";
+  for (const one of threads.querySelectorAll(".open")) {
+    if (one.dataset.thread === id) one.setAttribute("aria-current", "true");
+    else one.removeAttribute("aria-current");
+  }
+}
+
+function start() {
+  last = null;
+  say("");
+  answers.replaceChildren();
+  show(null);
+  question.focus();
+}
+
+async function open(id, running = false) {
+  const found = await get("/thread", { thread: id });
+  if (!found || (busy() && !running)) return;
+  answers.replaceChildren();
+  found.turns.forEach((turn, at) => {
+    const card = add(answers, "article");
+    add(card, "h2", turn.question);
+    add(card, "p", new Date(turn.time).toLocaleString("en-GB", { dateStyle: "medium", timeStyle: "short" }), "quiet");
+    if (turn.shown.type === "stopped") stopped(card, turn.shown);
+    else answer(card, turn.shown, at === found.turns.length - 1);
+  });
+  show(id);
+  say(found.notice);
+  answers.lastElementChild.scrollIntoView();
+}
+
+async function list() {
+  const found = await get("/threads", {});
+  if (!found) return false;
+  threads.replaceChildren();
+  for (const one of found.threads) {
+    const line = add(threads, "li");
+    const name = add(line, "button", one.title, "open");
+    name.type = "button";
+    name.title = one.title;
+    name.dataset.thread = one.id;
+    name.addEventListener("click", () => { if (free()) open(one.id); });
+    const remove = add(line, "button", "Delete", "delete");
+    remove.type = "button";
+    remove.setAttribute("aria-label", `Delete: ${one.title}`);
+    remove.addEventListener("click", async () => {
+      if (!free()) return;
+      if (!confirm(`Delete this conversation? It can't be undone.\n\n${one.title}`)) return;
+      if (!(await get("/delete", { thread: one.id }))) return;
+      if (current === one.id) start();
+      await list();
+      newButton.focus();
+    });
+  }
+  show(current);
+  return found.busy;
+}
+
+newButton.addEventListener("click", () => { if (free()) start(); });
 
 form.addEventListener("submit", async (event) => {
   event.preventDefault();
@@ -174,16 +283,21 @@ form.addEventListener("submit", async (event) => {
     state.textContent = `Working… ${Math.round((Date.now() - began) / 1000)} s`;
   }, 1000);
   try {
-    const reply = await post("/ask", { question: asked });
+    const reply = await post("/ask", { question: asked, thread: current });
     if (!reply.ok) {
       say((await reply.json()).message);
       return;
     }
-    answers.prepend(card);
+    answers.append(card);
+    card.scrollIntoView();
     question.value = "";
-    await read(reply, card, progress);
+    const turns = await read(reply, card, progress);
+    card.scrollIntoView();
+    await list();
+    // Another tab has asked in this conversation too. An answer that isn't saved is one more here.
+    if (current && answers.children.length < turns) await open(current, true);
   } catch {
-    say("The page lost its server. Is `make web` still running? Its last address is the one to open.");
+    say(LOST);
   } finally {
     clearInterval(clock);
     state.remove();
@@ -201,3 +315,12 @@ question.addEventListener("keydown", (event) => {
 });
 
 stopButton.addEventListener("click", () => post("/stop", {}).catch(() => {}));
+
+(async () => {
+  // A reload stops the question that ran, which takes a moment to be saved.
+  for (let tries = 0; await list() && tries < 6; tries += 1) {
+    await new Promise((done) => setTimeout(done, 500));
+  }
+  if (current || busy()) return; // used in the meantime
+  if ([...threads.querySelectorAll(".open")].some((one) => one.dataset.thread === last)) open(last);
+})();

@@ -80,6 +80,23 @@ class Server:
     name: str = "data"  # the model sees it, in the tools' names
 
 
+@dataclass(frozen=True)
+class Session:
+    """A conversation that Claude Code keeps on disk, so that a later call can go on with it.
+
+    Going on with one copies it to the new `id`, so `resume` itself stays as it was.
+    """
+
+    id: str  # a new UUID
+    folder: Path  # empty, and the same for the whole conversation: Claude Code looks it up by that
+    resume: str | None = None
+
+    @property
+    def options(self) -> list[str]:
+        more = ["--resume", self.resume, "--fork-session"] if self.resume else []
+        return ["--session-id", self.id, *more]
+
+
 def environment() -> dict[str, str]:
     """This process's environment, as `claude` gets it."""
     kept = {
@@ -158,21 +175,25 @@ async def run(
     system: str,
     server: Server | None = None,
     options: tuple[str, ...] = (),
+    session: Session | None = None,
     on_event: Callable[[dict[str, Any]], None] | None = None,
     timeout: float = TIMEOUT_SECONDS,
 ) -> dict[str, Any]:
-    """One call of `claude -p`, and its `result` event, which may say that it failed.
+    """One call of `claude -p`, and its `result` event, which may say that it failed. Nothing of it
+    is kept without a `session`. With one that goes on, the result counts all of its calls.
 
     `on_event` sees every event as it arrives, and may raise to stop the call.
     """
     args = ["-p", "--output-format", "stream-json", "--verbose", "--include-partial-messages"]
     args += ["--model", model, "--effort", effort, "--system-prompt", system]
-    args += ["--no-session-persistence", *limits(server), *options]
+    args += session.options if session else ["--no-session-persistence"]
+    args += [*limits(server), *options]
     result = None
     rejected = False
     with tempfile.TemporaryDirectory() as temporary, tempfile.TemporaryFile() as errors:
-        work = Path(temporary) / "work"  # empty: no project files or settings to find
-        work.mkdir()
+        # Empty: no project files or settings to find.
+        work = session.folder if session else Path(temporary) / "work"
+        work.mkdir(parents=True, exist_ok=True)
         try:
             process = await asyncio.create_subprocess_exec(
                 COMMAND,

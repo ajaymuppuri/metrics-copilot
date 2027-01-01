@@ -103,7 +103,7 @@ A page on Ajay's own computer that asks the copilot through Claude Code, on the 
 | Issue | Delivers |
 |---|---|
 | [#128](https://github.com/ajaymuppuri/metrics-copilot/issues/128) | `make web`: one question at a time, with everything but charts |
-| [#129](https://github.com/ajaymuppuri/metrics-copilot/issues/129) | Follow-up questions |
+| [#129](https://github.com/ajaymuppuri/metrics-copilot/issues/129) | Follow-up questions, in conversations that are saved on this computer |
 | [#130](https://github.com/ajaymuppuri/metrics-copilot/issues/130) | Charts, drawn by code from the results |
 
 ## Future: not scheduled
