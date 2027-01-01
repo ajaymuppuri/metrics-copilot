@@ -22,7 +22,7 @@ from evals.agent import CUT_OFF
 from evals.claude import Server
 from evals.transcript import Check, Outcome, ToolCall, Transcript
 from web import view
-from web.server import FORGOTTEN, HEADERS, MAX_BODY, Asker, Page, collect_ended
+from web.server import FORGOTTEN, HEADERS, MAX_BODY, NOTE, Asker, Page, collect_ended
 from web.threads import Threads
 
 LINE = check.LINE.format("core_metrics.revenue_events")
@@ -298,6 +298,35 @@ def test_a_follow_up_goes_on_with_its_thread_which_is_saved(page, scripted, fake
     assert opened["notice"] == ""
     assert [turn["question"] for turn in opened["turns"]] == ["What was our revenue?", "net"]
     assert opened["turns"][0]["shown"].items() <= first.items()
+
+
+def test_another_chart_of_the_last_numbers_needs_no_claude(page, scripted, fake_claude, tmp_path):
+    parts = [["DE", 9], ["US", 5]]
+    given = METRIC | {"columns": ["country", "net_revenue"], "rows": parts}
+    scripted(given=given)
+    page.asker.additive = {"net_revenue"}
+    thread = ask(page)[-1]["thread"]
+    calls = len(fake_claude.calls)
+    (tmp_path / "claude" / "projects").rename(tmp_path / "old")  # also if Claude Code forgot it
+    [pie] = ask(page, "Why wasn't this a pie chart?", thread)
+    assert (pie["type"], pie["question"], pie["turns"]) == ("redrawn", "How much?", 2)
+    [step] = pie["steps"]
+    assert step["tables"][0]["charts"][0]["pies"][0]["values"] == [9, 5]
+    assert (step["certified"], step["tables"][0]["rows"]) == (True, parts)
+    [bars] = ask(page, "and as bars", thread)
+    assert bars["steps"][0]["tables"][0]["charts"][0]["kind"] == "bars"
+    assert len(fake_claude.calls) == calls
+    # Opened again it is the same, and only the question is saved.
+    shown = [turn["shown"] for turn in get(page, "/thread", thread=thread)["turns"]]
+    assert shown[1]["steps"] == pie["steps"] and shown[2]["steps"] == bars["steps"]
+    assert page.asker.threads.get(thread)["turns"][1]["shown"] == {"type": "redrawn"}
+
+
+def test_claude_is_told_that_the_page_draws_the_charts(page, scripted, fake_claude):
+    # Without numbers before it, it is a question for Claude.
+    assert ask(page, "Show that as a pie")[-1]["type"] == "answer"
+    [args] = [call["args"] for call in fake_claude.calls if "--system-prompt" in call["args"]]
+    assert NOTE in args[args.index("--system-prompt") + 1]
 
 
 def test_a_deleted_thread_is_gone_here_and_at_claude_code(page, scripted, tmp_path):

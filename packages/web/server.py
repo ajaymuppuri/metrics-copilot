@@ -21,16 +21,18 @@ import sys
 import threading
 import time
 import uuid
-from collections.abc import Callable
+from collections.abc import Callable, Collection
 from contextlib import suppress
 from dataclasses import replace
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from typing import Any
 
+import duckdb
 from agents.chat import USAGE
 from copilot import query_log
 from copilot import server as copilot
+from copilot.context import ContextError, certified_metrics
 from copilot.profile import users
 from evals.agent import run_question
 from evals.platform import ROOT, PlatformError, find
@@ -38,6 +40,7 @@ from evals.transcript import Outcome, Transcript, Usage
 
 from evals import claude
 from web import view
+from web.charts import only_redraws
 from web.threads import Threads, forget, remembered
 
 FILES = {
@@ -64,6 +67,15 @@ GONE = "This conversation isn't there any more."
 FORGOTTEN = (
     "Claude Code has deleted its copy of this conversation, as it does after a while, so Claude "
     "can't go on with it. You can still read it here. Start a new conversation to ask more."
+)
+
+# What Claude is told of the page, besides what it gets in an eval.
+NOTE = (
+    "The page that shows your answer draws charts by itself, from the rows of your queries: lines "
+    "or bars, and pies if the user asks for them. So never write a chart or code for one, such as "
+    "Mermaid, and don't say which chart is shown. If the user asks for a chart, run the query it "
+    "needs, also if its numbers are in the conversation already: one metric by one breakdown, "
+    "without a limit, and for a pie by month or the like for at most three periods."
 )
 
 Emit = Callable[[dict[str, Any]], None]
@@ -139,9 +151,11 @@ class Asker:
         threads: Threads,
         work: Path,
         usage: Path = USAGE,
+        additive: Collection[str] = (),
     ) -> None:
         self.server, self.logs, self.threads = server, logs, threads
         self.work, self.usage = work, usage
+        self.additive = additive  # the certified metrics that can be added up, for the pies
         self.busy = threading.Lock()
         self.stopped = False  # also while there is nothing to cancel yet
         self._stop: Callable[[], None] | None = None
@@ -177,7 +191,21 @@ class Asker:
                 forget(copy)
         saved = self.threads.get(thread["id"])
         place = {"thread": saved and saved["id"], "turns": len(saved["turns"]) if saved else 1}
-        emit(view.with_charts(shown) | place | {"notice": notice})
+        emit(self.drawn(thread)[-1] | place | {"notice": notice})
+
+    def drawn(self, thread: dict[str, Any]) -> list[dict[str, Any]]:
+        return view.drawn(thread["turns"], self.additive)
+
+    def redraw(self, question: str, thread: dict[str, Any], emit: Emit) -> None:
+        """Another chart of the last numbers, without Claude. The caller holds `busy`."""
+        shown = {"type": view.REDRAWN}
+        try:
+            self.threads.add(thread, question, dt.datetime.now(dt.UTC), shown)
+            notice = ""
+        except OSError as error:
+            notice = f"This question couldn't be saved: {error}"
+        place = {"thread": thread["id"], "turns": len(thread["turns"]), "notice": notice}
+        emit(self.drawn(thread)[-1] | place)
 
     def _answered(
         self,
@@ -223,7 +251,13 @@ class Asker:
                     emit({"type": "step", "words": words})
 
         asking = run_question(
-            question, server, checked=True, session=session, spent=spent(thread), on_event=on_event
+            question,
+            server,
+            checked=True,
+            session=session,
+            spent=spent(thread),
+            on_event=on_event,
+            note=NOTE,
         )
         task = asyncio.create_task(asking)
 
@@ -312,7 +346,8 @@ class Handler(BaseHTTPRequestHandler):
         elif (thread := asker.threads.get(given.get("thread"))) is None:
             self._say(404, GONE)
         elif self.path == "/thread":
-            turns = [turn | {"shown": view.with_charts(turn["shown"])} for turn in thread["turns"]]
+            shown = asker.drawn(thread)
+            turns = [t | {"shown": s} for t, s in zip(thread["turns"], shown, strict=True)]
             self._give({"turns": turns, "notice": "" if remembered(thread) else FORGOTTEN})
         elif not asker.busy.acquire(blocking=False):
             self._say(409, "A question is still running. Delete the conversation after it.")
@@ -355,6 +390,10 @@ class Handler(BaseHTTPRequestHandler):
             thread = asker.threads.new() if name is None else asker.threads.get(name)
             if thread is None:
                 self._say(404, GONE)
+                return
+            if only_redraws(question) and view.to_redraw(thread["turns"]):
+                self._start(200, "application/x-ndjson")
+                asker.redraw(question, thread, self._line)
                 return
             if not remembered(thread):
                 self._say(409, FORGOTTEN)
@@ -411,7 +450,11 @@ def main(deployment: Path, user: str) -> None:
     if user and user not in users(deployment):
         print(f"{user!r} is not in {deployment / 'users.yaml'}, so it asks without a team.")
     collect_ended(LOGS)
-    page = Page(Asker(server, LOGS / str(os.getpid()), Threads(THREADS, user), WORK))
+    additive = set()
+    with suppress(ContextError, duckdb.Error):  # the copilot's server says so when it is asked
+        additive = {name for name, metric in certified_metrics().items() if metric["additive"]}
+    logs = LOGS / str(os.getpid())
+    page = Page(Asker(server, logs, Threads(THREADS, user), WORK, additive=additive))
     print(claude.USES_PLAN)
     print(f"Open {page.address}\nOnly this computer can. Ctrl-C ends it.", flush=True)
     for name in (signal.SIGTERM, signal.SIGHUP):

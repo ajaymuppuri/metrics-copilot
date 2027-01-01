@@ -4,7 +4,7 @@
 
 import json
 import re
-from collections.abc import Sequence
+from collections.abc import Collection, Sequence
 from typing import Any
 
 from agents import check
@@ -13,14 +13,18 @@ from evals.agent import CUT_OFF, SENT_BACK
 from evals.claude import ON_CREDITS
 from evals.transcript import Outcome, ToolCall, Transcript
 
-from web.charts import charts
+from web.charts import charts, pies, wanted
 
 HELD_BACK = (verdicts.FAILED, verdicts.UNREADABLE)
+REDRAWN = "redrawn"  # the type of a turn that only asked for another chart
 MORE_ROWS = "There are more rows than these."
 MOVERS = 3  # parts of a breakdown with the biggest change, for each breakdown
 BLOCKS = re.compile(r"(?P<fence>```)|(?P<head>#{1,6}) +|(?P<item>[-*+]|\d+[.)]) +|(?P<row>\|)")
 INLINE = re.compile(r"`([^`]+)`|\*\*(.+?)\*\*")
 FILTER = re.compile(r"\{\{\s*\w+\(\s*['\"]([^'\"]+)['\"][^)]*\)\s*\}\}")
+ONE_SELECT = re.compile(
+    r"\b(?:limit|having|rollup|cube|grouping|union|qualify|top)\b", re.IGNORECASE
+)
 RULE = re.compile(r"\|?[\s:|-]*-[\s:|-]*")
 
 
@@ -304,25 +308,89 @@ def answer(
     }
 
 
-def with_charts(shown: dict[str, Any]) -> dict[str, Any]:
+def _sums(sql: str, column: str) -> bool:
+    """Whether a query plainly gives `column` as the sum or count of all rows of each part. Anything
+    less plain isn't known to add up.
+    """
+    if len(re.findall(r"\bselect\b", sql, re.IGNORECASE)) != 1 or ONE_SELECT.search(sql):
+        return False
+    plain = r"(?:sum\(\s*(?!distinct\b)[\w.\"]+\s*\)|count\(\s*(?!distinct\b)[\w.\"*]+\s*\))"
+    end = rf"\s+(?:as\s+)?\"?{re.escape(column)}\"?\s*(?:,|\bfrom\b)"
+    return bool(re.search(rf"(?:\bselect\b|,)\s*{plain}{end}", sql, re.IGNORECASE))
+
+
+def with_charts(
+    shown: dict[str, Any], additive: Collection[str] = (), kind: str | None = None
+) -> dict[str, Any]:
     """An answer with the charts of its tables. They aren't saved with it: they follow from the rows,
     so an old answer gets them too. Of a result that was cut off, only the biggest or smallest that
     were asked for get bars.
+
+    `additive` are the certified metrics whose values can be added up. `kind` is the kind of chart
+    that the question asks for: where it doesn't fit, the step says so and has its usual chart.
     """
     steps = []
     for found in shown.get("steps", []):
         if "tables" in found:
             cut = MORE_ROWS in found["notes"]
-            drawn = []
+            drawn, why = [], ""
+            certified, sql = found["certified"], found.get("sql") or ""
+
+            def adds(name: str, certified: bool = certified, sql: str = sql) -> bool:
+                return name in additive if certified else _sums(sql, name)
+
             for table in found["tables"]:
-                fit = charts(table, _words, certified=found["certified"])
+                if kind == "pies":
+                    fit, said = pies(table, _words, certified=certified, adds=adds, cut=cut)
+                    why = why or said
+                    if fit:
+                        drawn.append(table | {"charts": fit})
+                        continue
+                fit = charts(table, _words, certified=certified, kind=kind, adds=adds)
                 if cut:
                     top = found.get("ranked")
                     fit = [c for c in fit if c["kind"] == "bars" and c["series"] == [_words(top)]]
                 drawn.append(table | {"charts": fit})
             found = found | {"tables": drawn}
+            if kind and not _has(found, kind):
+                why = why or f"This result doesn't fit a chart with {kind}."
+            if why:
+                found["notes"] = [*found["notes"], why]
         steps.append(found)
     return shown | ({"steps": steps} if steps else {})
+
+
+def _has(step: dict[str, Any], kind: str) -> bool:
+    return any(c["kind"] == kind for table in step.get("tables", []) for c in table["charts"])
+
+
+def to_redraw(turns: Sequence[dict[str, Any]]) -> dict[str, Any] | None:
+    """The last of a conversation's turns with numbers."""
+    return next(
+        (
+            turn
+            for turn in reversed(turns)
+            if any(t["rows"] for s in turn["shown"].get("steps", []) for t in s.get("tables", []))
+        ),
+        None,
+    )
+
+
+def drawn(turns: Sequence[dict[str, Any]], additive: Collection[str]) -> list[dict[str, Any]]:
+    """What the page shows of each turn of a conversation, with its charts. One that only asked for
+    another chart has the numbers of the turn before it that has some.
+    """
+    found = []
+    for at, turn in enumerate(turns):
+        kind, shown = wanted(turn["question"]), turn["shown"]
+        if shown["type"] == REDRAWN and (earlier := to_redraw(turns[:at])):
+            steps = with_charts(earlier["shown"], additive, kind)["steps"]
+            steps = [step for step in steps if step.get("tables")]
+            fit = [step for step in steps if _has(step, kind)] or steps[-1:]
+            found.append(shown | {"question": earlier["question"], "steps": fit})
+        else:
+            found.append(with_charts(shown, additive, kind))
+    return found
 
 
 def _inline(text: str) -> list[Any]:

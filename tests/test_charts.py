@@ -2,7 +2,7 @@
 
 import pytest
 from web import view
-from web.charts import charts
+from web.charts import charts, only_redraws, pies, wanted
 
 
 def made(columns, *rows, **more):
@@ -106,7 +106,6 @@ def test_each_measure_gets_its_own_chart():
         ),
         (["region", "n"], [["EU", 5], ["EU", 6]]),
         (["region", "n"], [[f"r{i}", i] for i in range(21)]),
-        (["day", "region", "n"], [[f"2026-10-0{d}", r, 1] for d in (1, 2) for r in "abcdef"]),
         (["day", "n"], [["2026-10-01", 1], ["2026-10-01", 2]]),
         (["event_date", "n"], [["2026-10-01", 1], ["2026-10-04", 2]]),  # every third day, or gaps?
         (["event_date", "n"], [["2026-11-02", 1], ["2026-11-09", 2]]),  # Mondays, or weeks?
@@ -192,3 +191,153 @@ def test_charts_come_with_the_answer_and_keep_its_label_and_warnings():
     [step] = view.with_charts({"steps": [ranked | {"tables": [two]}]})["steps"]
     assert [chart["title"] for chart in step["tables"][0]["charts"]] == ["n by region"]
     assert view.with_charts({"type": "stopped"}) == {"type": "stopped"}
+
+
+PARTS = {"a": 1, "b": 9, "c": 4, "d": 5, "e": 6, "f": 3}
+
+
+def months(count, parts=PARTS):
+    """The parts in each of the months. One of them falls to 2 in the last."""
+    return [
+        [f"2026-{9 + at:02}-01", part, 2 if part == "b" and at == count - 1 else value]
+        for at in range(count)
+        for part, value in parts.items()
+    ]
+
+
+def test_more_parts_than_lines_are_bars_for_a_few_months_the_highest_now_first():
+    [chart] = made(["month", "country", "n"], *months(2))
+    assert (chart["kind"], chart["series"]) == ("bars", ["Sep 2026", "Oct 2026"])
+    assert [group["label"] for group in chart["groups"]] == ["e", "d", "c", "f", "b", "a"]
+    assert chart["groups"][4]["values"] == [9, 2]
+    [chart] = made(["month", "country", "n"], *months(1))
+    assert (chart["title"], chart["series"]) == ("n by country, Sep 2026", ["Sep 2026"])
+    [chart] = made(["month", "country", "n"], *months(2)[:-1])
+    assert chart["groups"][-1] == {"label": "f", "values": [3, None]}  # no row, and no zero
+
+
+def test_more_parts_than_lines_over_a_longer_time_are_the_highest_lines():
+    [chart] = made(["month", "country", "n"], *months(4), adds=lambda _: True)
+    assert chart["kind"] == "lines"
+    assert [line["name"] for line in chart["series"]] == ["b", "e", "d", "c", "f"]
+    assert chart["note"] == ("The 5 highest of 6, by their total here. The table has all of them.")
+    # A rate has no total: one that is there for a single month isn't low.
+    rows = [*months(4), ["2026-09-01", "g", 8]]
+    [chart] = made(["month", "country", "rate"], *rows)
+    assert chart["series"][0]["name"] == "g"
+    assert "average" in chart["note"]
+
+
+def test_bars_or_lines_are_taken_where_they_fit_when_asked_for():
+    few = months(2, {"a": 1, "c": 4})
+    assert made(["month", "country", "n"], *few)[0]["kind"] == "lines"
+    assert made(["month", "country", "n"], *few, kind="bars")[0]["kind"] == "bars"
+    assert made(["month", "country", "n"], *months(2), kind="lines")[0]["kind"] == "lines"
+    [chart] = made(["month", "n"], ["2026-09-01", 5], ["2026-11-01", 6], kind="bars")
+    assert chart["groups"] == [
+        {"label": "Sep 2026", "values": [5]},
+        {"label": "Nov 2026", "values": [6]},
+    ]
+
+
+def pie(columns, *rows, **given):
+    table = {"title": "", "columns": columns, "rows": list(rows)}
+    return pies(table, view._words, **{"certified": True, "adds": lambda _: True} | given)
+
+
+def test_pies_have_the_biggest_parts_and_the_rest_together_for_each_month():
+    [chart], why = pie(["metric_time__month", "country", "net_revenue"], *months(2))
+    assert (chart["title"], why) == ("net revenue by country", "")
+    assert chart["names"] == ["e", "b", "d", "c", "f", "Other (1)"]
+    assert chart["note"] == "Other: a."
+    assert chart["pies"] == [
+        {"label": "Sep 2026", "values": [6, 9, 5, 4, 3, 1], "total": 28},
+        {"label": "Oct 2026", "values": [6, 2, 5, 4, 3, 1], "total": 21},
+    ]
+    [chart], _ = pie(["country", "n"], [None, 1], ["b", 2])
+    assert (chart["names"], chart["pies"][0]["label"]) == (["b", "not known"], "")
+
+
+@pytest.mark.parametrize(
+    ("columns", "rows", "given", "why"),
+    [
+        (["country", "n"], [["a", 5], ["b", -1]], {}, "below zero for b"),
+        (["country", "rate"], [["a", 0.5], ["b", 0.1]], {"adds": lambda _: False}, "rate adds up"),
+        (["country", "n"], [["a", 5], ["b", 1]], {"cut": True}, "more rows"),
+        (["country", "n"], [["a", 5], ["b", None]], {}, "isn't known for every part"),
+        (["country", "n"], [["a", 0], ["b", 0]], {}, "adds up to zero"),
+        (["month", "country", "n"], months(4), {}, "this has 4. Ask for up to 3"),
+        (["month", "n"], [["2026-09-01", 5], ["2026-10-01", 6]], {}, "for each part"),
+        (["country", "plan", "n"], [["a", "x", 5], ["b", "x", 6]], {}, "for each part"),
+        (["country", "n"], [["a", 5], ["a", 6]], {}, "for each part"),
+        (["variant", "n"], [["a", 5], ["b", 6]], {}, "for each part"),
+        (["n"], [[5]], {}, "for each part"),
+    ],
+)
+def test_parts_that_make_no_whole_get_no_pie_and_a_reason(columns, rows, given, why):
+    made, said = pie(columns, *rows, **given)
+    assert made == [] and why in said
+
+
+@pytest.mark.parametrize(
+    ("question", "kind"),
+    [
+        ("Net revenue by country as a pie chart", "pies"),
+        ("show that as pies", "pies"),
+        ("Why wasn't this a pie chart?", "pies"),
+        ("a bar chart instead of a pie", "bars"),
+        ("not a pie, as bars please", "bars"),
+        ("don't use bars, use lines", "lines"),
+        ("No pie chart please", None),
+        ("What was net revenue in November?", None),
+        ("How many customers barely use it?", None),
+        ("Revenue of the pier product line", None),
+    ],
+)
+def test_the_question_says_which_chart_is_wanted(question, kind):
+    assert wanted(question) == kind
+
+
+@pytest.mark.parametrize(
+    ("question", "only"),
+    [
+        ("show that as a pie", True),
+        ("Why wasnt this a pie chart?", True),
+        ("Can you make it a bar chart instead?", True),
+        ("one pie per month please", True),
+        ("show November as a pie", False),
+        ("clicks as a pie", False),
+        ("no pie", False),
+        ("show that", False),
+    ],
+)
+def test_only_another_chart_is_told_from_a_question(question, only):
+    assert only_redraws(question) is only
+
+
+@pytest.mark.parametrize(
+    ("sql", "adds"),
+    [
+        ("SELECT type, count(*) AS n FROM t GROUP BY 1", True),
+        ('SELECT sum(amount) AS "n", type FROM t GROUP BY 2', True),
+        ("SELECT type, count(DISTINCT org) AS n FROM t GROUP BY 1", False),
+        ("SELECT type, avg(amount) AS n FROM t GROUP BY 1", False),
+        ("SELECT type, sum(a) / count(*) AS n FROM t GROUP BY 1", False),
+        ("SELECT type, count(*) AS n FROM t GROUP BY 1 HAVING count(*) > 5", False),
+        ("SELECT type, count(*) AS n FROM t GROUP BY ROLLUP (type)", False),
+        ("WITH x AS (SELECT count(*) AS n FROM t) SELECT type, n FROM x", False),
+        ("", False),
+    ],
+)
+def test_a_column_of_sql_adds_up_only_if_it_plainly_is_a_sum_or_count(sql, adds):
+    assert view._sums(sql, "n") is adds
+
+
+def test_a_step_without_the_chart_asked_for_says_why_and_keeps_its_usual_one():
+    table = {"title": "", "columns": ["region", "rate"], "rows": [["EU", 5], ["US", 6]]}
+    step = {"words": "w", "certified": True, "warnings": [], "notes": [], "tables": [table]}
+    for additive, kind, notes in ((["rate"], "pies", 0), ([], "pies", 1), ([], "lines", 1)):
+        [found] = view.with_charts({"steps": [step]}, additive, kind)["steps"]
+        assert found["tables"][0]["charts"][0]["kind"] == ("bars" if notes else "pies")
+        assert len(found["notes"]) == notes
+    assert step["notes"] == []

@@ -54,7 +54,9 @@ function chart(parent, found) {
   const box = add(parent, "div", undefined, "chart");
   if (found.title) add(box, "p", found.title, "title");
   if (found.kind === "lines") lines(box, found);
+  else if (found.kind === "pies") pies(box, found);
   else bars(box, found);
+  if (found.note) add(box, "p", found.note, "quiet");
   return box;
 }
 
@@ -72,7 +74,8 @@ function bars(box, found) {
   const pair = found.series.length > 1;
   box.setAttribute("role", "img");
   box.setAttribute("aria-label", `Bars: ${found.title || found.groups[0].label}. The table has the numbers.`);
-  const colours = pair ? ["before", "1"] : ["1"];
+  // The last period stands out.
+  const colours = [["1"], ["before", "1"], ["before", "middle", "1"]][found.series.length - 1];
   if (pair) {
     const legend = add(box, "p", undefined, "legend");
     found.series.forEach((name, at) => key(legend, name, colours[at]));
@@ -95,6 +98,50 @@ function bars(box, found) {
       }
       if (found.low < 0) add(room, "div", undefined, "zero").style.left = `${100 * -found.low / size}%`;
       add(line, "span", shown(value, 1000), "value");
+    });
+  }
+}
+
+// A pie for each period, with the same order and colours. The shares stand beside the slices, and
+// each name with its number in the list, so that nothing hangs on a colour.
+function pies(box, found) {
+  const place = add(box, "div", undefined, "pies");
+  for (const pie of found.pies) {
+    const one = add(place, "figure");
+    const head = add(one, "figcaption", pie.label ? `${pie.label}: ` : "");
+    add(head, "strong", shown(pie.total, 1000));
+    head.append(" in all");
+    const svg = draw(one, "svg", {
+      viewBox: "0 0 240 200", role: "img",
+      "aria-label": `Pie: ${found.title}${pie.label ? `, ${pie.label}` : ""}. The list has the numbers.`,
+    });
+    const list = add(one, "ul");
+    const share = (value) => `${(100 * value / pie.total).toFixed(1)}%`;
+    const at = (part, far) => {
+      const angle = 2 * Math.PI * part;
+      return `${120 + far * Math.sin(angle)} ${100 - far * Math.cos(angle)}`;
+    };
+    let from = 0;
+    found.names.forEach((name, n) => {
+      const value = pie.values[n];
+      const colour = `series${n < 5 ? n + 1 : "before"}`;
+      const size = value / pie.total;
+      const to = from + size;
+      if (size > 0.9999) draw(svg, "circle", { cx: 120, cy: 100, r: 74, class: `slice ${colour}` });
+      else if (value) {
+        draw(svg, "path", { class: `slice ${colour}`,
+          d: `M120 100L${at(from, 74)}A74 74 0 ${size > 0.5 ? 1 : 0} 1 ${at(to, 74)}Z` });
+      }
+      if (size >= 0.04) {
+        const [x, y] = at(from + size / 2, 92).split(" ").map(Number);
+        draw(svg, "text", { x, y: y + 4, "text-anchor": "middle" }, `${Math.round(100 * size)}%`);
+      }
+      from = to;
+      const line = add(list, "li");
+      add(line, "span", undefined, `swatch ${colour}`);
+      add(line, "span", name, "name");
+      add(line, "span", shown(value, 1000), "value");
+      add(line, "span", share(value), "quiet");
     });
   }
 }
@@ -299,6 +346,12 @@ function stopped(card, found) {
   add(card, "p", NOT_REMEMBERED, "quiet");
 }
 
+// Another chart of numbers that are there already.
+function redrawn(card, found) {
+  add(card, "p", `The numbers of “${found.question}”, drawn again without asking Claude.`, "quiet");
+  for (const one of found.steps) step(card, one, true);
+}
+
 function post(path, body) {
   return fetch(path, {
     method: "POST",
@@ -323,7 +376,7 @@ async function read(reply, card, progress) {
     const lines = (rest + value).split("\n");
     rest = lines.pop();
     for (const message of lines.map((line) => JSON.parse(line))) {
-      if (message.type === "stopped" || message.type === "answer") {
+      if (["stopped", "answer", "redrawn"].includes(message.type)) {
         current = message.thread;
         turns = message.turns;
         say(message.notice);
@@ -335,6 +388,11 @@ async function read(reply, card, progress) {
         ended = true;
         spoken.textContent = "Stopped.";
         stopped(card, message);
+      } else if (message.type === "redrawn") {
+        ended = true;
+        spoken.textContent = "The chart is ready.";
+        progress.remove();
+        redrawn(card, message);
       } else if (message.type === "answer") {
         ended = true;
         spoken.textContent = "The answer is ready.";
@@ -399,6 +457,7 @@ async function open(id, running = false) {
     add(card, "h2", turn.question);
     add(card, "p", new Date(turn.time).toLocaleString("en-GB", { dateStyle: "medium", timeStyle: "short" }), "quiet");
     if (turn.shown.type === "stopped") stopped(card, turn.shown);
+    else if (turn.shown.type === "redrawn") redrawn(card, turn.shown);
     else answer(card, turn.shown, at === found.turns.length - 1);
   });
   show(id);

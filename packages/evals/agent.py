@@ -199,6 +199,7 @@ async def run_question(
     session: claude.Session | None = None,
     spent: tuple[Usage, float] = (Usage(), 0.0),
     on_event: Callable[[dict[str, Any]], None] | None = None,
+    note: str = "",
 ) -> Transcript:
     """One question, one turn. A failure of the call or the server is an outcome, not an
     exception. A server that isn't connected stops the call before Claude is asked.
@@ -207,12 +208,13 @@ async def run_question(
     `session` keeps the conversation or goes on with one. `spent` is then what Claude Code counted
     for it before, tokens and cost: the transcript has only this question's.
     `on_event` sees each event of Claude Code once it is recorded.
+    `note` is what Claude has to know of the place that shows its answer. An eval has none.
     """
     if not checked:
-        return await _ask(question, server, model, timeout, None, session, spent, on_event)
+        return await _ask(question, server, model, timeout, None, session, spent, on_event, note)
     with tempfile.TemporaryDirectory() as notes:
         folder = Path(notes)
-        return await _ask(question, server, model, timeout, folder, session, spent, on_event)
+        return await _ask(question, server, model, timeout, folder, session, spent, on_event, note)
 
 
 def _check(notes: Path, recorder: _Recorder) -> Check:
@@ -241,6 +243,7 @@ async def _ask(
     session: claude.Session | None,
     spent: tuple[Usage, float],
     on_event: Callable[[dict[str, Any]], None] | None,
+    note: str,
 ) -> Transcript:
     options = ["--max-turns", str(MAX_REQUESTS)]
     if notes:
@@ -262,7 +265,7 @@ async def _ask(
             effort=EFFORT,
             # Claude Code adds the server's instructions itself, and the app's prompt isn't ours
             # (ADR-0006), so no other help is added.
-            system=f"Today is {dt.date.today().isoformat()}.",
+            system=f"Today is {dt.date.today().isoformat()}. {note}".rstrip(),
             server=server,
             options=tuple(options),
             session=session,
