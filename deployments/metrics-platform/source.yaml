@@ -37,6 +37,12 @@ check_results: checks.test_results
 # is never without for as long otherwise, the copilot warns that they are probably missing. That is
 # looked at in total and for each `part`, in the first of `tables`. `metrics` are those that count
 # these rows. Refunds, credits and chargebacks aren't here: they don't come every day.
+# `look_into` is what the copilot then looks up by itself and says with the warning (ADR-0046):
+# which values of `column` still came on these days. `of: part` takes the other rows of the same
+# part, `rows` the same rows of the other parts, `both` the missing rows themselves. With `kind` it
+# looks whether that other kind of these `daily_rows` also fell on these days. A new line here is a
+# new check. `make follow-ups` lists what was asked after `follow_ups_read_to` that could become one.
+follow_ups_read_to: 2027-01-01T14:50:00+00:00
 daily_rows:
   - name: one-off purchases
     tables: [core_metrics.revenue_events, core_metrics.daily_revenue]
@@ -44,24 +50,37 @@ daily_rows:
     day: event_date
     part: org_name
     metrics: [purchases_revenue, net_revenue]
+    look_into: &revenue
+      - {what: kinds of rows, column: event_type, of: part}
+      - {what: business units, column: org_name, of: rows}
+      - {what: country, column: country_code, of: both}
+      - {kind: clicks}
+      - {kind: page views}
   - name: invoice lines
     tables: [core_metrics.revenue_events, core_metrics.daily_revenue]
     rows: event_type = 'invoice_line'
     day: event_date
     part: org_name
     metrics: [gross_billed_revenue, net_revenue]
+    look_into: *revenue
   - name: clicks
     tables: [core_metrics.product_events]
     rows: event_type = 'click'
     day: event_date
     part: org_name
     metrics: [product_clicks]
+    look_into: &product
+      - {what: kinds of rows, column: event_type, of: part}
+      - {what: business units, column: org_name, of: rows}
+      - {what: country, column: country_code, of: both}
+      - {kind: one-off purchases}
   - name: page views
     tables: [core_metrics.product_events]
     rows: event_type = 'page_view'
     day: event_date
     part: org_name
     metrics: [product_page_views]
+    look_into: *product
 # Days from which a metric counts something else (ADR-0043), as product_changes says it. The copilot
 # warns when a period has days from before and after.
 counting_changes:

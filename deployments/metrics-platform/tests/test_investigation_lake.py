@@ -1,10 +1,13 @@
 """Comparisons on the connected lake, graded against an investigation's own reference."""
 
 import asyncio
+import datetime as dt
 import json
 import os
 
 import pytest
+from copilot import gaps
+from copilot.sql_tool import connect
 from evals.agent import mcp_server
 from evals.extract import Extraction
 from evals.grade import Reason, Verdict, grade, queries
@@ -111,6 +114,32 @@ def test_the_gaps_and_the_changed_count_are_said(warned):
     ]
     assert ["Since 2026-09-01" in text for text in texts["views"]] == [True]
     assert texts["billed"] == texts["later"] == []
+
+
+def test_a_gap_comes_with_how_far_it_goes(warned):
+    """What Ajay asked by hand about Acme Europe's purchases (ADR-0046)."""
+    [text] = [w["message"] for w in warned["purchases"]["warnings"] if w["code"] == "days_missing"]
+    kinds = text.split("Other kinds of rows of Acme Europe GmbH came every day: ")[1].split(";")[0]
+    assert "card_payment" in kinds and "invoice_line" in kinds
+    units = "One-off purchases of other business units came on some days, and not daily otherwise: "
+    assert f"{units}Acme Americas Inc., Acme India Pvt. Ltd. One-off" in text
+    assert "for each country that had some: AT, CH, DE," in text
+    assert "Clicks of Acme Europe GmbH in core_metrics.product_events: came every day" in text
+    [text] = [w["message"] for w in warned["clicks"]["warnings"] if w["code"] == "days_missing"]
+    assert "One-off purchases in core_metrics.revenue_events: came every day" in text
+
+
+def test_every_check_runs_on_the_lake(platform):  # noqa: F811
+    """Also those of a kind that has no gap: a wrong column would only be named in an answer."""
+    assert gaps.problems(platform.daily_rows) == []
+    days = dt.date(2026, 9, 28), dt.date(2026, 9, 30)
+    con = connect(platform.data_dir)
+    for kind in platform.daily_rows:
+        for part in ("Acme Europe GmbH", None):
+            gap = gaps.Gap(kind["name"], kind["tables"][0], part, *days)
+            looked = gaps.look(con, platform.daily_rows, kind, gap)
+            assert looked and not [text for text in looked if "Couldn't" in text]
+    con.close()
 
 
 def test_the_table_behind_arr_is_closed_to_sql(warned):
