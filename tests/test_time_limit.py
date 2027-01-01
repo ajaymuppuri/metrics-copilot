@@ -33,6 +33,10 @@ def test_allowed(setup):
 def test_no_reason():
     pass
 
+@pytest.mark.slow(seconds="5", why="a test")
+def test_no_number():
+    pass
+
 def test_folder():
     time.sleep(0.3)
 
@@ -63,4 +67,5 @@ def test_a_test_that_takes_too_long_fails_in_ci_and_is_named_elsewhere(tmp_path,
     named = re.findall(r"::(\w+) passed but took \d\.\d s, and may take 0\.2", done.stdout)
     assert set(named) == slow
     assert ("TOO SLOW" in done.stdout) == (not ci)
-    assert "say why" in done.stdout  # an error anywhere
+    # Errors anywhere, of their own test only.
+    assert "say why" in done.stdout and "is a number" in done.stdout

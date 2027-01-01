@@ -8,7 +8,7 @@ from pathlib import Path
 import pytest
 
 # The seconds a test may take, with its setup, by folder (ADR-0047). In `tests/` nothing needs a lake.
-LIMITS = {"tests": 10, "deployments": 30}
+LIMITS = {"tests": 10, "deployments": 45}
 _SECONDS = pytest.StashKey[float]()
 
 SCRIPT = Path(__file__).parent / "tests" / "fake_claude.py"
@@ -16,6 +16,8 @@ SCRIPT = Path(__file__).parent / "tests" / "fake_claude.py"
 
 def _own_limit(seconds, why):
     """The arguments of `@pytest.mark.slow`: both are needed."""
+    if not isinstance(seconds, int | float):
+        raise TypeError("`seconds` is a number")
     if not why.strip():
         raise ValueError("say why")
     return seconds

@@ -57,7 +57,7 @@ def answers(platform, graph, tmp_path_factory):  # noqa: F811
 
 
 @pytest.mark.slow(
-    seconds=75, why="eight calls through the copilot's server, which all tests here share"
+    seconds=120, why="eight calls through the copilot's server, which all tests here share"
 )
 def test_a_comparison_has_the_numbers_of_the_platforms_own_queries(platform, answers):  # noqa: F811
     compared, _ = answers

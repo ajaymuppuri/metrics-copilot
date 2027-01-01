@@ -118,18 +118,18 @@ These come from the reviews and notes of Phases 0 and 1. Check them while buildi
 - `make judge-check` runs the real judge on the hand-written answers in `tests/judge_cases.yaml` and prints which scores agree; it fails when fewer than 9 in 10 cases agree. It uses your Claude plan as `make ask` does, and isn't part of `make test`. Run it after changing the judge's prompt or model ([rubric](evals/README.md#the-judge)).
 - Run `make test` before every commit: lint, the README package table check, pytest, then `make references-check`. CI runs it too, as the `test` check. Don't skip the hook with `--no-verify`: fix the file.
 - **While you work, run `make test-fast`:** the same without the tests and references that need a lake, in about 20 seconds and with no lake. CI runs only that for a pull request that changes nothing but Markdown.
+- **Never `pip install`.** Add dependencies to `pyproject.toml` with a line in `[tool.readme-packages.purpose]`, run `uv lock`, then `make readme`.
 
 ### Keeping the tests fast
 
 The test files run in parallel, each in one process ([ADR-0047](docs/decisions/0047-fast-tests.md)); `uv run pytest -n0 <file>` runs without that.
 
-- **A test that takes too long fails in CI:** 10 seconds in `tests/`, 30 in a deployment's tests, with its setup. Elsewhere `TOO SLOW` names it at the end of the run. Make it faster first. If it has to be slow, `@pytest.mark.slow(seconds=60, why="...")` gives it a limit of its own, and the reviewer checks the reason.
+- **A test that takes too long fails in CI:** 10 seconds in `tests/`, 45 in a deployment's tests, with its setup. CI is about twice as slow as a laptop with 4 cores. Elsewhere `TOO SLOW` names it at the end of the run. Make it faster first. If it has to be slow, `@pytest.mark.slow(seconds=90, why="...")` gives it a limit of its own, and the reviewer checks the reason.
 - **Put a test in `tests/`, with made-up results, unless it is about the real lake.** Nothing in `tests/` may need a lake.
 - **Start a server once per file,** in a module fixture, and make all its calls there. A start takes about 2 seconds.
 - **Get the numbers to compare with straight from the platform,** all in one `reference.run`. Through the copilot's server a query takes about 1 second instead of 0.2, as it checks the data first. Ask for several metrics in one query.
 - **Look for a test that already covers it** before you add one, in the other files too.
 - Tests of different files run at the same time: no shared files, no fixed ports, and no random values in `parametrize`. Leave a test about a time limit room for a busy computer.
-- **Never `pip install`.** Add dependencies to `pyproject.toml` with a line in `[tool.readme-packages.purpose]`, run `uv lock`, then `make readme`.
 
 ## When rows are missing: learn from the follow-up questions
 

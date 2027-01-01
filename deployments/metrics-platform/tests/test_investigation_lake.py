@@ -79,7 +79,10 @@ def warned(platform, graph):  # noqa: F811
         "purchases": ("run_metric_query", {"metrics": ["purchases_revenue"]} | september),
         "billed": ("run_metric_query", {"metrics": ["gross_billed_revenue"]} | september),
         "clicks": ("compare_periods", {"metric": "product_clicks"} | october),
-        "views": ("compare_periods", {"metric": "product_page_views"} | september),
+        "views": (
+            "run_metric_query",
+            {"metrics": ["product_page_views"], "start": "2026-08-25", "end": "2026-09-30"},
+        ),
         "later": (
             "run_metric_query",
             {"metrics": ["net_revenue"], "start": "2026-11-01", "end": "2026-11-30"},

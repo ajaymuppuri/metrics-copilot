@@ -12,6 +12,7 @@ from evals.spec import Eval, SqlQuery
 from evals import reference
 
 EVENTS = "core_metrics.revenue_events"
+DAY = "metric_time__day"
 
 
 @pytest.fixture(scope="module")
@@ -49,12 +50,16 @@ def test_a_reference_runs_under_the_same_rules_as_claudes_queries(platform):
 
 
 def test_results_and_sources_keep_the_order_of_the_queries(platform):
-    mixed = _eval("one", {"sql": f"SELECT count(*) AS n FROM {EVENTS}"}, {"metrics": ["refunds"]})
-    _, [rows, metric] = reference.run(platform, mixed.reference)
+    last = {"metrics": ["net_revenue"], "group_by": [DAY], "order_by": [f"-{DAY}"], "limit": 1}
+    count = {"sql": f"SELECT count(*) AS n FROM {EVENTS}"}
+    mixed = _eval("one", count, {"metrics": ["refunds"]}, last)
+    _, [rows, metric, day] = reference.run(platform, mixed.reference)
     assert (rows["columns"], metric["columns"]) == (["n"], ["refunds"])
-    of_rows, of_metric = describe_sources(platform, mixed)
+    assert (day["columns"], len(day["rows"])) == ([DAY, "net_revenue"], 1)  # the limit holds
+    of_rows, of_metric, of_day = describe_sources(platform, mixed)
     assert of_rows == {"metrics": [], "tables": [EVENTS]}
     assert [m["name"] for m in of_metric["metrics"]] == ["refunds"]
+    assert [m["name"] for m in of_day["metrics"]] == ["net_revenue"]
 
 
 def test_a_day_from_date_trunc_and_a_quoted_table_count_too(platform):
