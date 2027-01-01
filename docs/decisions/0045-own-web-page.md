@@ -37,8 +37,11 @@ Much of it exists. `make eval` starts Claude Code for a question, follows each s
 | One value for each part of one breakdown, up to 20 | Bars, the biggest first |
 | A comparison | Both periods beside each other, for the whole and for what changed most |
 | Several metrics in one result, up to 4 | A chart for each, as their units can differ |
-| Anything else: one row, two breakdowns, an A/B test, a cut-off result, dates that leave open what is missing | The table |
+| Anything else: one row, two breakdowns, an A/B test, a cut-off result, dates that leave open what is missing, amounts by currency that SQL reads unconverted | The table |
 
+- Of a result that was cut off, only "the three biggest" and the like get bars: a query with an order and a limit.
+- A gap shows only between two dates. What is missing at the start or the end of a result, the warnings have to say.
+- Lines differ by their dashes as well as their colour.
 - Each scale starts at zero, so that no difference looks bigger than it is.
 - The label, source and warnings stay above the chart, as above a table.
 - An A/B test stays a table: bars of its rates would hide how uncertain a difference is.

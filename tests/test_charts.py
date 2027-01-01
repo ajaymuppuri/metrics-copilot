@@ -5,8 +5,8 @@ from web import view
 from web.charts import charts
 
 
-def made(columns, *rows):
-    return charts({"title": "", "columns": columns, "rows": list(rows)}, view._words)
+def made(columns, *rows, **more):
+    return charts({"title": "", "columns": columns, "rows": list(rows)}, view._words, **more)
 
 
 def test_months_give_a_line_in_order_of_time():
@@ -39,9 +39,9 @@ def test_a_missing_value_is_a_gap_too():
     ("column", "dates", "labels"),
     [
         ("week", ["2026-12-28", "2027-01-11"], ["28 Dec", "4 Jan", "11 Jan"]),
-        ("signup_date", ["2026-12-07", "2026-12-14"], ["7 Dec", "14 Dec"]),
+        ("week_start", ["2026-12-07", "2026-12-14"], ["7 Dec", "14 Dec"]),
         ("month", ["2026-11", "2027-01"], ["Nov 2026", "Dec 2026", "Jan 2027"]),
-        ("started", ["2026-11-01 00:00:00", "2026-12-01T00:00:00"], ["Nov 2026", "Dec 2026"]),
+        ("started", ["2026-11-01 00:00:00", "2026-11-02T00:00:00"], ["1 Nov", "2 Nov"]),
         ("metric_time__quarter", ["2026-07-01", "2026-10-01"], ["Q3 2026", "Q4 2026"]),
         ("metric_time__year", ["2025-01-01", "2026-01-01"], ["2025", "2026"]),
         ("metric_time__day", ["2026-10-12", "2026-10-14"], ["12 Oct", "13 Oct", "14 Oct"]),
@@ -106,6 +106,12 @@ def test_each_measure_gets_its_own_chart():
         (["day", "region", "n"], [[f"2026-10-0{d}", r, 1] for d in (1, 2) for r in "abcdef"]),
         (["day", "n"], [["2026-10-01", 1], ["2026-10-01", 2]]),
         (["event_date", "n"], [["2026-10-01", 1], ["2026-10-04", 2]]),  # every third day, or gaps?
+        (["event_date", "n"], [["2026-11-02", 1], ["2026-11-09", 2]]),  # Mondays, or weeks?
+        (["event_date", "n"], [["2026-10-01", 1], ["2026-11-01", 2]]),
+        (["day", "n"], [["2026-10-01", 1], [None, 2]]),
+        (["day", "part", "n"], [["2026-10-01", None, 1], ["2026-10-02", "not known", 2]]),
+        (["region", "year"], [["EU", 2025], ["US", 2026]]),
+        (["region", "order_year", "n"], [["EU", 2025, 1], ["US", 2026, 2]]),
         (["week", "n"], [["2026-10-05", 1], ["2026-10-09", 2]]),
         (["day", "n"], [["1990-01-01", 1], ["2026-10-09", 2]]),
         (["region", "n"], [["EU", None], ["US", None]]),
@@ -118,6 +124,17 @@ def test_each_measure_gets_its_own_chart():
 )
 def test_anything_else_stays_a_table(columns, rows):
     assert made(columns, *rows) == []
+
+
+def test_amounts_by_currency_get_bars_only_from_a_metric():
+    rows = [["EUR", 5], ["INR", 140]]
+    assert made(["currency", "amount"], *rows, certified=False) == []
+    assert len(made(["revenue__currency", "net_revenue"], *rows)) == 1
+
+
+def test_an_ab_test_stays_a_table():
+    versions = {"columns": ["variant", "visitors"], "rows": [["a", 5], ["b", 4]]}
+    assert charts(versions | {"title": "Versions"}, view._words) == []
 
 
 def test_a_comparison_shows_both_periods_beside_each_other():
@@ -142,6 +159,9 @@ def test_charts_come_with_the_answer_and_keep_its_label_and_warnings():
     assert drawn["tables"][0]["charts"][0]["kind"] == "bars"
     assert (drawn["certified"], drawn["warnings"]) == (False, ["Days are missing."])
     assert "charts" not in table  # nothing of it is saved
-    cut = {"steps": [step | {"notes": [view.MORE_ROWS]}]}
-    assert view.with_charts(cut)["steps"][0]["tables"][0]["charts"] == []
+    cut = step | {"notes": [view.MORE_ROWS]}
+    days = {"title": "", "columns": ["day", "n"], "rows": [["2026-10-01", 5], ["2026-10-02", 6]]}
+    ranked = cut | {"ranked": True, "tables": [table, days]}
+    found = view.with_charts({"steps": [cut, ranked]})["steps"]
+    assert [[len(t["charts"]) for t in one["tables"]] for one in found] == [[0], [1, 0]]
     assert view.with_charts({"type": "stopped"}) == {"type": "stopped"}

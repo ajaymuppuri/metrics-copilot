@@ -16,16 +16,19 @@ MAX_BARS = 20
 MAX_MEASURES = 4  # each gets a chart of its own: their units can differ
 MAX_POINTS = 1000
 DATE = re.compile(r"(\d{4}-\d\d)(-\d\d)?([T ]00:00(:00(\.0+)?)?)?")
+UNITS = ("day", "week", "month", "quarter", "year")
 PERIOD = re.compile(r"\d{4}-\d\d-\d\d to \d{4}-\d\d-\d\d")
 
 Words = Callable[[Any], str]
 
 
-def charts(table: dict[str, Any], words: Words) -> list[dict[str, Any]]:
+def charts(table: dict[str, Any], words: Words, *, certified: bool = True) -> list[dict[str, Any]]:
     """The charts of a table, as the page draws them. None for one that stays a table."""
     columns, rows = table["columns"], table["rows"]
     if len(columns) > 3 and columns[-1] == "change" and PERIOD.fullmatch(columns[-2]):
         return _comparison(columns, rows)
+    if table["title"]:
+        return []  # an A/B test: bars of its rates would hide how uncertain a difference is
     if len(rows) < 2 or len(set(columns)) < len(columns):
         return []
     measures, parts = [], []
@@ -39,7 +42,15 @@ def charts(table: dict[str, Any], words: Words) -> list[dict[str, Any]]:
     parts = [at for at in parts if columns[at].removesuffix("_id") not in names]
     if not 0 < len(measures) <= MAX_MEASURES or not 0 < len(parts) <= 2:
         return []
-    dates = [at for at in parts if all(_date(row[at]) for row in rows)]
+    # A year as a number is no measure. Amounts that SQL reads by currency share no scale, while a
+    # metric has converted them.
+    if any(columns[at].split("_")[-1] in UNITS for at in measures) or (
+        not certified and any("currency" in columns[at] for at in parts)
+    ):
+        return []
+    dates = [at for at in parts if any(_date(row[at]) for row in rows)]
+    if not all(_date(row[at]) for row in rows for at in dates):
+        return []  # a row without a date has no place on a line
     others = [at for at in parts if at not in dates]
     if len(dates) == 1:
         return _lines(columns, rows, measures, dates[0], others, words)
@@ -74,14 +85,13 @@ def _next(day: dt.date, unit: str) -> dt.date:
 
 
 def _unit(column: str, days: list[dt.date]) -> str | None:
-    """What each date stands for: by the column's name, or by the smallest step between two."""
-    if (named := column.split("_")[-1]) in ("day", "week", "month", "quarter", "year"):
-        return named
+    """What each date stands for, by the column's name. Other dates are days if two follow each
+    other. If none do, it can't be told whether days are missing between them.
+    """
+    if named := [word for word in column.split("_") if word in UNITS]:
+        return named[-1]
     gap = min((b - a).days for a, b in itertools.pairwise(days))
-    if all(day.day == 1 for day in days) and gap >= 28:
-        unit = "month" if gap < 89 else "quarter" if gap < 365 else "year"
-        return unit
-    return {1: "day", 7: "week"}.get(gap)
+    return "day" if gap == 1 else None
 
 
 def _label(day: dt.date, unit: str) -> tuple[str, str]:
@@ -109,7 +119,8 @@ def _lines(
     found = {(_date(row[date]), None if part is None else row[part]): row for row in rows}
     names = list(dict.fromkeys(name for _, name in found))
     days = sorted({day for day, _ in found})
-    if len(found) < len(rows) or len(days) < 2 or len(names) > MAX_LINES:
+    same = len({_name(name) for name in names}) < len(names)
+    if len(found) < len(rows) or same or len(days) < 2 or len(names) > MAX_LINES:
         return []
     if (unit := _unit(columns[date], days)) is None:
         return []

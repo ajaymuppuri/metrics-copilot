@@ -210,6 +210,7 @@ def result(call: ToolCall, log: list[dict[str, Any]]) -> dict[str, Any]:
         "warnings": [w["message"] for w in payload.get("warnings", [])],
         "tables": _tables(payload, call.input),
         "notes": _notes(payload),
+        "ranked": bool(call.input.get("order_by") and call.input.get("limit")),
         "sql": sql,
         "no_sql": None if sql else "This result comes without its SQL.",
     }
@@ -298,13 +299,19 @@ def answer(
 
 def with_charts(shown: dict[str, Any]) -> dict[str, Any]:
     """An answer with the charts of its tables. They aren't saved with it: they follow from the rows,
-    so an old answer gets them too. A result that was cut off has none.
+    so an old answer gets them too. Of a result that was cut off, only the biggest or smallest that
+    were asked for get bars.
     """
     steps = []
     for found in shown.get("steps", []):
         if "tables" in found:
             cut = MORE_ROWS in found["notes"]
-            drawn = [t | {"charts": [] if cut else charts(t, _words)} for t in found["tables"]]
+            drawn = []
+            for table in found["tables"]:
+                fit = charts(table, _words, certified=found["certified"])
+                if cut:
+                    fit = [c for c in fit if c["kind"] == "bars" and found.get("ranked")]
+                drawn.append(table | {"charts": fit})
             found = found | {"tables": drawn}
         steps.append(found)
     return shown | ({"steps": steps} if steps else {})

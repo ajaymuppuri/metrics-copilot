@@ -55,11 +55,15 @@ function chart(parent, found) {
   if (found.title) add(box, "p", found.title, "title");
   if (found.kind === "lines") lines(box, found);
   else bars(box, found);
+  return box;
 }
 
-function key(parent, name, at) {
+function key(parent, name, at, dashed) {
   const line = add(parent, "span", undefined, "key");
-  add(line, "span", undefined, `swatch series${at}`);
+  if (dashed) {
+    const sample = draw(line, "svg", { width: 28, height: 10, "aria-hidden": "true" });
+    draw(sample, "path", { d: "M1 5L27 5", class: `line series${at}` });
+  } else add(line, "span", undefined, `swatch series${at}`);
   add(line, "span", name);
   return line;
 }
@@ -105,7 +109,7 @@ function draw(parent, tag, given, text) {
 
 // Round numbers from `low` to `high`, both ends included in what they span.
 function scale(low, high) {
-  const rough = (high - low || 1) / 4;
+  const rough = (high - low) / 4;
   const power = 10 ** Math.floor(Math.log10(rough));
   const size = [1, 2, 5, 10].find((one) => one * power >= rough) * power;
   const ticks = [];
@@ -120,7 +124,7 @@ function lines(box, found) {
   const legend = add(box, "p", undefined, "legend");
   const when = add(legend, "span", undefined, "quiet");
   const values = found.series.map((one, at) => {
-    const line = several ? key(legend, one.name, at + 1) : legend;
+    const line = several ? key(legend, one.name, at + 1, true) : legend;
     return add(line, "strong");
   });
   const svg = draw(box, "svg", {
@@ -144,7 +148,7 @@ function lines(box, found) {
   function redraw(width) {
     svg.replaceChildren();
     svg.setAttribute("width", width);
-    const ticks = scale(found.low, found.high);
+    const ticks = scale(found.low, found.high > found.low ? found.high : found.low + 1);
     const big = Math.max(...ticks.map(Math.abs)) >= 10000;
     const said = ticks.map((one) => one.toLocaleString("en-US", big
       ? { notation: "compact", maximumFractionDigits: 2 } : { maximumSignificantDigits: 6 }));
@@ -192,6 +196,9 @@ function lines(box, found) {
     event.preventDefault();
     choose(chosen + move);
   });
+  // A screen reader says the values that the keys choose, and not those of the pointer.
+  svg.addEventListener("focus", () => legend.setAttribute("aria-live", "polite"));
+  svg.addEventListener("blur", () => legend.removeAttribute("aria-live"));
   choose(last);
   // It has no width while its step is folded.
   let drawn = 0;
@@ -208,7 +215,10 @@ function table(parent, found) {
   }
   let place = parent;
   if (found.charts.length) {
-    for (const one of found.charts) chart(parent, one);
+    // As wide in all of them, so that bars of one scale can be compared.
+    const digits = Math.max(0, ...found.charts.flatMap((one) => (one.groups || [])
+      .flatMap((group) => group.values.map((value) => shown(value, 1000).length))));
+    for (const one of found.charts) chart(parent, one).style.setProperty("--digits", `${digits}ch`);
     place = add(parent, "details", undefined, "numbers");
     add(place, "summary", "Table");
   }
