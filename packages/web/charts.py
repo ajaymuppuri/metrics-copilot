@@ -37,9 +37,14 @@ def charts(table: dict[str, Any], words: Words, *, certified: bool = True) -> li
         if all(value is None for value in values):
             return []
         (measures if all(_number(value) for value in values) else parts).append(at)
-    # An id beside its name is no breakdown of its own.
-    names = {columns[at].removesuffix("_name") for at in parts if columns[at].endswith("_name")}
-    parts = [at for at in parts if columns[at].removesuffix("_id") not in names]
+    # An id beside its name is no breakdown of its own, unless two share a name.
+    for at in [at for at in parts if columns[at].endswith("_id")]:
+        name = columns[at].removesuffix("_id") + "_name"
+        if name in columns:
+            both = {(row[at], row[columns.index(name)]) for row in rows}
+            if len({name for _, name in both}) < len(both):
+                return []
+            parts.remove(at)
     if not 0 < len(measures) <= MAX_MEASURES or not 0 < len(parts) <= 2:
         return []
     # A year as a number is no measure. Amounts that SQL reads by currency share no scale, while a

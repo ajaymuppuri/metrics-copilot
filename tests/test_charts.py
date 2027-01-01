@@ -79,6 +79,8 @@ def test_an_id_beside_its_name_is_no_second_breakdown():
     [chart] = made(columns, ["o1", "Acme", 1], ["o2", "Bolt", 2])
     assert [group["label"] for group in chart["groups"]] == ["Bolt", "Acme"]
     assert made(columns, ["o1", "Acme", 1], ["o2", "Acme", 2]) == []  # two of that name
+    days = [["2026-10-01", "o1", "Acme", 1], ["2026-10-02", "o2", "Acme", 2]]
+    assert made(["day", "org_id", "org_name", "n"], *days) == []
 
 
 def test_each_measure_gets_its_own_chart():
