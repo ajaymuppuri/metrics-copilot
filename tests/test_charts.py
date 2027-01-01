@@ -263,7 +263,12 @@ def test_pies_have_the_biggest_parts_and_the_rest_together_for_each_month():
     ("columns", "rows", "given", "why"),
     [
         (["country", "n"], [["a", 5], ["b", -1]], {}, "below zero for b"),
-        (["country", "rate"], [["a", 0.5], ["b", 0.1]], {"adds": lambda _: False}, "rate adds up"),
+        (
+            ["country", "rate"],
+            [["a", 0.5], ["b", 0.1]],
+            {"adds": lambda _: False},
+            "values of rate don't",
+        ),
         (["country", "n"], [["a", 5], ["b", 1]], {"cut": True}, "more rows"),
         (["country", "n"], [["a", 5], ["b", None]], {}, "isn't known for every part"),
         (["country", "n"], [["a", 0], ["b", 0]], {}, "adds up to zero"),
@@ -290,6 +295,12 @@ def test_parts_that_make_no_whole_get_no_pie_and_a_reason(columns, rows, given, 
         ("not a pie, as bars please", "bars"),
         ("don't use bars, use lines", "lines"),
         ("No pie chart please", None),
+        ("I don't want a pie", None),
+        ("Don't show that as a pie", None),
+        ("Why don't you show a pie?", "pies"),
+        ("I don't want bars but a pie", "pies"),
+        ("Turn the bar chart into a pie chart", "pies"),
+        ("Switch the pie to a bar chart", "bars"),
         ("What was net revenue in November?", None),
         ("How many customers barely use it?", None),
         ("Revenue of the pier product line", None),
@@ -305,7 +316,12 @@ def test_the_question_says_which_chart_is_wanted(question, kind):
         ("show that as a pie", True),
         ("Why wasnt this a pie chart?", True),
         ("Can you make it a bar chart instead?", True),
-        ("one pie per month please", True),
+        ("Turn the bar chart into a pie chart", True),
+        ("one pie per month please", False),  # it may need months that aren't there
+        ("a pie for each month", False),
+        ("the same for another month as a pie", False),
+        ("Don't show that as a pie", False),
+        ("a pie and bars", False),
         ("show November as a pie", False),
         ("clicks as a pie", False),
         ("no pie", False),
@@ -326,6 +342,8 @@ def test_only_another_chart_is_told_from_a_question(question, only):
         ("SELECT type, sum(a) / count(*) AS n FROM t GROUP BY 1", False),
         ("SELECT type, count(*) AS n FROM t GROUP BY 1 HAVING count(*) > 5", False),
         ("SELECT type, count(*) AS n FROM t GROUP BY ROLLUP (type)", False),
+        ("SELECT type, count(*) AS n FROM t GROUP BY 1 OFFSET 2", False),
+        ("SELECT type, count(*) AS n FROM t GROUP BY 1 FETCH FIRST 2 ROWS ONLY", False),
         ("WITH x AS (SELECT count(*) AS n FROM t) SELECT type, n FROM x", False),
         ("", False),
     ],
@@ -342,3 +360,24 @@ def test_a_step_without_the_chart_asked_for_says_why_and_keeps_its_usual_one():
         assert found["tables"][0]["charts"][0]["kind"] == ("bars" if notes else "pies")
         assert len(found["notes"]) == notes
     assert step["notes"] == []
+
+
+def test_a_measure_without_a_pie_keeps_its_usual_chart_and_a_filter_is_said():
+    table = {"title": "", "columns": ["region", "n", "rate"], "rows": [["EU", 5, 1], ["US", 6, 2]]}
+    step = {"words": "w", "certified": True, "warnings": [], "notes": [], "tables": [table]}
+    [found] = view.with_charts({"steps": [step]}, ["n"], "pies")["steps"]
+    drawn = found["tables"][0]["charts"]
+    assert [(c["kind"], c["title"]) for c in drawn] == [
+        ("pies", "n by region"),
+        ("bars", "rate by region"),
+    ]
+    sql = "SELECT region, count(*) AS n FROM t WHERE day > '2026-10-01' GROUP BY 1"
+    [found] = view.with_charts({"steps": [step | {"certified": False, "sql": sql}]}, (), "pies")[
+        "steps"
+    ]
+    assert "WHERE leaves rows out" in found["notes"][0]
+
+
+def test_a_part_without_a_row_is_not_a_zero_in_a_pie():
+    [chart], _ = pie(["month", "country", "n"], *months(2)[:-1])
+    assert chart["pies"][1]["values"][chart["names"].index("f")] is None

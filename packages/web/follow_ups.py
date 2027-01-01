@@ -19,6 +19,7 @@ import yaml
 from copilot.gaps import PROBABLY
 
 from web.server import THREADS
+from web.view import REDRAWN
 
 
 class FollowUp(NamedTuple):
@@ -52,7 +53,7 @@ def follow_ups(folder: Path, after: dt.datetime) -> list[FollowUp]:
         warned = False
         for turn in turns:
             time, shown = _time(turn["time"]), turn["shown"]
-            if warned and time > after:
+            if warned and time > after and shown.get("type") != REDRAWN:
                 sql = [step["sql"] for step in shown.get("steps", []) if step.get("sql")]
                 found.append(FollowUp(time, turn["question"], turns[0]["question"], sql))
             warned = warned or any(PROBABLY in text for text in shown.get("warnings", []))

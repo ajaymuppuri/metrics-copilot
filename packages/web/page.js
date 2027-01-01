@@ -116,7 +116,8 @@ function pies(box, found) {
       "aria-label": `Pie: ${found.title}${pie.label ? `, ${pie.label}` : ""}. The list has the numbers.`,
     });
     const list = add(one, "ul");
-    const share = (value) => `${(100 * value / pie.total).toFixed(1)}%`;
+    const share = (value) => (value === null ? "–" : `${(100 * value / pie.total).toFixed(1)}%`);
+    const placed = [];
     const at = (part, far) => {
       const angle = 2 * Math.PI * part;
       return `${135 + far * Math.sin(angle)} ${100 - far * Math.cos(angle)}`;
@@ -135,8 +136,15 @@ function pies(box, found) {
       if (size >= 0.04) {
         const [x, y] = at(from + size / 2, 84).split(" ").map(Number);
         const anchor = Math.abs(x - 135) < 20 ? "middle" : x > 135 ? "start" : "end";
-        draw(svg, "text", { x, y: y + 4 + (y - 100) / 12, "text-anchor": anchor },
-          `${name.length < 4 ? `${name} ` : ""}${Math.round(100 * size)}%`);
+        const said = `${name.length < 4 ? `${name} ` : ""}${Math.round(100 * size)}%`;
+        const low = y + 4 + (y - 100) / 12;
+        const wide = 7.5 * said.length;
+        const left = x - { start: 0, middle: wide / 2, end: wide }[anchor];
+        // One that would stand on another is left to the list.
+        if (!placed.some(([a, b, c]) => Math.abs(c - low) < 13 && left < b && a < left + wide)) {
+          placed.push([left, left + wide, low]);
+          draw(svg, "text", { x, y: low, "text-anchor": anchor }, said);
+        }
       }
       from = to;
       const line = add(list, "li");

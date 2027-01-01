@@ -22,8 +22,11 @@ MOVERS = 3  # parts of a breakdown with the biggest change, for each breakdown
 BLOCKS = re.compile(r"(?P<fence>```)|(?P<head>#{1,6}) +|(?P<item>[-*+]|\d+[.)]) +|(?P<row>\|)")
 INLINE = re.compile(r"`([^`]+)`|\*\*(.+?)\*\*")
 FILTER = re.compile(r"\{\{\s*\w+\(\s*['\"]([^'\"]+)['\"][^)]*\)\s*\}\}")
-ONE_SELECT = re.compile(
-    r"\b(?:limit|having|rollup|cube|grouping|union|qualify|top)\b", re.IGNORECASE
+# What can leave rows out of a query's result, or add some.
+NOT_WHOLE = re.compile(
+    r"\b(?:limit|offset|fetch|having|qualify|sample|tablesample|distinct|rollup|cube|grouping|"
+    r"union|intersect|except)\b",
+    re.IGNORECASE,
 )
 RULE = re.compile(r"\|?[\s:|-]*-[\s:|-]*")
 
@@ -312,7 +315,7 @@ def _sums(sql: str, column: str) -> bool:
     """Whether a query plainly gives `column` as the sum or count of all rows of each part. Anything
     less plain isn't known to add up.
     """
-    if len(re.findall(r"\bselect\b", sql, re.IGNORECASE)) != 1 or ONE_SELECT.search(sql):
+    if len(re.findall(r"\bselect\b", sql, re.IGNORECASE)) != 1 or NOT_WHOLE.search(sql):
         return False
     plain = r"(?:sum\(\s*(?!distinct\b)[\w.\"]+\s*\)|count\(\s*(?!distinct\b)[\w.\"*]+\s*\))"
     end = rf"\s+(?:as\s+)?\"?{re.escape(column)}\"?\s*(?:,|\bfrom\b)"
@@ -344,6 +347,15 @@ def with_charts(
                     fit, said = pies(table, _words, certified=certified, adds=adds, cut=cut)
                     why = why or said
                     if fit:
+                        if not certified and re.search(r"\bwhere\b", sql, re.IGNORECASE):
+                            why = f"{why} The SQL's WHERE leaves rows out of this whole.".strip()
+                        done = {one.pop("column") for one in fit}
+                        rest = {
+                            "title": "",
+                            "columns": _without(table["columns"], done),
+                            "rows": [_without(row, done) for row in table["rows"]],
+                        }
+                        fit += charts(rest, _words, certified=certified, adds=adds)
                         drawn.append(table | {"charts": fit})
                         continue
                 fit = charts(table, _words, certified=certified, kind=kind, adds=adds)
@@ -358,6 +370,10 @@ def with_charts(
                 found["notes"] = [*found["notes"], why]
         steps.append(found)
     return shown | ({"steps": steps} if steps else {})
+
+
+def _without(values: list[Any], places: Collection[int]) -> list[Any]:
+    return [value for at, value in enumerate(values) if at not in places]
 
 
 def _has(step: dict[str, Any], kind: str) -> bool:

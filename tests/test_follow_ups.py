@@ -32,6 +32,7 @@ def test_only_questions_after_a_warning_of_missing_rows_are_follow_ups(tmp_path,
         "one",
         turn(1, "Sales in September?", WARNING),
         turn(5, "Only for a?", sql="SELECT 1"),
+        turn(6, "As a pie") | {"shown": {"type": "redrawn"}},  # no question for Claude
         turn(7, "Since when?", WARNING),
     )
     save(tmp_path, "two", turn(2, "Sales in May?", "The data is old."), turn(3, "And June?"))

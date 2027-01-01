@@ -31,16 +31,17 @@ WANTED = re.compile(
     r"(?P<lines>line ?(?:chart|graph|plot)s?|(?:as|into|to|use|draw|with) (?:a |the )?lines?))\b"
 )
 UNWANTED = re.compile(
-    r"\b(?:no|not|don['’]?t|without|instead of|rather than)(?: as)?(?: an?| the| any)? $"
+    r"\b(?:no|not|without|instead of|rather than)(?: as)?(?: an?| the| any)? $|"
+    r"(?<!why )\b(?:don['’]?t|do not|never)\b(?: (?!but\b)[^\s,.;]+)* $"
 )
+TARGET = re.compile(r"\b(?:into|to|as)(?: an?| the)? $")  # "turn the bars into a pie"
 # What a question may hold besides, if all it asks for is another chart of the same numbers.
 FILLER = """
-a again all an and another are as at bar bars be but can chart charts column could data did
-didnt display do does doesnt dont donut donuts draw each for get give graph graphs i in instead
-into is isnt it just like line lines make me month months no not now numbers of ok one per
-period periods pie pies please plot plots put rather redraw result same see show switch table
-than that the them these this those to turn use want was wasnt were werent why with without
-would you
+a again all an and another are as at bar bars be but can chart charts could data did didnt
+display do does doesnt donut donuts draw get give graph graphs i in instead into is isnt it just
+like line lines make me now numbers of ok pie pies please plot plots put rather redraw result
+same see show switch table than that the them these this those to turn use want was wasnt were
+werent why with would you
 """
 
 Words = Callable[[Any], str]
@@ -50,17 +51,32 @@ Adds = Callable[[str], bool]
 
 def wanted(question: str) -> str | None:
     """The kind of chart that a question asks for, if it does."""
+    kinds = _kinds(question)
+    return next((kind for kind, target in kinds if target), kinds[0][0] if kinds else None)
+
+
+def _kinds(question: str) -> list[tuple[str, bool]]:
+    """Each kind that is named and not turned down, and whether it is what others turn into."""
     asked = question.lower()
-    for found in WANTED.finditer(asked):
-        if not UNWANTED.search(asked[: found.start()]):
-            return found.lastgroup
-    return None
+    return [
+        (
+            found.lastgroup,
+            bool(TARGET.search(before) or found[0].startswith(("into ", "to ", "as "))),
+        )
+        for found in WANTED.finditer(asked)
+        if not UNWANTED.search(before := asked[: found.start()])
+    ]
 
 
 def only_redraws(question: str) -> bool:
-    """Whether it asks for nothing but another chart, as "show that as a pie" does."""
+    """Whether it asks for nothing but another chart, as "show that as a pie" does. Anything less
+    clear is for Claude: it holds another word, turns a chart down or names two kinds.
+    """
     asked = re.findall(r"\w+", re.sub(r"['’]", "", question.lower()))
-    return wanted(question) is not None and set(asked) <= set(FILLER.split())
+    kinds = _kinds(question)
+    named = {word[:3] for word in asked if re.match(r"(?:pie|donut|bar|line)s?$", word)}
+    clear = len(named) == 1 or sum(target for _, target in kinds) == 1
+    return bool(kinds) and clear and set(asked) <= set(FILLER.split())
 
 
 def charts(
@@ -317,7 +333,11 @@ def pies(
     for at in measures:
         name = words(columns[at])
         if not adds(columns[at]):
-            why.append(f"No pie: it isn't known that {name} adds up to a whole.")
+            why.append(
+                f"No pie: the values of {name} don't add up to a whole."
+                if certified
+                else f"No pie: the SQL doesn't plainly give all parts of a whole as {name}."
+            )
             continue
         values = {key: row[at] for key, row in found.items()}
         if any(value is None for value in values.values()):
@@ -331,18 +351,25 @@ def pies(
             why.append(f"No pie: {name} adds up to zero.")
             continue
         # The same parts in the same order and colours in each pie.
-        order = sorted(names, key=lambda n: -math.fsum(values.get((day, n), 0) for day in days))
+        order = sorted(names, key=lambda n: -math.fsum(values.get((day, n)) or 0 for day in days))
         top, rest = order[:MAX_SLICES], order[MAX_SLICES:]
         drawn = []
         for day in days:
-            slices = [values.get((day, one), 0) for one in top]
+            slices = [values.get((day, one)) for one in top]  # None without a row
             if rest:
                 slices.append(round(math.fsum(values.get((day, one), 0) for one in rest), 6))
             label = "" if day is None else _label(day, unit)[0] if unit else str(day)
-            drawn.append({"label": label, "values": slices, "total": round(math.fsum(slices), 6)})
+            drawn.append(
+                {
+                    "label": label,
+                    "values": slices,
+                    "total": round(math.fsum(value or 0 for value in slices), 6),
+                }
+            )
         made.append(
             {
                 "kind": "pies",
+                "column": at,
                 "title": f"{name} by {words(columns[part])}",
                 "note": f"Other: {', '.join(map(_name, rest))}." if rest else "",
                 "names": [_name(one) for one in top] + ([f"Other ({len(rest)})"] if rest else []),
