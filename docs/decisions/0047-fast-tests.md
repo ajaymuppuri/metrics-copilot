@@ -28,7 +28,7 @@
 - **Run only the tests a change can affect.** It can miss a failure, and `make test-fast` already answers in seconds.
 - **Spread single tests over the processes** (`--dist worksteal`). Slower: each process then makes the same server or graph again.
 - **Compare all metrics through the server, in parallel.** With 18 at a time the server's own time limits held numbers back, and with 2 or 4 it was no faster.
-- **Limits of 5 and 20 seconds.** The first choice, but on 4 busy cores one test of each folder went just over (5.1 and 20.1), and CI is about twice as slow as that computer. A limit that fails now and then is worse than a higher one.
+- **Limits of 5 and 20 seconds.** The first choice, but on 4 busy cores one test of each folder went just over (5.1 and 20.1), and CI's speed varies: one run took 1.6 times as long as the next. A limit that fails now and then is worse than a higher one.
 
 ## Consequences
 

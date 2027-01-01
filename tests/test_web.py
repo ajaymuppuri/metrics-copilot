@@ -123,7 +123,14 @@ def ask(page, question="How much?", thread=None):
     body = json.dumps({"question": question, "thread": thread}).encode()
     with sent(page, body=body) as reply:
         assert reply.status == 200
-        return [json.loads(line) for line in reply if b'"alive"' not in line]
+        said = [json.loads(line) for line in reply if b'"alive"' not in line]
+    free(page)
+    return said
+
+
+def free(page):
+    """It answers just before it is free for the next question."""
+    wait_for(lambda: not page.asker.busy.locked())
 
 
 def get(page, path, status=200, **body):
@@ -312,7 +319,8 @@ def test_a_thread_that_claude_code_deleted_can_still_be_read(page, scripted, fak
     opened = get(page, "/thread", thread=thread)
     assert opened["notice"] == FORGOTTEN and len(opened["turns"]) == 1
     assert get(page, "/ask", 409, question="And?", thread=thread)["message"] == FORGOTTEN
-    assert len(fake_claude.calls) == 1 and not page.asker.busy.locked()
+    assert len(fake_claude.calls) == 1
+    free(page)
 
 
 def test_a_question_without_an_answer_is_shown_but_not_gone_on_from(
@@ -611,7 +619,7 @@ def test_a_missing_sign_in_says_what_to_do(page, fake_claude):
     fake_claude.status(loggedIn=False)
     with sent(page) as reply:
         assert reply.status == 503 and "/login" in json.loads(reply.read())["message"]
-    assert not page.asker.busy.locked()
+    free(page)
 
 
 def transcript(*calls, text="Net revenue is 5.", **fields):

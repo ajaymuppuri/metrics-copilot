@@ -124,7 +124,7 @@ These come from the reviews and notes of Phases 0 and 1. Check them while buildi
 
 The test files run in parallel, each in one process ([ADR-0047](docs/decisions/0047-fast-tests.md)); `uv run pytest -n0 <file>` runs without that.
 
-- **A test that takes too long fails in CI:** 10 seconds in `tests/`, 45 in a deployment's tests, with its setup. CI is about twice as slow as a laptop with 4 cores. Elsewhere `TOO SLOW` names it at the end of the run. Make it faster first. If it has to be slow, `@pytest.mark.slow(seconds=90, why="...")` gives it a limit of its own, and the reviewer checks the reason.
+- **A test that takes too long fails in CI:** 10 seconds in `tests/`, 45 in a deployment's tests, with its setup. CI's speed varies: one run took 1.6 times as long as the next. Elsewhere `TOO SLOW` names it at the end of the run. Make it faster first. If it has to be slow, `@pytest.mark.slow(seconds=90, why="...")` gives it a limit of its own, and the reviewer checks the reason.
 - **Put a test in `tests/`, with made-up results, unless it is about the real lake.** Nothing in `tests/` may need a lake.
 - **Start a server once per file,** in a module fixture, and make all its calls there. A start takes about 2 seconds.
 - **Get the numbers to compare with straight from the platform,** all in one `reference.run`. Through the copilot's server a query takes about 1 second instead of 0.2, as it checks the data first. Ask for several metrics in one query.
