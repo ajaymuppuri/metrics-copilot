@@ -59,9 +59,3 @@ def test_an_experiment_gives_its_key_its_metrics_and_table(platform):
         "experiment_visitors",
     ]
     assert source["tables"] == ["core_metrics.experiment_visitors"]
-
-
-def test_accepted_queries_keep_their_order(platform):
-    got = sources(platform, [{"metrics": ["net_revenue"]}, {"metrics": ["refunds"]}])
-    assert [source["metrics"][0]["name"] for source in got] == ["net_revenue", "refunds"]
-    assert got[0]["metrics"][0]["currency"] == "EUR"

@@ -18,12 +18,27 @@ jobs:
 
     steps:
       - uses: actions/checkout@v7
+        with:
+          fetch-depth: 2 # the pull request's merge commit and the base it merges into
+
+      # A pull request that changes only Markdown gets `make test-fast`: no lake test reads the
+      # repo's Markdown. Without --no-renames, code renamed to .md would pass for a document.
+      - name: Is it only documents?
+        id: changes
+        run: |
+          only_docs=false
+          if [ "$GITHUB_EVENT_NAME" = pull_request ]; then
+            files=$(git diff --name-only --no-renames HEAD^1 HEAD)
+            if [ -n "$files" ] && ! grep -qv '\.md$' <<< "$files"; then only_docs=true; fi
+          fi
+          echo "only_docs=$only_docs" | tee -a "$GITHUB_OUTPUT"
 
       - uses: astral-sh/setup-uv@v7
 
       # metrics-platform's checkout with its lake, for the pinned commit (in source.yaml).
       # MetricsService also needs DuckDB's extensions, which the platform's install downloads.
       - uses: actions/cache@v6
+        if: steps.changes.outputs.only_docs == 'false'
         with:
           path: |
             data/platform
@@ -37,10 +52,16 @@ jobs:
       - name: Lint
         run: make lint
 
+      - name: Test without the lake
+        if: steps.changes.outputs.only_docs == 'true'
+        run: make test-fast
+
       - name: Data platform
+        if: steps.changes.outputs.only_docs == 'false'
         run: make platform
 
       - name: Test
+        if: steps.changes.outputs.only_docs == 'false'
         run: make test
         env:
           METRICS_PLATFORM_DIR: data/platform

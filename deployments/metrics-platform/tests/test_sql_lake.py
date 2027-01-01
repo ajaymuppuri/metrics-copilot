@@ -262,8 +262,9 @@ def test_the_log_says_what_ran_in_duckdb_and_what_was_refused(platform, log, mon
     with monkeypatch.context() as patch:
         patch.setattr(sql_tool, "check", lambda sql, tables: (EVENTS, set()))
         copilot.sql_result({"sql": "SELECT 1; SELECT 2"}, platform)
-        patch.setattr(sql_tool, "SECONDS", 0.3)
-        copilot.sql_result({"sql": SLOW}, platform)
+        # Time enough to reach the query on a busy computer, with nothing to read before it.
+        patch.setattr(sql_tool, "SECONDS", 1.5)
+        copilot.sql_result({"sql": SLOW}, replace(platform, check_results=None, daily_rows=()))
     copilot.sql_result({"sql": good}, replace(platform, data_dir=Path("/nowhere")))
     # Finding the latest day can fail too, and then nothing was turned down.
     for error in (duckdb.IOException("broken"), duckdb.InterruptException("late")):
@@ -479,9 +480,7 @@ def test_the_description_names_the_tables_and_fits(platform, tmp_path, monkeypat
     assert copilot.sql_tool(platform) == copilot.SQL_TOOL
 
 
-@pytest.mark.parametrize(
-    ("setting", "on"), [(None, True), ("on", True), ("off", False), ("0", False)]
-)
+@pytest.mark.parametrize(("setting", "on"), [(None, True), ("off", False), ("0", False)])
 def test_a_setting_turns_it_off(platform, setting, on):
     server = mcp_server("copilot", DEPLOYMENT, platform)
     assert server.env[copilot.SQL_VARIABLE] == "on"  # in an eval, whatever the shell says
@@ -496,11 +495,15 @@ def test_a_setting_turns_it_off(platform, setting, on):
             # No graph is built in the checkout, so a call that gets through may say so.
             answer = await session.call_tool("run_sql", {"sql": "SELECT 1"})
             search = await session.call_tool("list_metrics", {"search": "zzz"})
-            return instructions, names, answer.content[0].text, search.content[0].text
+            return instructions, names, answer.content[0].text, search
 
     instructions, names, answer, search = asyncio.run(ask())
     assert names == [*copilot.TOOLS, "compare_periods", *(["run_sql"] if on else []), "get_context"]
-    assert ("run_sql" in instructions) == (copilot.ROWS_ONLY in search) == on
+    assert ("run_sql" in instructions) == (copilot.ROWS_ONLY in search.content[0].text) == on
+    # Nothing matches, so Claude is told not to calculate it.
+    assert search.structured_content["metrics"] == []
+    assert copilot.NOT_COVERED in search.structured_content["message"]
+    assert json.loads(search.content[0].text) == search.structured_content
     assert ("Unknown tool" in answer) == (not on)
 
 

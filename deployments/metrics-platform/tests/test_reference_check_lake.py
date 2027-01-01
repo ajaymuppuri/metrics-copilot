@@ -57,6 +57,7 @@ def report(platform, tmp_path_factory):
         folder,
         total=NET,
         per_day=BY_DAY,
+        last_day=BY_DAY | {"order_by": ["-metric_time__day"], "limit": 1},
         no_rows=NET | NO_SUCH_DAYS,
         one_of_two_empty=[NET, BY_DAY | NO_SUCH_DAYS],
         differ={"differ": ["net_revenue", "gross_billed_revenue"]},
@@ -78,6 +79,7 @@ def report(platform, tmp_path_factory):
 def test_references_that_hold_pass(report):
     assert sorted(report.passed) == [
         "differ",
+        "last_day",
         "mrr",
         "per_day",
         "total",

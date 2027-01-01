@@ -372,7 +372,11 @@ def test_another_users_threads_and_broken_files_are_not_listed(page, scripted, t
     assert other.list() == [] and other.get(thread) is None
 
 
-@pytest.mark.parametrize("session", ["*", "a", 5, "../../settings", "", None, str(uuid.uuid4())])
+# Not a new id on each run: every process of pytest-xdist has to collect the same tests.
+NOBODYS = "3bff64b4-c759-4ebc-acf3-d770c05a61bb"
+
+
+@pytest.mark.parametrize("session", ["*", "a", 5, "../../settings", "", None, NOBODYS])
 def test_deleting_a_damaged_thread_leaves_claude_codes_other_files(tmp_path, monkeypatch, session):
     home = tmp_path / "claude"
     monkeypatch.setenv("CLAUDE_CONFIG_DIR", str(home))

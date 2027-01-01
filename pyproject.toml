@@ -18,6 +18,7 @@ dev = [
     "pytest>=9.2,<10",
     "ruff>=0.17.8,<0.18",
     "pre-commit>=4.7",
+    "pytest-xdist>=3.8,<4",
 ]
 
 [tool.uv]
@@ -29,6 +30,10 @@ default-groups = ["dev"]
 # Only these: data/ holds the platform's clone, with tests of its own.
 testpaths = ["tests", "deployments"]
 pythonpath = ["packages", "tests"]
+# In parallel, as in metrics-platform. All tests of a file in one process, so that they share its
+# fixtures: a server or a graph is made once. `-n0` runs them in one process.
+addopts = "-n auto --dist loadfile"
+markers = ["slow(seconds, why): a time limit of its own (conftest.py)"]
 
 [tool.ruff]
 line-length = 100
@@ -42,5 +47,6 @@ duckdb = "The knowledge graph, data/context.duckdb"
 pydantic = "Data models"
 pyyaml = "Reading YAML files"
 pytest = "Tests"
+pytest-xdist = "Running the test files in parallel"
 ruff = "Linting and formatting"
 pre-commit = "Git hook that runs make lint before every commit"
