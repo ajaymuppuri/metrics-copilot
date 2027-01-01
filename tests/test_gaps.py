@@ -1,9 +1,11 @@
 """Missing days and changed counts (ADR-0043), on hand-written days."""
 
 import datetime as dt
+from pathlib import Path
 
 import duckdb
 import pytest
+import yaml
 from copilot import gaps
 
 KIND = {
@@ -147,35 +149,38 @@ def looked(*others, unit="a"):
     """What is found for 20 days on which `unit` sells in DE, but not on days 5 to 7. `others` are
     more rows: (day, kind, unit, country).
     """
+    rows = [(n, "sale", unit, "DE") for n in range(1, 21) if n not in (5, 6, 7)]
     con = duckdb.connect()
     con.execute("CREATE TABLE events (day DATE, kind TEXT, unit TEXT, country TEXT)")
-    rows = [(n, "sale", unit, "DE") for n in range(1, 21) if n not in (5, 6, 7)]
     rows = [(day(n), *rest) for n, *rest in (*rows, *others)]
     con.executemany("INSERT INTO events VALUES (?, ?, ?, ?)", rows)
-    [gap] = [
-        gap
-        for gap in gaps.read(con, [KIND | {"look_into": LOOKS}], metrics=["revenue"])
-        if gap.part in (unit, None)
-    ]
+    found = gaps.read(con, [KIND | {"look_into": LOOKS}], metrics=["revenue"])
+    [gap] = [gap for gap in found if gap.part in (unit, None)]
     return gap
 
 
 def test_a_gap_says_what_else_came_on_its_days():
     gap = looked(
-        (6, "visit", "a", "DE"),  # another kind of row did come
-        (4, "refund", "a", "DE"),  # one that came the day before, and not on these days
+        *[(n, "visit", "a", "DE") for n in (5, 6, 7)],
+        (6, "call", "a", "DE"),  # on one of the three days
+        (4, "refund", "a", "DE"),  # only on the day before
         (1, "sale", "a", "FR"),
-        (6, "sale", "b", "US"),  # the other unit sold
-        (3, "sale", "c", "US"),
+        *[(n, "sale", "b", "US") for n in (5, 6, 7)],
+        (6, "sale", "c", "US"),
+        (3, "sale", "d", "US"),
     )
     assert gap.part == "a"
     assert gap.looked == (
-        "Other kinds of rows of a still came: visit; not: refund.",
-        "Sales of other units still came: b; not: c.",
-        "Sales of a by country came for none of: DE, FR.",
+        (
+            "Other kinds of rows of a came every day: visit; only on some days: call; "
+            "not at all: refund."
+        ),
+        "Sales of other units came every day: b; only on some days: c; not at all: d.",
+        "Sales of a are missing for each country that had some: DE, FR.",
     )
     [one] = gaps.warnings([gap], [])
     assert all(text in one["message"] for text in gap.looked)
+    assert "uncertified and read from events" in one["message"]
     assert "only in the logs of the load" in one["message"]
 
 
@@ -189,26 +194,33 @@ def test_rows_missing_everywhere_are_not_split_by_part():
     gap = looked((6, "visit", "b", "DE"))
     assert gap.part is None
     assert gap.looked == (
-        "Other kinds of rows still came: visit.",
-        "Sales by country came for none of: DE.",
+        "Other kinds of rows came only on some days: visit.",
+        "Sales are missing for each country that had some: DE.",
     )
 
 
 def test_a_name_with_a_quote_is_only_a_value():
     gap = looked((6, "sale", "b", "US"), unit="O'Neil")
-    assert gap.part == "O'Neil" and gap.looked[0] == "Sales of other units still came: b."
+    assert gap.part == "O'Neil"
+    assert gap.looked[0] == "Sales of other units came only on some days: b."
 
 
 @pytest.mark.parametrize(
     ("clicks", "expected"),
     [
-        ([0, 0, 0], "Clicks of a: none came."),
-        ([1, 2, 2], "Clicks of a: fewer than usual."),  # 5 in 3 days, and the quietest day has 2
-        ([2, 2, 2], "Clicks of a: as usual."),
-        ([9, 0, 0], "Clicks of a: as usual."),  # 3 a day
+        ([0, 0, 0], "none came."),
+        ([9, 0, 9], "none came on some of these days."),
+        ([2, 1, 2], "on some of these days fewer than on any day around them."),
+        (
+            [2, 2, 2],
+            "didn't fall, each day has at least as many as the quietest day around them.",
+        ),
+        ([2, 0], "none came on some of these days. The table doesn't have all of these days."),
+        ([], "not known, the table has no data for these days."),
     ],
 )
 def test_a_gap_says_whether_another_kind_fell_too(clicks, expected):
+    """The quietest day around has 2. Fewer than three numbers: the clicks' table ends then."""
     con = duckdb.connect()
     con.execute("CREATE TABLE events (day DATE, kind TEXT, unit TEXT)")
     con.execute("CREATE TABLE pages (day DATE, unit TEXT)")
@@ -216,6 +228,8 @@ def test_a_gap_says_whether_another_kind_fell_too(clicks, expected):
         if n not in (5, 6, 7):
             con.execute("INSERT INTO events VALUES (?, 'sale', 'a')", [day(n)])
         con.execute("INSERT INTO events VALUES (?, 'sale', 'b')", [day(n)])
+        if n >= 5 + len(clicks) and len(clicks) < 3:
+            continue
         count = clicks[n - 5] if n in (5, 6, 7) else 2 + n % 2
         # Another unit's clicks don't count.
         con.executemany(
@@ -223,16 +237,38 @@ def test_a_gap_says_whether_another_kind_fell_too(clicks, expected):
         )
     other = KIND | {"name": "clicks", "tables": ["pages"], "rows": "true", "metrics": ["clicks"]}
     [gap] = gaps.read(con, [KIND | {"look_into": [{"kind": "clicks"}]}, other], metrics=["revenue"])
-    assert gap.looked == (expected,)
+    assert gap.looked == (f"Clicks of a in pages: {expected}",)
 
 
-def test_a_check_that_fails_leaves_the_gap_known():
+BROKEN = [
+    {"what": "plan", "column": "no_such_column", "of": "both"},
+    {"kind": "click"},
+    {"what": "units", "column": "unit", "of": "parts"},
+]
+
+
+def test_a_check_that_fails_leaves_the_gap_and_the_others():
     con = duckdb.connect()
     con.execute("CREATE TABLE events (day DATE, kind TEXT, unit TEXT)")
     for n in (1, 2, 3, 4, 8, 9):
         con.execute("INSERT INTO events VALUES (?, 'sale', 'a')", [day(n)])
-    broken = {"what": "plan", "column": "no_such_column", "of": "both"}
-    [gap] = gaps.read(con, [KIND | {"look_into": [broken]}], metrics=["revenue"])
+    good = {"what": "unit", "column": "unit", "of": "both"}
+    [gap] = gaps.read(con, [KIND | {"look_into": [*BROKEN, good]}], metrics=["revenue"])
     assert (gap.first, gap.last) == (day(5), day(7))
-    [text] = gap.looked
-    assert text.startswith("Couldn't look into all of it: ") and "no_such_column" in text
+    assert gap.looked == (
+        "Couldn't look into: plan.",
+        "Couldn't look into: click.",
+        "Couldn't look into: units.",
+        "Sales are missing for each unit that had some: a.",
+    )
+
+
+def test_wrong_checks_and_names_used_twice_are_found():
+    assert gaps.problems([KIND | {"look_into": [*LOOKS, {"kind": "sales"}]}]) == []
+    wrong = gaps.problems([KIND | {"look_into": BROKEN[1:]}, KIND])
+    assert wrong[0] == "sales is there twice" and len(wrong) == 3
+
+
+@pytest.mark.parametrize("source", sorted(Path("deployments").glob("*/source.yaml")), ids=str)
+def test_the_checks_of_each_deployment_can_run(source):
+    assert gaps.problems(yaml.safe_load(source.read_text())["daily_rows"]) == []

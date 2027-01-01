@@ -28,12 +28,18 @@ class FollowUp(NamedTuple):
     sql: list[str]  # what answered it
 
 
+def _time(value: Any) -> dt.datetime:
+    """A time, or a day's start. In UTC if it has no zone. Raises ValueError."""
+    time = value if isinstance(value, dt.datetime) else dt.datetime.fromisoformat(str(value))
+    return time if time.tzinfo else time.replace(tzinfo=dt.UTC)
+
+
 def _conversations(folder: Path) -> Iterator[list[dict[str, Any]]]:
     for file in sorted(folder.glob("*.json")):
         try:
             turns = json.loads(file.read_text(encoding="utf-8"))["turns"]
-            _ = [(dt.datetime.fromisoformat(t["time"]), t["question"], t["shown"]) for t in turns]
-        except (OSError, ValueError, KeyError, TypeError) as error:
+            _ = [(_time(t["time"]), t["question"], t["shown"].keys()) for t in turns]
+        except (OSError, ValueError, KeyError, TypeError, AttributeError) as error:
             print(f"Left out {file.name}, which can't be read: {error}", file=sys.stderr)
             continue
         yield turns
@@ -45,7 +51,7 @@ def follow_ups(folder: Path, after: dt.datetime) -> list[FollowUp]:
     for turns in _conversations(folder):
         warned = False
         for turn in turns:
-            time, shown = dt.datetime.fromisoformat(turn["time"]), turn["shown"]
+            time, shown = _time(turn["time"]), turn["shown"]
             if warned and time > after:
                 sql = [step["sql"] for step in shown.get("steps", []) if step.get("sql")]
                 found.append(FollowUp(time, turn["question"], turns[0]["question"], sql))
@@ -55,7 +61,9 @@ def follow_ups(folder: Path, after: dt.datetime) -> list[FollowUp]:
 
 def main(deployment: Path, folder: Path) -> None:
     source = yaml.safe_load((deployment / "source.yaml").read_text(encoding="utf-8"))
-    after = source["follow_ups_read_to"]
+    after = _time(source["follow_ups_read_to"])
+    if not folder.is_dir():
+        sys.exit(f"No saved conversations: {folder} doesn't exist. THREADS=<folder> names another.")
     found = follow_ups(folder, after)
     print(f"{len(found)} follow-up(s) about missing rows after {after.isoformat()} in {folder}")
     for one in found:

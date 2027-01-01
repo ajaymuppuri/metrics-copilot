@@ -32,30 +32,24 @@ GROUP BY part HAVING count(*) = 1 ORDER BY part NULLS FIRST
 """
 # What else came on the days of a gap. Only what also came shortly before or after is named, so that
 # nobody wonders about what never comes.
+SPLITS = ("part", "rows", "both")
 AROUND = 7  # days before and after
 LOOK = """
-SELECT {column}::VARCHAR, count(*) FILTER ({day} BETWEEN $first AND $last) > 0
+SELECT {column}::VARCHAR, count(DISTINCT {day}) FILTER ({day} BETWEEN $first AND $last)
 FROM {table}
 WHERE {day} BETWEEN $first::DATE - {around} AND $last::DATE + {around}
     AND {column} IS NOT NULL AND {which}
 GROUP BY ALL ORDER BY ALL
 """
-# How many of another kind came a day: on the days of the gap, and on the quietest day around it. Only
-# days that its table covers count.
+# How many of another kind came on each day of the gap and around it, of the days its table covers.
 OTHER = """
 WITH days AS (
     SELECT unnest(generate_series(
         greatest($first::DATE - {around}, min({day})), least($last::DATE + {around}, max({day})),
         INTERVAL 1 DAY
     ))::DATE AS on_day FROM {table}
-),
-counts AS (
-    SELECT on_day, (SELECT count(*) FROM {table} WHERE {day} = days.on_day AND {which}) AS n
-    FROM days
 )
-SELECT avg(n) FILTER (on_day BETWEEN $first AND $last),
-    min(n) FILTER (on_day NOT BETWEEN $first AND $last)
-FROM counts
+SELECT on_day, (SELECT count(*) FROM {table} WHERE {day} = days.on_day AND {which}) FROM days
 """
 # The start of every `days_missing` message's second sentence, which `make follow-ups` looks for.
 PROBABLY = "The rows are probably missing"
@@ -70,69 +64,113 @@ class Gap(NamedTuple):
     looked: tuple[str, ...] = ()  # what else came on these days, in words
 
 
+def problems(daily_rows: Iterable[Mapping[str, Any]]) -> list[str]:
+    """What is wrong in `daily_rows`: names used twice, and checks that can't run."""
+    kinds = list(daily_rows)
+    names = [kind["name"] for kind in kinds]
+    found = [f"{name} is there twice" for name in sorted({n for n in names if names.count(n) > 1})]
+    for kind in kinds:
+        for look in kind.get("look_into", ()):
+            other = look.keys() == {"kind"} and look["kind"] in names
+            split = look.keys() == {"what", "column", "of"} and look["of"] in SPLITS
+            if not other and not split:
+                found.append(f"{kind['name']} has a check that can't run: {look}")
+    return found
+
+
+def _sentence(text: str) -> str:
+    return f"{text[0].upper()}{text[1:].removesuffix('.')}."
+
+
 def _other(con: duckdb.DuckDBPyConnection, kind: Mapping[str, Any], gap: Gap) -> str | None:
     """Whether another kind of row also fell on the days of `gap`, in the same part."""
     which, given = f"({kind['rows']})", {"first": gap.first, "last": gap.last}
     if gap.part is not None:
         which += f" AND {kind['part']} = $part"
         given["part"] = gap.part
-    sql = OTHER.format(day=kind["day"], table=kind["tables"][0], around=AROUND, which=which)
-    here, quietest = con.execute(sql, given).fetchone()
-    if here is None or not quietest:
-        return None  # not covered, or it often has none: that says nothing
-    how = "none came" if not here else "fewer than usual" if here < quietest else "as usual"
-    name = kind["name"] + (f" of {gap.part}" if gap.part else "")
-    return f"{name[0].upper()}{name[1:]}: {how}."
+    table = kind["tables"][0]
+    sql = OTHER.format(day=kind["day"], table=table, around=AROUND, which=which)
+    counts = con.execute(sql, given).fetchall()
+    here = [n for day, n in counts if gap.first <= day <= gap.last]
+    quietest = min((n for day, n in counts if not gap.first <= day <= gap.last), default=0)
+    if not quietest:
+        return None  # it has days without one anyway: that says nothing
+    days = (gap.last - gap.first).days + 1
+    if not here:
+        how = "not known, the table has no data for these days"
+    elif not any(here):
+        how = "none came"
+    elif not all(here):
+        how = "none came on some of these days"
+    elif min(here) < quietest:
+        how = "on some of these days fewer than on any day around them"
+    else:
+        how = "didn't fall, each day has at least as many as the quietest day around them"
+    if 0 < len(here) < days:
+        how += ". The table doesn't have all of these days"
+    whose = f" of {gap.part}" if gap.part else ""
+    return _sentence(f"{kind['name']}{whose} in {table}: {how}")
+
+
+def _split(
+    con: duckdb.DuckDBPyConnection, kind: Mapping[str, Any], look: Mapping[str, str], gap: Gap
+) -> str | None:
+    """Which values of a column still came on the days of `gap`. `of` says in which rows: the
+    `part`'s other rows, the same `rows` in other parts, or `both`, the missing rows themselves.
+    """
+    of, what = look["of"], look["what"]
+    if of not in SPLITS:
+        raise KeyError(of)
+    if of == "rows" and gap.part is None:
+        return None  # they are missing in every part
+    which = [f"({kind['rows']})" if of != "part" else f"NOT ({kind['rows']})"]
+    given = {"first": gap.first, "last": gap.last}
+    if gap.part is not None:
+        which.append(f"{kind['part']} {'<>' if of == 'rows' else '='} $part")
+        given["part"] = gap.part
+    sql = LOOK.format(
+        column=look["column"],
+        day=kind["day"],
+        table=gap.table,
+        around=AROUND,
+        which=" AND ".join(which),
+    )
+    rows = con.execute(sql, given).fetchall()
+    if not rows:
+        return None
+    whose = f" of {gap.part}" if gap.part else ""
+    if of == "both":  # none of them came, or it would be no gap
+        names = ", ".join(name for name, _ in rows)
+        return _sentence(f"{gap.name}{whose} are missing for each {what} that had some: {names}")
+    days = (gap.last - gap.first).days + 1
+    groups = {"every day": [], "only on some days": [], "not at all": []}
+    for name, count in rows:
+        how = "every day" if count == days else "only on some days" if count else "not at all"
+        groups[how].append(name)
+    title = f"other {what}{whose}" if of == "part" else f"{gap.name} of other {what}"
+    said = "; ".join(f"{how}: {', '.join(names)}" for how, names in groups.items() if names)
+    return _sentence(f"{title} came {said}")
 
 
 def _look(
-    con: duckdb.DuckDBPyConnection, kinds: Mapping[str, Mapping[str, Any]], gap: Gap
+    con: duckdb.DuckDBPyConnection, kinds: Sequence[Mapping[str, Any]], kind: Mapping, gap: Gap
 ) -> tuple[str, ...]:
-    """What the `look_into` of the gap's kind finds, a sentence each. `kinds` are all, by name.
+    """What the `look_into` of the gap's `kind` finds, a sentence each. `kinds` are all.
 
-    With a `column`, `of` says which rows are split by it: the `part`'s other rows, the same `rows`
-    in other parts, or `both`, the missing rows themselves. With a `kind`, that one is looked at.
     It never says how many came: a count would be an uncertified number beside a certified one.
     """
-    kind = kinds[gap.name]
     found = []
     for look in kind.get("look_into", ()):
-        if "kind" in look:
-            if other := _other(con, kinds[look["kind"]], gap):
-                found.append(other)
-            continue
-        of, what = look["of"], look["what"]
-        if of == "rows" and gap.part is None:
-            continue  # they are missing in every part
-        which = [f"({kind['rows']})" if of != "part" else f"NOT ({kind['rows']})"]
-        given = {"first": gap.first, "last": gap.last}
-        if gap.part is not None:
-            which.append(f"{kind['part']} {'<>' if of == 'rows' else '='} $part")
-            given["part"] = gap.part
-        sql = LOOK.format(
-            column=look["column"],
-            day=kind["day"],
-            table=gap.table,
-            around=AROUND,
-            which=" AND ".join(which),
-        )
-        rows = con.execute(sql, given).fetchall()
-        if not rows:
-            continue
-        came, stayed = ([name for name, here in rows if here is wanted] for wanted in (True, False))
-        whose = f" of {gap.part}" if gap.part else ""
-        title = {
-            "part": f"other {what}{whose}",
-            "rows": f"{gap.name} of other {what}",
-            "both": f"{gap.name}{whose} by {what}",
-        }[of]
-        said = f"{title[0].upper()}{title[1:]}"
-        if came:
-            said += f" still came: {', '.join(came)}"
-            said += f"; not: {', '.join(stayed)}" if stayed else ""
-        else:
-            said += f" came for none of: {', '.join(stayed)}"
-        found.append(f"{said.removesuffix('.')}.")
+        try:
+            if "kind" in look:
+                other = {k["name"]: k for k in kinds}[look["kind"]]
+                said = _other(con, other, gap)
+            else:
+                said = _split(con, kind, look, gap)
+        except (duckdb.Error, KeyError):  # the gap and the other checks are still said
+            said = f"Couldn't look into: {look.get('what') or look.get('kind')}."
+        if said:
+            found.append(said)
     return tuple(found)
 
 
@@ -145,8 +183,8 @@ def read(
 ) -> list[Gap]:
     """The gaps behind `metrics`, or in `table`."""
     found = []
-    kinds = {kind["name"]: kind for kind in daily_rows}
-    for kind in kinds.values():
+    kinds = list(daily_rows)
+    for kind in kinds:
         if table not in kind["tables"] and not set(metrics) & set(kind["metrics"]):
             continue
         looked_at = kind["tables"][0]
@@ -157,11 +195,7 @@ def read(
             # Said once if they are missing everywhere.
             if part is None or not any(a <= first and last <= b for a, b in everywhere):
                 gap = Gap(kind["name"], looked_at, part, first, last)
-                try:
-                    looked = _look(con, kinds, gap)
-                except duckdb.Error as error:  # the gap itself is still said
-                    looked = (f"Couldn't look into all of it: {error}.",)
-                found.append(gap._replace(looked=looked))
+                found.append(gap._replace(looked=_look(con, kinds, kind, gap)))
     return found
 
 
@@ -184,9 +218,11 @@ def warnings(
             )
             if gap.looked:
                 message += (
-                    f" On these days, of what came within {AROUND} days of them: "
-                    f"{' '.join(gap.looked)} Say in a sentence or two how far the gap goes. Why "
-                    "the rows are missing can't be seen here, only in the logs of the load."
+                    " What came on these days, of what otherwise came within "
+                    f"{AROUND} days of them (what is rare can lack a day by chance): "
+                    f"{' '.join(gap.looked)} Say in a sentence or two how "
+                    f"far the gap goes, that this is uncertified and read from {gap.table} or the "
+                    "table named with it. Why the rows are missing can't be seen here, only in the logs of the load."
                 )
             found.append({"code": "days_missing", "message": message})
     first, last = min(start for start, _ in spans), max(end for _, end in spans)
