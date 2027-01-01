@@ -113,6 +113,19 @@ def test_the_gaps_and_the_changed_count_are_said(warned):
     assert texts["billed"] == texts["later"] == []
 
 
+def test_a_gap_comes_with_how_far_it_goes(warned):
+    """What Ajay asked by hand about Acme Europe's purchases (ADR-0046)."""
+    [text] = [w["message"] for w in warned["purchases"]["warnings"] if w["code"] == "days_missing"]
+    kinds = text.split("Other kinds of rows of Acme Europe GmbH still came: ")[1].split(";")[0]
+    assert "card_payment" in kinds and "invoice_line" in kinds
+    units = "One-off purchases of other business units still came: "
+    assert f"{units}Acme Americas Inc., Acme India Pvt. Ltd. One-off" in text
+    assert "One-off purchases of Acme Europe GmbH by country came for none of: AT, CH, DE," in text
+    assert "Clicks of Acme Europe GmbH: as usual." in text
+    [text] = [w["message"] for w in warned["clicks"]["warnings"] if w["code"] == "days_missing"]
+    assert "One-off purchases: as usual." in text
+
+
 def test_the_table_behind_arr_is_closed_to_sql(warned):
     assert "error" in warned["arr"]
 

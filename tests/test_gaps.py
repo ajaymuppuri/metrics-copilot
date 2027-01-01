@@ -132,3 +132,107 @@ def test_the_days_a_query_asks_about(where, expected):
 def test_another_column_under_the_days_name_says_nothing():
     sql = "SELECT date_trunc('month', day) AS day FROM t GROUP BY ALL HAVING day = '2026-09-01'"
     assert gaps.days_of(sql, "day") == (None, None)
+
+
+# --- what is looked into once rows are missing (ADR-0046) ---------------------
+
+LOOKS = [
+    {"what": "kinds of rows", "column": "kind", "of": "part"},
+    {"what": "units", "column": "unit", "of": "rows"},
+    {"what": "country", "column": "country", "of": "both"},
+]
+
+
+def looked(*others, unit="a"):
+    """What is found for 20 days on which `unit` sells in DE, but not on days 5 to 7. `others` are
+    more rows: (day, kind, unit, country).
+    """
+    con = duckdb.connect()
+    con.execute("CREATE TABLE events (day DATE, kind TEXT, unit TEXT, country TEXT)")
+    rows = [(n, "sale", unit, "DE") for n in range(1, 21) if n not in (5, 6, 7)]
+    rows = [(day(n), *rest) for n, *rest in (*rows, *others)]
+    con.executemany("INSERT INTO events VALUES (?, ?, ?, ?)", rows)
+    [gap] = [
+        gap
+        for gap in gaps.read(con, [KIND | {"look_into": LOOKS}], metrics=["revenue"])
+        if gap.part in (unit, None)
+    ]
+    return gap
+
+
+def test_a_gap_says_what_else_came_on_its_days():
+    gap = looked(
+        (6, "visit", "a", "DE"),  # another kind of row did come
+        (4, "refund", "a", "DE"),  # one that came the day before, and not on these days
+        (1, "sale", "a", "FR"),
+        (6, "sale", "b", "US"),  # the other unit sold
+        (3, "sale", "c", "US"),
+    )
+    assert gap.part == "a"
+    assert gap.looked == (
+        "Other kinds of rows of a still came: visit; not: refund.",
+        "Sales of other units still came: b; not: c.",
+        "Sales of a by country came for none of: DE, FR.",
+    )
+    [one] = gaps.warnings([gap], [])
+    assert all(text in one["message"] for text in gap.looked)
+    assert "only in the logs of the load" in one["message"]
+
+
+@pytest.mark.parametrize(("when", "named"), [(14, True), (15, False)])
+def test_only_what_came_within_seven_days_is_named(when, named):
+    """Day 14 is 7 days after the gap's last day, day 15 is 8."""
+    assert ("refund" in "".join(looked((when, "refund", "a", "DE")).looked)) is named
+
+
+def test_rows_missing_everywhere_are_not_split_by_part():
+    gap = looked((6, "visit", "b", "DE"))
+    assert gap.part is None
+    assert gap.looked == (
+        "Other kinds of rows still came: visit.",
+        "Sales by country came for none of: DE.",
+    )
+
+
+def test_a_name_with_a_quote_is_only_a_value():
+    gap = looked((6, "sale", "b", "US"), unit="O'Neil")
+    assert gap.part == "O'Neil" and gap.looked[0] == "Sales of other units still came: b."
+
+
+@pytest.mark.parametrize(
+    ("clicks", "expected"),
+    [
+        ([0, 0, 0], "Clicks of a: none came."),
+        ([1, 2, 2], "Clicks of a: fewer than usual."),  # 5 in 3 days, and the quietest day has 2
+        ([2, 2, 2], "Clicks of a: as usual."),
+        ([9, 0, 0], "Clicks of a: as usual."),  # 3 a day
+    ],
+)
+def test_a_gap_says_whether_another_kind_fell_too(clicks, expected):
+    con = duckdb.connect()
+    con.execute("CREATE TABLE events (day DATE, kind TEXT, unit TEXT)")
+    con.execute("CREATE TABLE pages (day DATE, unit TEXT)")
+    for n in range(1, 21):
+        if n not in (5, 6, 7):
+            con.execute("INSERT INTO events VALUES (?, 'sale', 'a')", [day(n)])
+        con.execute("INSERT INTO events VALUES (?, 'sale', 'b')", [day(n)])
+        count = clicks[n - 5] if n in (5, 6, 7) else 2 + n % 2
+        # Another unit's clicks don't count.
+        con.executemany(
+            "INSERT INTO pages VALUES (?, ?)", [(day(n), "a")] * count + [(day(n), "b")]
+        )
+    other = KIND | {"name": "clicks", "tables": ["pages"], "rows": "true", "metrics": ["clicks"]}
+    [gap] = gaps.read(con, [KIND | {"look_into": [{"kind": "clicks"}]}, other], metrics=["revenue"])
+    assert gap.looked == (expected,)
+
+
+def test_a_check_that_fails_leaves_the_gap_known():
+    con = duckdb.connect()
+    con.execute("CREATE TABLE events (day DATE, kind TEXT, unit TEXT)")
+    for n in (1, 2, 3, 4, 8, 9):
+        con.execute("INSERT INTO events VALUES (?, 'sale', 'a')", [day(n)])
+    broken = {"what": "plan", "column": "no_such_column", "of": "both"}
+    [gap] = gaps.read(con, [KIND | {"look_into": [broken]}], metrics=["revenue"])
+    assert (gap.first, gap.last) == (day(5), day(7))
+    [text] = gap.looked
+    assert text.startswith("Couldn't look into all of it: ") and "no_such_column" in text
