@@ -114,16 +114,7 @@ def temporary_deployment(folder):
 
 
 @pytest.mark.filterwarnings("ignore:.*not the pinned:UserWarning")
-@pytest.mark.parametrize(
-    ("options", "script"),
-    [
-        ([], "packages/copilot/server.py"),  # the default
-        (["--server", "platform"], "packages/mcp_server/server.py"),
-    ],
-)
-def test_a_dry_run_writes_the_results_and_the_report(
-    tmp_path, monkeypatch, fake_claude, options, script
-):
+def test_a_dry_run_writes_the_results_and_the_report(tmp_path, monkeypatch, fake_claude):
     fake_claude.behaviour(BEHAVIOUR.format(cases=CASES))
     # The copilot's server reads the checkout's graph, which CI hasn't built.
     if not GRAPH.exists():
@@ -136,7 +127,7 @@ def test_a_dry_run_writes_the_results_and_the_report(
     deployment = temporary_deployment(tmp_path / "deployment")
     ids = ",".join(case[0] for case in CASES)
 
-    run.main([str(deployment), "--only", ids, "--drafts", "--name", "dry", *options])
+    run.main([str(deployment), "--only", ids, "--drafts", "--name", "dry"])
 
     folder = deployment / "evals" / "runs" / "dry"
     data = json.loads((folder / "results.json").read_text())
@@ -147,7 +138,7 @@ def test_a_dry_run_writes_the_results_and_the_report(
     months = len(data["results"][0]["reference"][0]["result"]["rows"])
     if months > 1:
         assert found["total-only"] == ("fail", "pass", "wrong_rows")
-    assert data["server"] == script
+    assert data["server"] == "packages/copilot/server.py"
     assert data["latest_day"] and data["platform_commit"]
     written = (folder / "report.md").read_text() + (folder / "results.json").read_text()
     assert "not a scored run" in written

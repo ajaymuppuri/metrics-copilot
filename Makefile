@@ -127,8 +127,13 @@ eval-compare: ## Compare recorded eval runs (A=<run> B=<run>, or two or more: NA
 
 test: lint ## Lint, check the README table and run the tests on the connected lake (never builds one)
 	$(UV) run --frozen python scripts/update_readme_packages.py --check
-	$(UV) run --frozen pytest -q
+	$(UV) run --frozen pytest -q --durations=10
 	@$(MAKE) --no-print-directory references-check
+
+.PHONY: test-fast
+test-fast: lint ## The same without the tests that need a lake, in seconds, for while you work
+	$(UV) run --frozen python scripts/update_readme_packages.py --check
+	$(UV) run --frozen pytest -q tests
 
 lint: evals-check ## Check the eval files, the Markdown links, and Python lint rules and formatting
 	python3 scripts/check_links.py

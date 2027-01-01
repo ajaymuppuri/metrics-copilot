@@ -123,7 +123,14 @@ def ask(page, question="How much?", thread=None):
     body = json.dumps({"question": question, "thread": thread}).encode()
     with sent(page, body=body) as reply:
         assert reply.status == 200
-        return [json.loads(line) for line in reply if b'"alive"' not in line]
+        said = [json.loads(line) for line in reply if b'"alive"' not in line]
+    free(page)
+    return said
+
+
+def free(page):
+    """It answers just before it is free for the next question."""
+    wait_for(lambda: not page.asker.busy.locked())
 
 
 def get(page, path, status=200, **body):
@@ -312,7 +319,8 @@ def test_a_thread_that_claude_code_deleted_can_still_be_read(page, scripted, fak
     opened = get(page, "/thread", thread=thread)
     assert opened["notice"] == FORGOTTEN and len(opened["turns"]) == 1
     assert get(page, "/ask", 409, question="And?", thread=thread)["message"] == FORGOTTEN
-    assert len(fake_claude.calls) == 1 and not page.asker.busy.locked()
+    assert len(fake_claude.calls) == 1
+    free(page)
 
 
 def test_a_question_without_an_answer_is_shown_but_not_gone_on_from(
@@ -372,7 +380,11 @@ def test_another_users_threads_and_broken_files_are_not_listed(page, scripted, t
     assert other.list() == [] and other.get(thread) is None
 
 
-@pytest.mark.parametrize("session", ["*", "a", 5, "../../settings", "", None, str(uuid.uuid4())])
+# Not a new id on each run: every process of pytest-xdist has to collect the same tests.
+NOBODYS = "3bff64b4-c759-4ebc-acf3-d770c05a61bb"
+
+
+@pytest.mark.parametrize("session", ["*", "a", 5, "../../settings", "", None, NOBODYS])
 def test_deleting_a_damaged_thread_leaves_claude_codes_other_files(tmp_path, monkeypatch, session):
     home = tmp_path / "claude"
     monkeypatch.setenv("CLAUDE_CONFIG_DIR", str(home))
@@ -607,7 +619,7 @@ def test_a_missing_sign_in_says_what_to_do(page, fake_claude):
     fake_claude.status(loggedIn=False)
     with sent(page) as reply:
         assert reply.status == 503 and "/login" in json.loads(reply.read())["message"]
-    assert not page.asker.busy.locked()
+    free(page)
 
 
 def transcript(*calls, text="Net revenue is 5.", **fields):

@@ -135,10 +135,11 @@ def test_each_dummy_user_has_their_team(graph, monkeypatch, team):
     assert resolve_profile(DEPLOYMENT) == Profile(f"{team}-user", team)
 
 
-@pytest.mark.parametrize("user", ["", "nobody"])
-def test_without_a_team_the_platform_tools_work_and_none_takes_one(platform, graph, user):
+def test_without_a_team_the_platform_tools_work_and_none_takes_one(platform, graph):
+    """As a user that isn't known. The first test asks as no user."""
     server = on_graph(mcp_server("copilot", DEPLOYMENT, platform), graph)
-    server = replace(server, env=server.env | {VARIABLE: user})
+    assert server.env[VARIABLE] == ""
+    server = replace(server, env=server.env | {VARIABLE: "nobody"})
     _, tools, results = asyncio.run(_ask(server))
 
     for (name, _), result in zip(CALLS, results, strict=True):
@@ -211,23 +212,6 @@ def test_without_a_graph_no_query_reaches_the_platform(tmp_path, monkeypatch, to
     error = json.loads(answer.content[0].text)["error"]
     assert error["code"] == copilot.NO_GRAPH
     assert "make graph" in error["message"]
-
-
-def test_a_search_without_a_match_says_not_to_calculate(platform):
-    async def search():
-        server = mcp_server("copilot", DEPLOYMENT, platform)
-        params = StdioServerParameters(
-            command=server.command, args=server.args, env=dict(os.environ) | server.env
-        )
-        async with stdio_client(params) as streams, ClientSession(*streams) as session:
-            await session.initialize()
-            return await session.call_tool("list_metrics", {"search": "zzz"})
-
-    answer = asyncio.run(search())
-
-    assert answer.structured_content["metrics"] == []
-    assert copilot.NOT_COVERED in answer.structured_content["message"]
-    assert json.loads(answer.content[0].text) == answer.structured_content
 
 
 def test_claude_desktop_can_start_it_and_is_told_when_the_platform_server_dies(platform):

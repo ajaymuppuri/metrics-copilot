@@ -8,6 +8,7 @@ reference passes.
 
 import sys
 from collections.abc import Sequence
+from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field
 from itertools import islice
 from pathlib import Path
@@ -17,6 +18,9 @@ from evals import reference
 from evals.grade import same_rows, same_values, uncertified_names, unusable
 from evals.platform import Platform, PlatformError, find
 from evals.spec import Eval, EvalError, Kind, MetricsQuery, Query, Reference, load_evals
+
+PROCESSES = 4  # calls into the platform at a time. Each loads its metrics first, in about 2 s
+AT_LEAST = 20  # queries in one call, so that a small check makes only one
 
 
 @dataclass
@@ -81,11 +85,20 @@ def _changes_nothing(query: MetricsQuery, filtered: dict, unfiltered: dict) -> b
     )
 
 
+def _run(platform: Platform, queries: list[Query]) -> tuple[list[dict], list[dict]]:
+    """`reference.run`, with many queries split over a few calls into the platform at a time."""
+    size = max(AT_LEAST, -(-len(queries) // PROCESSES))
+    parts = [queries[i : i + size] for i in range(0, len(queries), size)] or [[]]
+    with ThreadPoolExecutor(PROCESSES) as pool:
+        ran = list(pool.map(lambda part: reference.run(platform, part), parts))
+    return ran[0][0], [result for _, results in ran for result in results]
+
+
 def check(platform: Platform, evals: Sequence[Eval]) -> Report:
-    """Check the evals that have a reference, with one call into the platform."""
+    """Check the evals that have a reference."""
     evals = [e for e in evals if e.reference]
     queries = [query for e in evals for wanted in e.references for query in _queries(wanted)]
-    metrics, results = reference.run(platform, queries)
+    metrics, results = _run(platform, queries)
     results = iter(results)
     report = Report()
     for e in evals:
