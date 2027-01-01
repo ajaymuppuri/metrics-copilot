@@ -18,13 +18,13 @@ He wants a feedback loop: what he looks into by hand once, the copilot does by i
 | `of: part` | Which other kinds of rows of the same business unit came every day, on some days or not at all |
 | `of: rows` | The same for the missing kind of row in the other business units |
 | `of: both` | Which countries otherwise have such rows, so whether it is only one |
-| `kind` | Whether another kind of row that comes daily, such as clicks, also fell, judged on each day |
+| `kind` | Whether another kind of row that comes daily, such as clicks, also fell |
 
 - **A check is one line of data,** under `look_into` in `source.yaml`: a column and which rows to split by it, or another kind of row. So a new one, such as by plan, needs no code.
 - **Code runs them, not Claude.** They come with every such warning, in the same call, and cost no extra step.
-- **They compare with the 7 days before and after.** What never comes around then isn't mentioned. Another kind fell if one day has fewer than the quietest day around.
+- **They compare with the 7 days before and after.** What never comes around then isn't mentioned. For another kind, "usual" is the median day around: the message says if none came, if the gap's days average less than half of it, or if they have somewhat fewer.
 - **They give no counts, and are called uncertified.** The message names the table they were read from. A count would stand beside a certified number and could be taken for one.
-- **A check that fails is named, and nothing else is lost.** A test reads each deployment's checks, so that a typo shows before a merge.
+- **A check that fails is named, and nothing else is lost.** A test runs each check on the lake, so that a typo shows before a merge.
 - **They don't say why the rows are missing.** Only the load's logs can, and the message says so.
 
 **2. New checks come from the follow-up questions.** `make follow-ups` lists what was asked on the web page after such a warning, with the SQL that answered it. An agent proposes the checks that are missing, and Ajay approves them, as with the evals ([ADR-0009](0009-eval-authoring.md)). `follow_ups_read_to` in `source.yaml` says up to when the questions were dealt with. The steps are in [AGENTS.md](../../AGENTS.md#when-rows-are-missing-learn-from-the-follow-up-questions).

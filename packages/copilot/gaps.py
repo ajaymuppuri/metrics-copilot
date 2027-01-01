@@ -8,6 +8,7 @@ source.yaml (`daily_rows`, `counting_changes`). So is what to look into once row
 import datetime as dt
 import re
 from collections.abc import Iterable, Mapping, Sequence
+from statistics import mean, median
 from typing import Any, NamedTuple
 
 import duckdb
@@ -35,7 +36,12 @@ GROUP BY part HAVING count(*) = 1 ORDER BY part NULLS FIRST
 SPLITS = ("part", "rows", "both")
 AROUND = 7  # days before and after
 LOOK = """
-SELECT {column}::VARCHAR, count(DISTINCT {day}) FILTER ({day} BETWEEN $first AND $last)
+SELECT {column}::VARCHAR,
+    count(DISTINCT {day}) FILTER ({day} BETWEEN $first AND $last),
+    count(DISTINCT {day}) FILTER ({day} NOT BETWEEN $first AND $last)
+        = (SELECT count(DISTINCT {day}) FROM {table}
+            WHERE {day} BETWEEN $first::DATE - {around} AND $last::DATE + {around}
+                AND {day} NOT BETWEEN $first AND $last)
 FROM {table}
 WHERE {day} BETWEEN $first::DATE - {around} AND $last::DATE + {around}
     AND {column} IS NOT NULL AND {which}
@@ -92,9 +98,10 @@ def _other(con: duckdb.DuckDBPyConnection, kind: Mapping[str, Any], gap: Gap) ->
     sql = OTHER.format(day=kind["day"], table=table, around=AROUND, which=which)
     counts = con.execute(sql, given).fetchall()
     here = [n for day, n in counts if gap.first <= day <= gap.last]
-    quietest = min((n for day, n in counts if not gap.first <= day <= gap.last), default=0)
-    if not quietest:
+    around = [n for day, n in counts if not gap.first <= day <= gap.last]
+    if not around or not all(around):
         return None  # it has days without one anyway: that says nothing
+    usual = median(around)
     days = (gap.last - gap.first).days + 1
     if not here:
         how = "not known, the table has no data for these days"
@@ -102,10 +109,12 @@ def _other(con: duckdb.DuckDBPyConnection, kind: Mapping[str, Any], gap: Gap) ->
         how = "none came"
     elif not all(here):
         how = "none came on some of these days"
-    elif min(here) < quietest:
-        how = "on some of these days fewer than on any day around them"
+    elif mean(here) < usual / 2:
+        how = "came every day, but less than half as many a day as usual"
+    elif mean(here) < usual:
+        how = "came every day, fewer a day than usual but at least half, which can be chance"
     else:
-        how = "didn't fall, each day has at least as many as the quietest day around them"
+        how = "came every day, no fewer a day than usual"
     if 0 < len(here) < days:
         how += ". The table doesn't have all of these days"
     whose = f" of {gap.part}" if gap.part else ""
@@ -140,19 +149,20 @@ def _split(
         return None
     whose = f" of {gap.part}" if gap.part else ""
     if of == "both":  # none of them came, or it would be no gap
-        names = ", ".join(name for name, _ in rows)
+        names = ", ".join(name for name, *_ in rows)
         return _sentence(f"{gap.name}{whose} are missing for each {what} that had some: {names}")
     days = (gap.last - gap.first).days + 1
-    groups = {"every day": [], "only on some days": [], "not at all": []}
-    for name, count in rows:
-        how = "every day" if count == days else "only on some days" if count else "not at all"
+    some, rare = "only on some days, though otherwise daily", "on some days, as otherwise too"
+    groups = {"every day": [], some: [], rare: [], "not at all": []}
+    for name, count, daily in rows:
+        how = "every day" if count == days else (some if daily else rare) if count else "not at all"
         groups[how].append(name)
     title = f"other {what}{whose}" if of == "part" else f"{gap.name} of other {what}"
     said = "; ".join(f"{how}: {', '.join(names)}" for how, names in groups.items() if names)
     return _sentence(f"{title} came {said}")
 
 
-def _look(
+def look(
     con: duckdb.DuckDBPyConnection, kinds: Sequence[Mapping[str, Any]], kind: Mapping, gap: Gap
 ) -> tuple[str, ...]:
     """What the `look_into` of the gap's `kind` finds, a sentence each. `kinds` are all.
@@ -160,15 +170,15 @@ def _look(
     It never says how many came: a count would be an uncertified number beside a certified one.
     """
     found = []
-    for look in kind.get("look_into", ()):
+    for check in kind.get("look_into", ()):
         try:
-            if "kind" in look:
-                other = {k["name"]: k for k in kinds}[look["kind"]]
+            if "kind" in check:
+                other = {k["name"]: k for k in kinds}[check["kind"]]
                 said = _other(con, other, gap)
             else:
-                said = _split(con, kind, look, gap)
+                said = _split(con, kind, check, gap)
         except (duckdb.Error, KeyError):  # the gap and the other checks are still said
-            said = f"Couldn't look into: {look.get('what') or look.get('kind')}."
+            said = f"Couldn't look into: {check.get('what') or check.get('kind')}."
         if said:
             found.append(said)
     return tuple(found)
@@ -195,7 +205,7 @@ def read(
             # Said once if they are missing everywhere.
             if part is None or not any(a <= first and last <= b for a, b in everywhere):
                 gap = Gap(kind["name"], looked_at, part, first, last)
-                found.append(gap._replace(looked=_look(con, kinds, kind, gap)))
+                found.append(gap._replace(looked=look(con, kinds, kind, gap)))
     return found
 
 
@@ -219,7 +229,7 @@ def warnings(
             if gap.looked:
                 message += (
                     " What came on these days, of what otherwise came within "
-                    f"{AROUND} days of them (what is rare can lack a day by chance): "
+                    f"{AROUND} days of them (what is rare can be missing by chance): "
                     f"{' '.join(gap.looked)} Say in a sentence or two how "
                     f"far the gap goes, that this is uncertified and read from {gap.table} or the "
                     "table named with it. Why the rows are missing can't be seen here, only in the logs of the load."
