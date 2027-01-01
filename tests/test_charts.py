@@ -38,6 +38,7 @@ def test_a_missing_value_is_a_gap_too():
 @pytest.mark.parametrize(
     ("column", "dates", "labels"),
     [
+        ("date_trunc('month', event_time)", ["2026-11-01", "2026-12-01"], ["Nov 2026", "Dec 2026"]),
         ("week", ["2026-12-28", "2027-01-11"], ["28 Dec", "4 Jan", "11 Jan"]),
         ("week_start", ["2026-12-07", "2026-12-14"], ["7 Dec", "14 Dec"]),
         ("month", ["2026-11", "2027-01"], ["Nov 2026", "Dec 2026", "Jan 2027"]),
@@ -113,6 +114,9 @@ def test_each_measure_gets_its_own_chart():
         (["day", "n"], [["2026-10-01", 1], [None, 2]]),
         (["day", "part", "n"], [["2026-10-01", None, 1], ["2026-10-02", "not known", 2]]),
         (["region", "year"], [["EU", 2025], ["US", 2026]]),
+        (["region", "yr"], [["EU", 2025], ["US", 2026]]),
+        (["region", "date_part('month', day)", "n"], [["EU", 1, 5], ["US", 2, 6]]),
+        (["experiment__variant", "experiment_conversion_rate"], [["a", 0.6], ["b", 0.7]]),
         (["region", "order_year", "n"], [["EU", 2025, 1], ["US", 2026, 2]]),
         (["week", "n"], [["2026-10-05", 1], ["2026-10-09", 2]]),
         (["day", "n"], [["1990-01-01", 1], ["2026-10-09", 2]]),
@@ -126,6 +130,24 @@ def test_each_measure_gets_its_own_chart():
 )
 def test_anything_else_stays_a_table(columns, rows):
     assert made(columns, *rows) == []
+
+
+def test_a_measure_can_have_a_period_in_its_name():
+    assert len(made(["region", "eur_last_month"], ["EU", 5], ["US", 2000])) == 1
+
+
+@pytest.mark.parametrize(
+    ("given", "ranked"),
+    [
+        ({"order_by": ["-net_revenue"], "limit": 3}, "net_revenue"),
+        ({"order_by": ["net_revenue", "region"], "limit": 3}, "net_revenue"),
+        ({"order_by": ["region"], "limit": 3}, None),
+        ({"order_by": ["-net_revenue"]}, None),
+        ({"limit": 3}, None),
+    ],
+)
+def test_only_an_order_by_the_metric_says_which_are_the_biggest(given, ranked):
+    assert view._ranked({"metrics": ["net_revenue", "mrr"]} | given) == ranked
 
 
 def test_amounts_by_currency_get_bars_only_from_a_metric():
@@ -163,7 +185,10 @@ def test_charts_come_with_the_answer_and_keep_its_label_and_warnings():
     assert "charts" not in table  # nothing of it is saved
     cut = step | {"notes": [view.MORE_ROWS]}
     days = {"title": "", "columns": ["day", "n"], "rows": [["2026-10-01", 5], ["2026-10-02", 6]]}
-    ranked = cut | {"ranked": True, "tables": [table, days]}
+    ranked = cut | {"ranked": "n", "tables": [table, days]}
     found = view.with_charts({"steps": [cut, ranked]})["steps"]
     assert [[len(t["charts"]) for t in one["tables"]] for one in found] == [[0], [1, 0]]
+    two = {"title": "", "columns": ["region", "n", "m"], "rows": [["EU", 5, 1], ["US", 6, 9]]}
+    [step] = view.with_charts({"steps": [ranked | {"tables": [two]}]})["steps"]
+    assert [chart["title"] for chart in step["tables"][0]["charts"]] == ["n by region"]
     assert view.with_charts({"type": "stopped"}) == {"type": "stopped"}

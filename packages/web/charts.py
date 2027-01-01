@@ -8,7 +8,7 @@ Anything else gives no chart, and its table is shown.
 import datetime as dt
 import itertools
 import re
-from collections.abc import Callable
+from collections.abc import Callable, Iterable
 from typing import Any
 
 MAX_LINES = 5  # more can't be told apart
@@ -17,6 +17,7 @@ MAX_MEASURES = 4  # each gets a chart of its own: their units can differ
 MAX_POINTS = 1000
 DATE = re.compile(r"(\d{4}-\d\d)(-\d\d)?([T ]00:00(:00(\.0+)?)?)?")
 UNITS = ("day", "week", "month", "quarter", "year")
+NUMBERED = re.compile(rf"(date_part|{'|'.join(UNITS)})\b.*", re.IGNORECASE)
 PERIOD = re.compile(r"\d{4}-\d\d-\d\d to \d{4}-\d\d-\d\d")
 
 Words = Callable[[Any], str]
@@ -47,12 +48,12 @@ def charts(table: dict[str, Any], words: Words, *, certified: bool = True) -> li
             parts.remove(at)
     if not 0 < len(measures) <= MAX_MEASURES or not 0 < len(parts) <= 2:
         return []
-    # A year as a number is no measure. Amounts that SQL reads by currency share no scale, while a
-    # metric has converted them.
-    if any(columns[at].split("_")[-1] in UNITS for at in measures) or (
-        not certified and any("currency" in columns[at] for at in parts)
-    ):
-        return []
+    if any(NUMBERED.fullmatch(columns[at]) or _years(row[at] for row in rows) for at in measures):
+        return []  # a year or a month as a number is no measure
+    if any("variant" in columns[at] for at in parts):
+        return []  # as for an A/B test
+    if not certified and any("currency" in columns[at] for at in parts):
+        return []  # SQL reads amounts as they were paid, while a metric has converted them
     dates = [at for at in parts if any(_date(row[at]) for row in rows)]
     if not all(_date(row[at]) for row in rows for at in dates):
         return []  # a row without a date has no place on a line
@@ -66,6 +67,10 @@ def charts(table: dict[str, Any], words: Words, *, certified: bool = True) -> li
 
 def _number(value: Any) -> bool:
     return value is None or (isinstance(value, (int, float)) and not isinstance(value, bool))
+
+
+def _years(values: Iterable[Any]) -> bool:
+    return all(isinstance(value, int) and 1900 <= value <= 2100 for value in values)
 
 
 def _date(value: Any) -> dt.date | None:
@@ -93,7 +98,7 @@ def _unit(column: str, days: list[dt.date]) -> str | None:
     """What each date stands for, by the column's name. Other dates are days if two follow each
     other. If none do, it can't be told whether days are missing between them.
     """
-    if named := [word for word in column.split("_") if word in UNITS]:
+    if named := [word for word in re.findall(r"[a-z]+", column.lower()) if word in UNITS]:
         return named[-1]
     gap = min((b - a).days for a, b in itertools.pairwise(days))
     return "day" if gap == 1 else None

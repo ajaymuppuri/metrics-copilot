@@ -176,8 +176,9 @@ function lines(box, found) {
       });
       draw(svg, "path", { d: path, class: `line series${n + 1}` });
       one.values.forEach((value, at) => {
-        // Every point of a short line, and one that has no neighbour to be joined to.
-        if (known(at) && (last < 31 || (!known(at - 1) && !known(at + 1)))) {
+        // One that has no neighbour to be joined to, and every point where there is room: between
+        // several lines' points their dashes have to show.
+        if (known(at) && ((right - left) / last > (several ? 40 : 10) || (!known(at - 1) && !known(at + 1)))) {
           draw(svg, "circle", { cx: place(at), cy: y(value), r: 4, class: `series${n + 1}` });
         }
       });

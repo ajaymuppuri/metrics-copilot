@@ -148,6 +148,13 @@ def _notes(result: dict[str, Any]) -> list[str]:
     return notes
 
 
+def _ranked(given: dict[str, Any]) -> str | None:
+    """The metric that a query gives the biggest or smallest of, if it does."""
+    order = given.get("order_by")
+    first = str(order[0]).removeprefix("-") if isinstance(order, list) and order else None
+    return first if given.get("limit") and first in _asked(given) else None
+
+
 def _payload(text: str) -> dict[str, Any]:
     """The JSON of a result. The platform puts words before that of an error."""
     try:
@@ -210,7 +217,7 @@ def result(call: ToolCall, log: list[dict[str, Any]]) -> dict[str, Any]:
         "warnings": [w["message"] for w in payload.get("warnings", [])],
         "tables": _tables(payload, call.input),
         "notes": _notes(payload),
-        "ranked": bool(call.input.get("order_by") and call.input.get("limit")),
+        "ranked": _ranked(call.input),
         "sql": sql,
         "no_sql": None if sql else "This result comes without its SQL.",
     }
@@ -310,7 +317,8 @@ def with_charts(shown: dict[str, Any]) -> dict[str, Any]:
             for table in found["tables"]:
                 fit = charts(table, _words, certified=found["certified"])
                 if cut:
-                    fit = [c for c in fit if c["kind"] == "bars" and found.get("ranked")]
+                    top = found.get("ranked")
+                    fit = [c for c in fit if c["kind"] == "bars" and c["series"] == [_words(top)]]
                 drawn.append(table | {"charts": fit})
             found = found | {"tables": drawn}
         steps.append(found)
