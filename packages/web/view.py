@@ -240,23 +240,29 @@ def _problem(transcript: Transcript) -> str:
     return ""
 
 
-def _earlier(label: str, earlier: Sequence[str]) -> list[str]:
-    """What an answer can rest on without a query of its own. `earlier` are the labels of the
+def _earlier(label: str, earlier: Sequence[dict[str, Any]]) -> list[str]:
+    """What an answer can rest on besides its own queries. `earlier` is what the page showed of the
     answers that Claude remembers.
     """
     notes = []
-    if label == "none" and set(earlier) - {"none"}:
+    labels = {one["label"] for one in earlier}
+    if label == "none" and labels - {"none"}:
         notes.append(
-            "No query was made for this answer: a figure in it comes from earlier in this "
+            "No query gave a number for this answer: a figure in it comes from earlier in this "
             "conversation, with the source and the warnings it had there."
         )
-    if label != "uncertified" and "uncertified" in earlier:
+    elif any(one["warnings"] for one in earlier):
+        notes.append(
+            "A figure in it can also come from earlier in this conversation, with the warnings it "
+            "had there."
+        )
+    if label != "uncertified" and "uncertified" in labels:
         notes.append("It may use uncertified figures from earlier in this conversation.")
     return notes
 
 
 def answer(
-    transcript: Transcript, log: list[dict[str, Any]], earlier: Sequence[str] = ()
+    transcript: Transcript, log: list[dict[str, Any]], earlier: Sequence[dict[str, Any]] = ()
 ) -> dict[str, Any]:
     """Everything the page shows once a question is done."""
     log = list(log)

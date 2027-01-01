@@ -5,6 +5,7 @@ no model and no sign-in. Skipped where `claude` isn't installed, as in CI.
 
 import json
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -25,7 +26,7 @@ def text(words):
     return {"type": "text", "text": words}
 
 
-def run(url, home, notes, prompt, *options):
+def run(url, home, work, prompt, session):
     server = claude.Server(
         command=sys.executable, args=[str(Path(__file__).with_name("mini_server.py"))]
     )
@@ -35,55 +36,73 @@ def run(url, home, notes, prompt, *options):
     env |= {"CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC": "1"}
     command = [claude.COMMAND, "-p", "--output-format", "stream-json", "--verbose"]
     command += ["--model", "claude-sonnet-5-6", "--system-prompt", "Today.", *claude.limits(server)]
-    command += ["--settings", json.dumps(check.settings(notes, server.name)), *options]
+    hooks = json.dumps(check.settings(home.parent / "notes", server.name))
+    command += ["--settings", hooks, *session.options]
     done = subprocess.run(  # noqa: PLW1510 - the result event says what failed
-        command,
-        cwd=home.parent / "work",
-        env=env,
-        input=prompt,
-        capture_output=True,
-        text=True,
-        timeout=60,
+        command, cwd=work, env=env, input=prompt, capture_output=True, text=True, timeout=60
     )
     events = [json.loads(line) for line in done.stdout.splitlines() if line.startswith("{")]
     return next(event for event in events if event["type"] == "result")
 
 
+def project(repo, home):
+    """A repo with rules and notes for Claude Code, as the page's folder is inside of one."""
+    work = repo / "data" / "web-work"
+    work.mkdir(parents=True)
+    subprocess.run(["git", "init", "-q", "-b", "PROJECT-BRANCH", repo], check=True)
+    for name in ("CLAUDE.md", "AGENTS.md", "CLAUDE.local.md"):
+        (repo / name).write_text("PROJECT-RULES")
+    for folder in (repo, work):
+        name = re.sub(r"[^A-Za-z0-9]", "-", str(folder.resolve()))
+        memory = home / ".claude" / "projects" / name / "memory"
+        memory.mkdir(parents=True)
+        (memory / "MEMORY.md").write_text("PROJECT-MEMORY")
+    return work
+
+
 @pytest.mark.skipif(shutil.which(claude.COMMAND) is None, reason="needs Claude Code")
 def test_a_follow_up_goes_on_with_the_conversation_and_is_checked(tmp_path, monkeypatch):
-    home, notes, work = tmp_path / "home", tmp_path / "notes", tmp_path / "work"
-    home.mkdir()
-    work.mkdir()
+    home, repo = tmp_path / "home", tmp_path / "repo"
+    work = project(repo, home)
+    monkeypatch.setenv("CLAUDE_CONFIG_DIR", str(home / ".claude"))
     query = {"type": "tool_use", "id": "toolu_1", "name": "mcp__data__run_sql", "input": {}}
     replies = [[query], [text("3.")], [text(f"3. {LINE}")]]
-    replies += [[text("A failed one.")], [text("Twice that is 6.")]]
-    names = [str(uuid.uuid4()) for _ in range(3)]
-    one, dropped, two = (
-        claude.Session(name, work, resume).options
-        for name, resume in zip(names, (None, names[0], names[0]), strict=True)
-    )
+    replies += [[text("A failed one.")], [text("Twice that is 6.")], [text("Half is 3.")]]
+    one = claude.Session(str(uuid.uuid4()), work)
+    dropped = claude.Session(str(uuid.uuid4()), work, resume=one.id)
+    two = claude.Session(str(uuid.uuid4()), work, resume=one.id)
+    three = claude.Session(str(uuid.uuid4()), work, resume=two.id)
     with fake_api(replies) as (url, asked):
-        first = run(url, home, notes, "How many?", *one)
-        run(url, home, notes, "To be dropped", *dropped)
-        second = run(url, home, notes, "And twice that?", *two)
-    assert first["result"] == f"3. {LINE}"  # the check sent "3." back
-    assert second["result"] == "Twice that is 6."
-    assert [first["session_id"], second["session_id"]] == [names[0], names[2]]
+        first = run(url, home, work, "How many?", one)
+        run(url, home, work, "To be dropped", dropped)
+        second = run(url, home, work, "And twice that?", two)
+        # As on the page: an older copy is deleted once there is a newer one.
+        for session in (one, dropped):
+            assert remembered({"session": session.id})
+            forget(session.id)
+        third = run(url, home, work, "And half of that?", three)
+    results = (first, second, third)
+    assert [r["result"] for r in results] == [
+        f"3. {LINE}",  # the check sent "3." back
+        "Twice that is 6.",
+        "Half is 3.",
+    ]
+    assert [r["session_id"] for r in results] == [one.id, two.id, three.id]
     sent = json.dumps(asked[-1]["messages"])
-    assert "How many?" in sent and "And twice that?" in sent
+    assert all(q in sent for q in ("How many?", "And twice that?", "And half of that?"))
     # A copy leaves the one it goes on from as it was.
     assert "To be dropped" not in sent
-    verdicts = sorted(file.read_text().count('"verdict"') for file in notes.iterdir())
-    assert verdicts == [1, 1, 2]  # it read each question's answers, each with its own notes
+    # Nothing of the repo, its branch, or the user's notes on it reaches Claude.
+    assert "PROJECT-" not in json.dumps(asked) and str(repo) not in json.dumps(asked)
+    verdicts = sorted(f.read_text().count('"verdict"') for f in (tmp_path / "notes").iterdir())
+    assert verdicts == [1, 1, 1, 2]  # it read each question's answers, each with its own notes
     # Tokens and cost are of the whole conversation.
-    [before], [after] = (r["modelUsage"].values() for r in (first, second))
-    assert (before["inputTokens"], after["inputTokens"]) == (300, 400)
-    assert second["total_cost_usd"] > first["total_cost_usd"]
+    used = [next(iter(r["modelUsage"].values()))["inputTokens"] for r in results]
+    assert used == [300, 400, 500]
+    assert first["total_cost_usd"] < second["total_cost_usd"] < third["total_cost_usd"]
     # Each is one file, where the page looks for it, and nothing else holds its words.
-    monkeypatch.setenv("CLAUDE_CONFIG_DIR", str(home / ".claude"))
-    for name in names:
-        assert remembered({"session": name})
-        forget(name)
+    for session in (two, three):
+        forget(session.id)
     assert not [
         f for f in home.rglob("*") if f.is_file() and "How many" in f.read_text("utf-8", "ignore")
     ]

@@ -52,13 +52,13 @@ Text from Claude and from the data is never run as HTML.
 **Conversations are saved on this computer, until the user deletes them.** The first plan deleted them with the page. After trying it, Ajay wrote: "I need to remember the question and its answer", and chose to keep them.
 
 - The page lists them, the last used first. An opened one shows each question with its answer, steps, numbers, warnings and SQL, as they were shown then, with the time it was asked. They aren't asked again, so an old answer has the data of its day.
-- Each is one file in `data/web-threads/`, which git ignores. With `USER_ID` each user sees only their own, as a word can mean another metric to another team.
+- Each is one file in `data/web-threads/`, which git ignores and only its user can read. With `USER_ID` each user sees only their own, as a word can mean another metric to another team.
 - **An opened one can take new questions.** Claude Code needs its own copy for that, in its folder in the user's home, and deletes it by itself after a while, by default 30 days. Then the page says that it can only be read.
 - Deleting one on the page deletes both. The query log and `data/usage.jsonl` keep their lines, as for every question.
 
 **A follow-up is a `claude -p --resume --fork-session` of the last answer.** Claude gets the whole conversation, and the check reads the new answer alone. The fork is a copy, so a question that was stopped or failed leaves nothing behind: it stays on the page, which says that Claude doesn't remember it, and the next one goes on from the last answer. Once there is a new copy, the old one is deleted. Claude Code counts tokens and cost for the whole conversation, so the page takes off what it had counted before.
 
-**An answer without a query says so.** "What share is that?" can be answered from the conversation, without a result to label. The page then says that its figures come from earlier, and if an earlier answer was uncertified, that it may use uncertified figures.
+**An answer without a query says so.** "What share is that?" can be answered from the conversation, without a result to label. The page then says that its figures come from earlier, with the source and the warnings they had there. An answer with a query of its own can mix in an earlier figure too, which code can't tell. So the page says that it may, if an earlier answer had warnings or was uncertified.
 
 ## The order
 
@@ -90,4 +90,4 @@ Tests use the stand-in for `claude` that the evals have, so they cost nothing. T
 - It uses the same plan limits as all other use of Claude.
 - The questions, answers and numbers of each conversation are on this computer as plain text, in two places: `data/web-threads/` and Claude Code's own folder. After a crash in the middle of a question, Claude Code's copy of that question stays until its own clean-up.
 - A follow-up uses more tokens than a first question, as Claude reads the conversation again. A new conversation is cheaper for a new topic.
-- Tried on 2026-12-31 with Claude Code 2.1.358 and a small stand-in for the API, without a model (`tests/test_resume.py`): `claude -p --resume` goes on with the conversation, the check reads the follow-up's answer too, the tokens and the cost are of the whole conversation, and the conversation is one file in Claude Code's folder. On 2027-01-01 the same with `--fork-session`: the copy it goes on from stays as it was.
+- Tried on 2026-12-31 with Claude Code 2.1.358 and a small stand-in for the API, without a model (`tests/test_resume.py`): `claude -p --resume` goes on with the conversation, the check reads the follow-up's answer too, the tokens and the cost are of the whole conversation, and the conversation is one file in Claude Code's folder. On 2027-01-01 the same with `--fork-session`: the copy it goes on from stays as it was and can be deleted afterwards, and nothing of this repo, its branch or Claude Code's own notes on it reaches Claude.

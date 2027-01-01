@@ -1,5 +1,6 @@
 """The web page's server and what it shows (ADR-0045), with a stand-in for `claude`."""
 
+import datetime as dt
 import http.client
 import json
 import os
@@ -286,7 +287,7 @@ def test_a_follow_up_goes_on_with_its_thread_which_is_saved(page, scripted, fake
     opened = get(page, "/thread", thread=first["thread"])
     assert opened["notice"] == ""
     assert [turn["question"] for turn in opened["turns"]] == ["What was our revenue?", "net"]
-    assert opened["turns"][0]["shown"] | {"thread": first["thread"]} == first
+    assert opened["turns"][0]["shown"].items() <= first.items()
 
 
 def test_a_deleted_thread_is_gone_here_and_at_claude_code(page, scripted, tmp_path):
@@ -368,19 +369,72 @@ def test_another_users_threads_and_broken_files_are_not_listed(page, scripted, t
     assert other.list() == [] and other.get(thread) is None
 
 
+@pytest.mark.parametrize("session", ["*", "a", 5, "../../settings", "", None, str(uuid.uuid4())])
+def test_deleting_a_damaged_thread_leaves_claude_codes_other_files(tmp_path, monkeypatch, session):
+    home = tmp_path / "claude"
+    monkeypatch.setenv("CLAUDE_CONFIG_DIR", str(home))
+    others = [home / "settings.json", home / "projects" / "p" / f"{uuid.uuid4()}.jsonl"]
+    others.append(home / "projects" / "p" / "5abc" / "x")
+    others.append(home / "projects" / "p" / f"{session}-more.jsonl".replace("/", "-"))
+    for file in others:
+        file.parent.mkdir(parents=True, exist_ok=True)
+        file.touch()
+    threads = Threads(tmp_path / "threads")
+    threads.delete(threads.new() | {"session": session})
+    assert all(file.exists() for file in others)
+
+
+def test_a_thread_whose_id_isnt_its_files_name_is_not_read(page, scripted, tmp_path):
+    name = ask(page)[-1]["thread"]
+    file = tmp_path / "threads" / f"{name}.json"
+    assert file.stat().st_mode & 0o777 == 0o600
+    thread = json.loads(file.read_text())
+    for wrong in ({"id": "../usage"}, {"id": None}):
+        file.write_text(json.dumps(thread | wrong))
+        assert get(page, "/threads")["threads"] == []
+        get(page, "/delete", 404, thread=name)
+    file.write_text(json.dumps({k: v for k, v in thread.items() if k != "id"}))
+    assert get(page, "/threads")["threads"] == []
+
+
+def test_an_answer_that_cant_be_saved_is_still_shown(page, scripted, tmp_path):
+    first = ask(page)[-1]
+    answered = kept(tmp_path)
+    (tmp_path / "threads").chmod(0o500)
+    try:
+        last = ask(page, "And?", first["thread"])[-1]
+    finally:
+        (tmp_path / "threads").chmod(0o700)
+    assert last["text"] and "couldn't be saved" in last["notice"]
+    assert (last["thread"], last["turns"]) == (first["thread"], 1)
+    assert kept(tmp_path) == answered
+
+
+def test_a_turn_of_another_server_isnt_lost(tmp_path):
+    threads = Threads(tmp_path)
+    one, asked = threads.new(), dt.datetime.now(dt.UTC)
+    threads.add(one, "1", asked, {})
+    two = threads.get(one["id"])
+    threads.add(one, "2", asked, {})
+    threads.add(two, "3", asked, {})
+    assert [turn["question"] for turn in threads.get(one["id"])["turns"]] == ["1", "2", "3"]
+
+
 def test_an_answer_says_when_it_rests_on_earlier_ones():
     asks = call({"terms": []}, "get_context")
     metric, by_sql = call(METRIC), call(SQL, "run_sql")
 
-    def notes(*calls, earlier):
-        return view.answer(transcript(*calls), [], earlier)["earlier"]
+    def notes(*calls, earlier, warnings=()):
+        known = [{"label": label, "warnings": warnings} for label in earlier]
+        return view.answer(transcript(*calls), [], known)["earlier"]
 
     assert notes(asks, earlier=[]) == notes(asks, earlier=["none"]) == []
     [first, second] = notes(asks, earlier=["none", "uncertified", "certified"])
-    assert "No query was made" in first and "may use uncertified figures" in second
+    assert "No query gave a number" in first and "may use uncertified figures" in second
     assert len(notes(asks, earlier=["certified"])) == 1
-    shown = view.answer(transcript(metric), [], ["uncertified"])
-    assert shown["label"] == "certified" and len(shown["earlier"]) == 1
+    assert len(notes(metric, earlier=["uncertified"])) == 1
+    [only] = notes(metric, earlier=["certified"], warnings=["No clicks on 3 days."])
+    assert "with the warnings it had there" in only
     assert notes(metric, earlier=["certified"]) == notes(by_sql, earlier=["uncertified"]) == []
 
 

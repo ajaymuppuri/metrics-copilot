@@ -38,7 +38,8 @@ class Threads:
     def _read(self, file: Path) -> dict[str, Any] | None:
         try:
             thread = json.loads(file.read_text(encoding="utf-8"))
-            return thread if thread["user"] == self.user and thread["turns"] else None
+            own = thread["user"] == self.user and thread["id"] == file.stem
+            return thread if own and ID.fullmatch(file.stem) and thread["turns"] else None
         except (OSError, ValueError, KeyError, TypeError):
             return None
 
@@ -53,10 +54,12 @@ class Threads:
 
     def add(self, thread: dict[str, Any], question: str, asked: dt.datetime, shown: dict) -> None:
         turn = {"time": asked.isoformat(timespec="seconds"), "question": question, "shown": shown}
-        thread["turns"].append(turn)
-        self.folder.mkdir(parents=True, exist_ok=True)
         file = self.folder / f"{thread['id']}.json"
+        # Another `make web` may have added to it since it was read.
+        thread["turns"] = [*(self._read(file) or thread)["turns"], turn]
+        self.folder.mkdir(parents=True, exist_ok=True)
         whole = file.with_suffix(".new")  # so that a crash can't cut off the saved one
+        whole.touch(mode=0o600)  # for its user only
         whole.write_text(json.dumps(thread, ensure_ascii=False), encoding="utf-8")
         whole.replace(file)
 
@@ -65,10 +68,15 @@ class Threads:
         (self.folder / f"{thread['id']}.json").unlink(missing_ok=True)
 
 
-def _kept(session: str | None) -> list[Path]:
-    """Claude Code's files of a conversation: `<id>.jsonl`, and a folder `<id>` of long results."""
+def _kept(session: Any) -> list[Path]:
+    """Claude Code's files of a conversation: `<id>.jsonl`, and a folder `<id>` of long results.
+
+    They get deleted, and the user's other conversations are beside them. So only a whole id counts.
+    """
+    if not isinstance(session, str) or not ID.fullmatch(session):
+        return []
     home = Path(os.environ.get("CLAUDE_CONFIG_DIR") or Path.home() / ".claude")
-    return list(home.glob(f"projects/*/{session}*")) if session else []
+    return [*home.glob(f"projects/*/{session}.jsonl"), *home.glob(f"projects/*/{session}")]
 
 
 def remembered(thread: dict[str, Any]) -> bool:

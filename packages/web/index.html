@@ -18,13 +18,13 @@
     <label for="question" id="asking">Ask about the metrics</label>
     <textarea id="question" rows="2" maxlength="4000" required
       placeholder="What was net revenue in November 2026?"></textarea>
+    <p id="notice" role="alert" hidden></p>
     <div class="row">
       <button id="ask">Ask</button>
       <button id="stop" type="button" hidden>Stop</button>
       <span class="quiet">It uses your Claude plan.</span>
     </div>
   </form>
-  <p id="notice" role="alert" hidden></p>
   <p id="spoken" role="status"></p>
 </main>
 <script src="/page.js"></script>

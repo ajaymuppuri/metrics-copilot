@@ -146,30 +146,35 @@ async function read(reply, card, progress) {
   const reader = reply.body.pipeThrough(new TextDecoderStream()).getReader();
   let rest = "";
   let ended = false;
+  let turns = 0;
   for (;;) {
     const { done, value } = await reader.read();
     if (done) break;
     const lines = (rest + value).split("\n");
     rest = lines.pop();
     for (const message of lines.map((line) => JSON.parse(line))) {
+      if (message.type === "stopped" || message.type === "answer") {
+        current = message.thread;
+        turns = message.turns;
+        say(message.notice);
+      }
       if (message.type === "step") {
         add(progress, "li", message.words);
         spoken.textContent = message.words;
       } else if (message.type === "stopped") {
         ended = true;
         spoken.textContent = "Stopped.";
-        current = message.thread;
         stopped(card, message);
       } else if (message.type === "answer") {
         ended = true;
         spoken.textContent = "The answer is ready.";
-        current = message.thread;
         progress.remove();
         answer(card, message, true);
       }
     }
   }
   if (!ended) throw new Error("ended early");
+  return turns;
 }
 
 // What the server gives for a request that answers at once. Null, with a notice, if it refuses.
@@ -188,6 +193,11 @@ async function get(path, body) {
 // Whether a question runs: then the open conversation stays open.
 function busy() {
   return askButton.disabled;
+}
+
+function free() {
+  if (busy()) say("A question is still running. Wait for it, or stop it first.");
+  return !busy();
 }
 
 function show(id) {
@@ -209,9 +219,9 @@ function start() {
   question.focus();
 }
 
-async function open(id) {
+async function open(id, running = false) {
   const found = await get("/thread", { thread: id });
-  if (!found || busy()) return;
+  if (!found || (busy() && !running)) return;
   answers.replaceChildren();
   found.turns.forEach((turn, at) => {
     const card = add(answers, "article");
@@ -227,7 +237,7 @@ async function open(id) {
 
 async function list() {
   const found = await get("/threads", {});
-  if (!found) return;
+  if (!found) return false;
   threads.replaceChildren();
   for (const one of found.threads) {
     const line = add(threads, "li");
@@ -235,11 +245,12 @@ async function list() {
     name.type = "button";
     name.title = one.title;
     name.dataset.thread = one.id;
-    name.addEventListener("click", () => { if (!busy()) open(one.id); });
+    name.addEventListener("click", () => { if (free()) open(one.id); });
     const remove = add(line, "button", "Delete", "delete");
     remove.type = "button";
     remove.setAttribute("aria-label", `Delete: ${one.title}`);
     remove.addEventListener("click", async () => {
+      if (!free()) return;
       if (!confirm(`Delete this conversation? It can't be undone.\n\n${one.title}`)) return;
       if (!(await get("/delete", { thread: one.id }))) return;
       if (current === one.id) start();
@@ -248,9 +259,10 @@ async function list() {
     });
   }
   show(current);
+  return found.busy;
 }
 
-newButton.addEventListener("click", () => { if (!busy()) start(); });
+newButton.addEventListener("click", () => { if (free()) start(); });
 
 form.addEventListener("submit", async (event) => {
   event.preventDefault();
@@ -277,9 +289,11 @@ form.addEventListener("submit", async (event) => {
     answers.append(card);
     card.scrollIntoView();
     question.value = "";
-    await read(reply, card, progress);
+    const turns = await read(reply, card, progress);
     card.scrollIntoView();
     await list();
+    // Another tab has asked in this conversation too.
+    if (current && answers.children.length !== turns) await open(current, true);
   } catch {
     say(LOST);
   } finally {
@@ -301,6 +315,10 @@ question.addEventListener("keydown", (event) => {
 stopButton.addEventListener("click", () => post("/stop", {}).catch(() => {}));
 
 const last = sessionStorage.getItem("thread");
-list().then(() => {
+(async () => {
+  // A reload stops the question that ran, which takes a moment to be saved.
+  for (let tries = 0; await list() && tries < 6; tries += 1) {
+    await new Promise((done) => setTimeout(done, 500));
+  }
   if ([...threads.querySelectorAll(".open")].some((one) => one.dataset.thread === last)) open(last);
-});
+})();

@@ -160,10 +160,16 @@ class Asker:
                 shown = self._answered(transcript, log, thread, session, asked)
         finally:
             shown = shown or {"type": "stopped", "seconds": time.monotonic() - began}
-            self.threads.add(thread, question, asked, shown)
+            notice = ""
+            try:
+                self.threads.add(thread, question, asked, shown)
+            except OSError as error:
+                notice = f"This question couldn't be saved, so Claude won't remember it: {error}"
             # Of a question without an answer nothing stays: a follow-up goes on from the last one.
-            forget(session.id if thread["session"] == before else before)
-        emit(shown | {"thread": thread["id"]})
+            forget(session.id if notice or thread["session"] == before else before)
+        saved = self.threads.get(thread["id"])
+        place = {"thread": saved and saved["id"], "turns": len(saved["turns"]) if saved else 1}
+        emit(shown | place | {"notice": notice})
 
     def _answered(
         self,
@@ -176,7 +182,7 @@ class Asker:
         if transcript.cost_usd is not None:
             query_log.append(self.usage, used(transcript, asked))
         known = [turn["shown"] for turn in thread["turns"] if turn["shown"].get("remembered")]
-        shown = view.answer(transcript, log, [one["label"] for one in known])
+        shown = view.answer(transcript, log, known)
         shown["remembered"] = transcript.outcome == Outcome.COMPLETED
         if shown["remembered"]:
             tokens, cost = spent(thread)
@@ -205,7 +211,8 @@ class Asker:
 
         def on_event(event: dict[str, Any]) -> None:
             for words in view.live(event, prefix):
-                emit({"type": "step", "words": words})
+                with suppress(OSError):  # a closed page is noticed below
+                    emit({"type": "step", "words": words})
 
         asking = run_question(
             question, server, checked=True, session=session, spent=spent(thread), on_event=on_event
@@ -224,7 +231,8 @@ class Asker:
         try:
             while not task.done():
                 await asyncio.wait({task}, timeout=SIGN_OF_LIFE)
-                emit({"type": "alive"})
+                if not task.done():  # an answer that is there is saved, also for a closed page
+                    emit({"type": "alive"})
             return None if task.cancelled() else task.result(), _lines(log)
         finally:
             self._stop = None
@@ -292,7 +300,7 @@ class Handler(BaseHTTPRequestHandler):
     def _threads(self, given: dict[str, Any]) -> None:
         asker = self.server.asker
         if self.path == "/threads":
-            self._give({"threads": asker.threads.list()})
+            self._give({"threads": asker.threads.list(), "busy": asker.busy.locked()})
         elif (thread := asker.threads.get(given.get("thread"))) is None:
             self._say(404, GONE)
         elif self.path == "/thread":
