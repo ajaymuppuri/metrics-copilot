@@ -1,4 +1,4 @@
-# ADR-0046: Tests run in parallel, have a time limit, and can run without a lake
+# ADR-0047: Tests run in parallel, have a time limit, and can run without a lake
 
 - **Status:** Accepted by Ajay on 2027-01-01
 - **Date:** 2027-01-01

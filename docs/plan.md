@@ -96,6 +96,8 @@ Ingest code, events, telemetry or query logs into the same node/edge schema, so 
 
 **Decided on 2026-12-31:** test data from July 2026 instead of November, with problems in the business and in the data whose true answer is known ([ADR-0042](decisions/0042-history-from-july-with-messy-data.md)).
 
+**Decided on 2027-01-01:** when rows are missing, the copilot looks by itself into how far the gap goes, and learns new checks from the questions Ajay asks after it ([ADR-0046](decisions/0046-look-into-missing-rows.md)).
+
 ## Phase 5: an own web page
 
 A page on Ajay's own computer that asks the copilot through Claude Code, on the plan. It shows the steps, what is certified, the source, the SQL, warnings, charts and what a question used. The decision is [ADR-0045](decisions/0045-own-web-page.md).

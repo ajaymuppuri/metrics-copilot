@@ -51,7 +51,7 @@ These are product rules. The MCP server must enforce them in code, not only in p
 | [`evals/`](evals/README.md) | The eval format (`README.md`) and `behaviour/`, rule tests that hold for any data platform |
 | `deployments/metrics-platform/` | What is specific to metrics-platform: `source.yaml`, the glossary in `glossary.yaml`, which metric can move which in `relationships.yaml`, made-up users and their teams in `users.yaml`, golden evals in `evals/golden/`, recorded runs in `evals/runs/`, lake tests |
 | [`scripts/`](scripts/) | Repo checks (the Markdown link check behind `make lint`, the README package table behind `make readme`) and `checkout_platform.py` behind `make platform` |
-| `.github/workflows/ci.yml` | CI: one job, `test`, running `make install`, `make lint`, `make platform` and `make test` ([ADR-0013](docs/decisions/0013-git-workflow-like-metrics-platform.md)), or `make test-fast` instead of the last two if only Markdown changed ([ADR-0046](docs/decisions/0046-fast-tests.md)) |
+| `.github/workflows/ci.yml` | CI: one job, `test`, running `make install`, `make lint`, `make platform` and `make test` ([ADR-0013](docs/decisions/0013-git-workflow-like-metrics-platform.md)), or `make test-fast` instead of the last two if only Markdown changed ([ADR-0047](docs/decisions/0047-fast-tests.md)) |
 | `.github/workflows/readme-packages.yml` | Regenerates the README package table when dependencies change and commits it (copied from metrics-platform) |
 | `.github/workflows/harness-review.yml` | Sets the `harness/review` status from the harness reviewer's verdict (copied from agents-harness, and also accepts the bot's reviews) |
 | `.github/workflows/bot-review.yml` | Posts an agent's review, or its reply to a review comment, as `ajay-reviewer-bot` ([ADR-0019](docs/decisions/0019-reviews-as-reviewer-bot.md)) |
@@ -114,13 +114,14 @@ These come from the reviews and notes of Phases 0 and 1. Check them while buildi
 - `make mcp` runs the copilot's MCP server on stdio, and `make mcp-config` prints its entry for Claude Desktop ([`docs/claude-setup.md`](docs/claude-setup.md)). `make ask` and `make eval` give Claude this server; `SERVER=platform` gives it metrics-platform's own, as the Phase 0 baseline does.
 - `make ask Q="What was net revenue in November 2026?"` asks Claude one question with metrics-platform's MCP tools on the connected lake, and prints the answer and each step to it: Claude's text, the tool calls, time and tokens. `SETUP=checked` has code check the answer first ([ADR-0039](docs/decisions/0039-focused-agents-in-claude-code.md)). It runs Claude Code (`claude -p`) signed in with your Claude plan through `/login`, so it counts against the plan's usage limits; no API key is used, and one in your shell is kept from it. With usage credits turned on in claude.ai, going past a limit can be billed ([ADR-0023](docs/decisions/0023-evals-on-the-plan.md)). **Never commit a key or token** or write one in a file of this repo. `make test` needs no sign-in and never calls Claude: its tests run a stand-in (`tests/fake_claude.py`).
 - `make web` opens a page on this computer to ask the copilot ([ADR-0045](docs/decisions/0045-own-web-page.md)). It uses your Claude plan as `make ask` does. Its tests run the stand-in.
+- `make follow-ups` lists the questions that were asked on the web page after an answer warned of missing rows, without Claude ([below](#when-rows-are-missing-learn-from-the-follow-up-questions)).
 - `make judge-check` runs the real judge on the hand-written answers in `tests/judge_cases.yaml` and prints which scores agree; it fails when fewer than 9 in 10 cases agree. It uses your Claude plan as `make ask` does, and isn't part of `make test`. Run it after changing the judge's prompt or model ([rubric](evals/README.md#the-judge)).
 - Run `make test` before every commit: lint, the README package table check, pytest, then `make references-check`. CI runs it too, as the `test` check. Don't skip the hook with `--no-verify`: fix the file.
 - **While you work, run `make test-fast`:** the same without the tests and references that need a lake, in about 20 seconds and with no lake. CI runs only that for a pull request that changes nothing but Markdown.
 
 ### Keeping the tests fast
 
-The test files run in parallel, each in one process ([ADR-0046](docs/decisions/0046-fast-tests.md)); `uv run pytest -n0 <file>` runs without that.
+The test files run in parallel, each in one process ([ADR-0047](docs/decisions/0047-fast-tests.md)); `uv run pytest -n0 <file>` runs without that.
 
 - **A test that takes too long fails in CI:** 10 seconds in `tests/`, 30 in a deployment's tests, with its setup. Elsewhere `TOO SLOW` names it at the end of the run. Make it faster first. If it has to be slow, `@pytest.mark.slow(seconds=60, why="...")` gives it a limit of its own, and the reviewer checks the reason.
 - **Put a test in `tests/`, with made-up results, unless it is about the real lake.** Nothing in `tests/` may need a lake.
@@ -129,6 +130,15 @@ The test files run in parallel, each in one process ([ADR-0046](docs/decisions/0
 - **Look for a test that already covers it** before you add one, in the other files too.
 - Tests of different files run at the same time: no shared files, no fixed ports, and no random values in `parametrize`. Leave a test about a time limit room for a busy computer.
 - **Never `pip install`.** Add dependencies to `pyproject.toml` with a line in `[tool.readme-packages.purpose]`, run `uv lock`, then `make readme`.
+
+## When rows are missing: learn from the follow-up questions
+
+The copilot looks into missing rows by itself, with the checks under `look_into` in `source.yaml` ([ADR-0046](docs/decisions/0046-look-into-missing-rows.md)). Ajay's follow-up questions show which check is still missing. When he asks to learn from them:
+
+1. Run `make follow-ups`. Each checkout has its own saved conversations: `THREADS=<folder>` names another's `data/web-threads`.
+2. For each question, say whether a check already answers it, a new line under `look_into` would, or neither (a question about something else, or one that needs new code).
+3. Propose the new lines to Ajay, with what each would have said about the gap he asked about. Add only what he approves.
+4. In the same pull request, move `follow_ups_read_to` to the time of the last question you read, so that it isn't listed again. Don't copy his questions into the repo: it is public.
 
 ## When metrics-platform changes: the sync pull request
 

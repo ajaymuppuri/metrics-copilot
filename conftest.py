@@ -7,7 +7,7 @@ from pathlib import Path
 
 import pytest
 
-# The seconds a test may take, with its setup, by folder (ADR-0046). In `tests/` nothing needs a lake.
+# The seconds a test may take, with its setup, by folder (ADR-0047). In `tests/` nothing needs a lake.
 LIMITS = {"tests": 10, "deployments": 30}
 _SECONDS = pytest.StashKey[float]()
 

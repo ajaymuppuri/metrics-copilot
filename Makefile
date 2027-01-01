@@ -59,6 +59,14 @@ web: graph ## Open a page on this computer to ask the copilot ([USER_ID=<user>];
 usage: ## What your own questions used, per day and setup (from data/usage.jsonl)
 	@$(UV) run --frozen python packages/agents/usage.py summary data/usage.jsonl
 
+# A folder of saved conversations, if it isn't this checkout's data/web-threads.
+THREADS :=
+override THREADS := $(value THREADS)
+export THREADS
+.PHONY: follow-ups
+follow-ups: ## List what you asked after a warning of missing rows, to make checks of it ([THREADS=<folder>]; no Claude)
+	@PYTHONPATH=packages $(UV) run --frozen python -m web.follow_ups $(DEPLOYMENT_DIR) "$$THREADS"
+
 # The user `make chat` and `make web` ask as, and `make mcp-config` puts in the entry. `:=`, like the options of `make eval`.
 USER_ID :=
 override USER_ID := $(value USER_ID)
