@@ -161,12 +161,19 @@ class Asker:
         finally:
             shown = shown or {"type": "stopped", "seconds": time.monotonic() - began}
             notice = ""
+            latest = self.threads.get(thread["id"])
+            if latest and latest["session"] != before:
+                # Another `make web` has answered in it meanwhile. Claude goes on from that one.
+                thread |= {"session": latest["session"], "spent": latest["spent"]}
+                shown["remembered"] = False
             try:
                 self.threads.add(thread, question, asked, shown)
             except OSError as error:
                 notice = f"This question couldn't be saved, so Claude won't remember it: {error}"
             # Of a question without an answer nothing stays: a follow-up goes on from the last one.
-            forget(session.id if notice or thread["session"] == before else before)
+            keep = before if notice else thread["session"]
+            for copy in {before, session.id} - {keep}:
+                forget(copy)
         saved = self.threads.get(thread["id"])
         place = {"thread": saved and saved["id"], "turns": len(saved["turns"]) if saved else 1}
         emit(shown | place | {"notice": notice})

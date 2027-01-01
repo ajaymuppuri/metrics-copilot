@@ -292,8 +292,8 @@ form.addEventListener("submit", async (event) => {
     const turns = await read(reply, card, progress);
     card.scrollIntoView();
     await list();
-    // Another tab has asked in this conversation too.
-    if (current && answers.children.length !== turns) await open(current, true);
+    // Another tab has asked in this conversation too. An answer that isn't saved is one more here.
+    if (current && answers.children.length < turns) await open(current, true);
   } catch {
     say(LOST);
   } finally {
@@ -320,5 +320,6 @@ const last = sessionStorage.getItem("thread");
   for (let tries = 0; await list() && tries < 6; tries += 1) {
     await new Promise((done) => setTimeout(done, 500));
   }
+  if (current || busy()) return; // used in the meantime
   if ([...threads.querySelectorAll(".open")].some((one) => one.dataset.thread === last)) open(last);
 })();

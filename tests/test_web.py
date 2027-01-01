@@ -1,5 +1,6 @@
 """The web page's server and what it shows (ADR-0045), with a stand-in for `claude`."""
 
+import asyncio
 import datetime as dt
 import http.client
 import json
@@ -389,7 +390,7 @@ def test_a_thread_whose_id_isnt_its_files_name_is_not_read(page, scripted, tmp_p
     file = tmp_path / "threads" / f"{name}.json"
     assert file.stat().st_mode & 0o777 == 0o600
     thread = json.loads(file.read_text())
-    for wrong in ({"id": "../usage"}, {"id": None}):
+    for wrong in ({"id": "../usage"}, {"id": None}, {"turns": [{}]}, {"turns": [5]}):
         file.write_text(json.dumps(thread | wrong))
         assert get(page, "/threads")["threads"] == []
         get(page, "/delete", 404, thread=name)
@@ -418,6 +419,40 @@ def test_a_turn_of_another_server_isnt_lost(tmp_path):
     threads.add(one, "2", asked, {})
     threads.add(two, "3", asked, {})
     assert [turn["question"] for turn in threads.get(one["id"])["turns"]] == ["1", "2", "3"]
+
+
+@pytest.mark.parametrize("stopped", [False, True])
+def test_of_two_servers_on_one_thread_the_first_answer_counts(
+    page, scripted, tmp_path, monkeypatch, stopped
+):
+    thread = ask(page)[-1]["thread"]
+    other = Asker(
+        page.asker.server, tmp_path / "logs2", page.asker.threads, tmp_path / "work", tmp_path / "u"
+    )
+    answered = []
+
+    def meanwhile():
+        saved = other.threads.get(thread)
+        other.ask("The other one's", saved, lambda _: None)
+        answered.append(other.threads.get(thread)["session"])
+        page.asker.stopped = stopped
+
+    monkeypatch.setattr("web.server.claude.check_ready", lambda: None)
+    real = page.asker._ask
+
+    async def slow(*args):
+        if stopped:
+            await asyncio.to_thread(meanwhile)
+            return await real(*args)
+        mine = await real(*args)  # both have an answer, and the other one is saved first
+        await asyncio.to_thread(meanwhile)
+        return mine
+
+    monkeypatch.setattr(page.asker, "_ask", slow)
+    last = ask(page, "Mine", thread)[-1]
+    assert (last["remembered"], last["turns"]) == (False, 3)
+    [only] = kept(tmp_path)
+    assert page.asker.threads.get(thread)["session"] == only and only in answered
 
 
 def test_an_answer_says_when_it_rests_on_earlier_ones():

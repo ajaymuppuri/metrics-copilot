@@ -39,8 +39,9 @@ class Threads:
         try:
             thread = json.loads(file.read_text(encoding="utf-8"))
             own = thread["user"] == self.user and thread["id"] == file.stem
-            return thread if own and ID.fullmatch(file.stem) and thread["turns"] else None
-        except (OSError, ValueError, KeyError, TypeError):
+            whole = all({"time", "question", "shown"} <= turn.keys() for turn in thread["turns"])
+            return thread if own and whole and ID.fullmatch(file.stem) and thread["turns"] else None
+        except (OSError, ValueError, KeyError, TypeError, AttributeError):
             return None
 
     def list(self) -> list[dict[str, Any]]:
