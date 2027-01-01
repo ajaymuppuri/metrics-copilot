@@ -332,6 +332,7 @@ function answer(card, found, last) {
     add(line, "span", found.sources.join(", "), "quiet");
   }
   write(card, found.text);
+  if (found.redrawn) redrawn(card, found.redrawn, "drawn by this page");
   for (const one of found.earlier) add(card, "p", one, "care");
   if (found.warnings.length) {
     const box = add(card, "div", undefined, "care");
@@ -357,8 +358,8 @@ function stopped(card, found) {
 }
 
 // Another chart of numbers that are there already.
-function redrawn(card, found) {
-  add(card, "p", `The numbers of “${found.question}”, drawn again without asking Claude.`, "quiet");
+function redrawn(card, found, by = "drawn again without asking Claude") {
+  add(card, "p", `The numbers of “${found.question}”, ${by}.`, "quiet");
   for (const one of found.steps) step(card, one, true);
 }
 

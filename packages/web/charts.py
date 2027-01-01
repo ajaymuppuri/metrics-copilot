@@ -37,11 +37,11 @@ UNWANTED = re.compile(
 TARGET = re.compile(r"\b(?:into|to|as)(?: an?| the)? $")  # "turn the bars into a pie"
 # What a question may hold besides, if all it asks for is another chart of the same numbers.
 FILLER = """
-a again an and another are as at bar bars be but can chart charts could data display do does
-doesnt donut donuts draw get give graph graphs i in instead into isnt it just like line lines
-make me now numbers of ok pie pies please plot plots put rather redraw result same see show
-switch than that the them these this those to turn use want was wasnt were werent why with would
-you
+a actual again an and another are as at bar bars be but can chart charts could data display do
+does doesnt donut donuts draw get give graph graphical graphs i in instead into isnt it just
+like line lines make me now numbers of ok pie pies please plot plots proper put rather real
+redraw result same see show switch than that the them these this those to turn use want was
+wasnt were werent why with would you
 """
 
 Words = Callable[[Any], str]

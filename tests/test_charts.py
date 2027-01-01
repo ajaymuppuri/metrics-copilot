@@ -315,6 +315,7 @@ def test_the_question_says_which_chart_is_wanted(question, kind):
     [
         ("show that as a pie", True),
         ("Why wasnt this a pie chart?", True),
+        ("Can you draw a graphical pie?", True),
         ("Can you make it a bar chart instead?", True),
         ("Turn the bar chart into a pie chart", True),
         ("one pie per month please", False),  # it may need months that aren't there

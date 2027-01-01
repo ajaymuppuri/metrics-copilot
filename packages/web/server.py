@@ -69,11 +69,11 @@ FORGOTTEN = (
     "can't go on with it. You can still read it here. Start a new conversation to ask more."
 )
 
-# What Claude is told of the page, besides what it gets in an eval.
+# What Claude is told of the page with each question, besides what it gets in an eval.
 NOTE = (
     "The page that shows your answer draws charts by itself, from the rows of your queries: lines "
     "or bars, and pies if the user asks for them. So never write a chart or code for one, such as "
-    "Mermaid, and don't say which chart is shown. If the user asks for a chart, run the query it "
+    "Mermaid, and don't say that you can't draw one, or which one is shown. If the user asks for a chart, run the query it "
     "needs, also if its numbers are in the conversation already: one metric by one breakdown, "
     "without a limit, and for a pie by month or the like for at most three periods."
 )

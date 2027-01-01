@@ -325,8 +325,29 @@ def test_another_chart_of_the_last_numbers_needs_no_claude(page, scripted, fake_
 def test_claude_is_told_that_the_page_draws_the_charts(page, scripted, fake_claude):
     # Without numbers before it, it is a question for Claude.
     assert ask(page, "Show that as a pie")[-1]["type"] == "answer"
-    [args] = [call["args"] for call in fake_claude.calls if "--system-prompt" in call["args"]]
-    assert NOTE in args[args.index("--system-prompt") + 1]
+    # With the question, as a conversation that goes on keeps its first system prompt.
+    [call] = [call for call in fake_claude.calls if "--system-prompt" in call["args"]]
+    assert NOTE in call["prompt"] and call["prompt"].endswith("\n\nShow that as a pie")
+    assert NOTE not in str(call["args"])
+
+
+def test_an_answer_without_a_query_gets_the_chart_asked_for(page):
+    table = {"title": "", "columns": ["country", "net_revenue"], "rows": [["DE", 9], ["US", 5]]}
+    step = {"words": "w", "certified": True, "warnings": [], "notes": [], "tables": [table]}
+    bare = {"type": "answer", "problem": "", "steps": []}
+    turns = [{"question": "Revenue by country?", "shown": bare | {"steps": [step]}}]
+    for asked, shown, pie in (
+        ("And a pie of that, prettier?", bare, True),
+        ("And a pie of MRR?", bare | {"steps": [{"words": "Looks up"}]}, False),
+        ("What does it count?", bare, False),
+        ("As a pie, prettier", bare | {"problem": "Stopped."}, False),
+    ):
+        found = view.drawn([*turns, {"question": asked, "shown": shown}], {"net_revenue"})[1]
+        assert ("redrawn" in found) is pie
+        if pie:
+            assert found["redrawn"]["question"] == "Revenue by country?"
+            [drawn] = found["redrawn"]["steps"]
+            assert drawn["tables"][0]["charts"][0]["kind"] == "pies"
 
 
 def test_a_deleted_thread_is_gone_here_and_at_claude_code(page, scripted, tmp_path):

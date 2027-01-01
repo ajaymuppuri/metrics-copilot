@@ -394,16 +394,20 @@ def to_redraw(turns: Sequence[dict[str, Any]]) -> dict[str, Any] | None:
 
 def drawn(turns: Sequence[dict[str, Any]], additive: Collection[str]) -> list[dict[str, Any]]:
     """What the page shows of each turn of a conversation, with its charts. One that only asked for
-    another chart has the numbers of the turn before it that has some.
+    another chart has the numbers of the turn before it that has some. So has one that asked Claude
+    for a chart, if Claude answered without looking anything up.
     """
     found = []
     for at, turn in enumerate(turns):
         kind, shown = wanted(turn["question"]), turn["shown"]
-        if shown["type"] == REDRAWN and (earlier := to_redraw(turns[:at])):
+        again = shown["type"] == REDRAWN
+        bare = kind and shown["type"] == "answer" and not shown["steps"] and not shown["problem"]
+        if (again or bare) and (earlier := to_redraw(turns[:at])):
             steps = with_charts(earlier["shown"], additive, kind)["steps"]
             steps = [step for step in steps if step.get("tables")]
             fit = [step for step in steps if _has(step, kind)] or steps[-1:]
-            found.append(shown | {"question": earlier["question"], "steps": fit})
+            redrawn = {"question": earlier["question"], "steps": fit}
+            found.append(shown | (redrawn if again else {"redrawn": redrawn}))
         else:
             found.append(with_charts(shown, additive, kind))
     return found

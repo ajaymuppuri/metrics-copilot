@@ -26,7 +26,7 @@ def text(words):
     return {"type": "text", "text": words}
 
 
-def run(url, home, work, prompt, session):
+def run(url, home, work, prompt, session, system="Today."):
     server = claude.Server(
         command=sys.executable, args=[str(Path(__file__).with_name("mini_server.py"))]
     )
@@ -35,7 +35,7 @@ def run(url, home, work, prompt, session):
     env |= {"ANTHROPIC_BASE_URL": url, "ANTHROPIC_API_KEY": "made-up"}
     env |= {"CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC": "1"}
     command = [claude.COMMAND, "-p", "--output-format", "stream-json", "--verbose"]
-    command += ["--model", "claude-sonnet-5-6", "--system-prompt", "Today.", *claude.limits(server)]
+    command += ["--model", "claude-sonnet-5-6", "--system-prompt", system, *claude.limits(server)]
     hooks = json.dumps(check.settings(home.parent / "notes", server.name))
     command += ["--settings", hooks, *session.options]
     done = subprocess.run(  # noqa: PLW1510 - the result event says what failed
@@ -80,7 +80,7 @@ def test_a_follow_up_goes_on_with_the_conversation_and_is_checked(tmp_path, monk
         for session in (one, dropped):
             assert remembered({"session": session.id})
             forget(session.id)
-        third = run(url, home, work, "And half of that?", three)
+        third = run(url, home, work, "And half of that?", three, system="Tomorrow.")
     results = (first, second, third)
     assert [r["result"] for r in results] == [
         f"3. {LINE}",  # the check sent "3." back
@@ -90,6 +90,8 @@ def test_a_follow_up_goes_on_with_the_conversation_and_is_checked(tmp_path, monk
     assert [r["session_id"] for r in results] == [one.id, two.id, three.id]
     sent = json.dumps(asked[-1]["messages"])
     assert all(q in sent for q in ("How many?", "And twice that?", "And half of that?"))
+    # It keeps its first system prompt, so what the page has to say goes with each question.
+    assert "Today." in str(asked[-1]["system"]) and "Tomorrow." not in str(asked[-1])
     # A copy leaves the one it goes on from as it was.
     assert "To be dropped" not in sent
     # Nothing of the repo, its branch, or the user's notes on it reaches Claude.

@@ -208,7 +208,9 @@ async def run_question(
     `session` keeps the conversation or goes on with one. `spent` is then what Claude Code counted
     for it before, tokens and cost: the transcript has only this question's.
     `on_event` sees each event of Claude Code once it is recorded.
-    `note` is what Claude has to know of the place that shows its answer. An eval has none.
+    `note` is what Claude has to know of the place that shows its answer. An eval has none. It goes
+    with the question: a conversation keeps the system prompt it began with (tests/test_resume.py),
+    so there it would miss a later one, and the day too.
     """
     if not checked:
         return await _ask(question, server, model, timeout, None, session, spent, on_event, note)
@@ -255,17 +257,18 @@ async def _ask(
         if on_event:
             on_event(event)
 
+    today = f"Today is {dt.date.today().isoformat()}."
     result: dict[str, Any] = {}
     error = None
     usage_limit = False
     try:
         result = await claude.run(
-            question,
+            f"<page>\n{today} {note}\n</page>\n\n{question}" if note else question,
             model=model,
             effort=EFFORT,
             # Claude Code adds the server's instructions itself, and the app's prompt isn't ours
             # (ADR-0006), so no other help is added.
-            system=f"Today is {dt.date.today().isoformat()}. {note}".rstrip(),
+            system=today,
             server=server,
             options=tuple(options),
             session=session,
