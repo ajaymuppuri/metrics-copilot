@@ -15,6 +15,8 @@
   --series3: light-dark(#00b894, #00a888);
   --series4: light-dark(#f2a600, #d28e05);
   --series5: light-dark(#ee7fac, #e24d8b);
+  --series6: light-dark(#008a17, #0aac23);
+  --series7: light-dark(#6a4ce2, #9887ef);
   --before: light-dark(#9a9fa8, #777c86);
 }
 * { box-sizing: border-box; }
@@ -80,7 +82,10 @@ code { font-size: .9em; }
 .series3 { --series: var(--series3); }
 .series4 { --series: var(--series4); }
 .series5 { --series: var(--series5); }
+.series6 { --series: var(--series6); }
+.series7 { --series: var(--series7); }
 .seriesbefore { --series: var(--before); }
+.seriesmiddle { --series: color-mix(in oklab, var(--series1) 50%, var(--card)); }
 .swatch, .room > [class^="series"] { background: var(--series); }
 .bars { display: grid; grid-template-columns: 30% minmax(0, 1fr); gap: .5rem .75rem;
   align-items: center; font-size: .875rem; }
@@ -93,6 +98,13 @@ code { font-size: .9em; }
 .room > [class^="series"] { min-width: 1px; border-radius: 0 4px 4px 0; }
 .room > .below { border-radius: 4px 0 0 4px; }
 .room > .zero { width: 1px; background: var(--quiet); }
+.pies { display: flex; flex-wrap: wrap; gap: 1rem 2rem; }
+.pies figure { flex: 1 1 13rem; max-width: 20rem; margin: 0; font-size: .875rem; }
+.pies svg { width: 100%; }
+.pies ul { list-style: none; margin: .25rem 0 0; padding: 0; }
+.pies li { display: grid; grid-template-columns: auto 1fr auto 3.2rem; gap: .5rem; align-items: baseline; }
+.pies li .quiet { text-align: right; font-variant-numeric: tabular-nums; }
+.slice { fill: var(--series); stroke: var(--card); stroke-width: 2; }
 .value { flex: none; min-width: var(--digits); font-variant-numeric: tabular-nums; }
 svg { display: block; max-width: 100%; touch-action: pan-y; }
 svg text { fill: var(--quiet); font-size: 12px; font-variant-numeric: tabular-nums; }

@@ -1,7 +1,7 @@
 # ADR-0045: A web page on Ajay's own computer
 
 - **Status:** Accepted by Ajay on 2026-12-31. It supersedes the part of [ADR-0006](0006-interface-claude-plus-mcp.md) that makes Claude the only place to ask
-- **Date:** 2026-12-31. Changed on 2027-01-01: Ajay tried the first step, asked for follow-ups that become a thread, and chose to have conversations saved
+- **Date:** 2026-12-31. Changed on 2027-01-01: Ajay tried the first step, asked for follow-ups that become a thread, and chose to have conversations saved. Then Ajay asked for charts in place of tables, and for pies
 
 ## Context
 
@@ -34,6 +34,7 @@ Much of it exists. `make eval` starts Claude Code for a question, follows each s
 |---|---|
 | One value for each day, week, month, quarter or year | A line. A date without a row is a gap, not a zero |
 | The same, split by one breakdown of up to 5 parts | A line for each part |
+| The same with more parts | For up to 3 periods bars, with the periods beside each other. For more periods the 5 highest lines, and the chart says so |
 | One value for each part of one breakdown, up to 20 | Bars, the biggest first |
 | A comparison | Both periods beside each other, for the whole and for what changed most |
 | Several metrics in one result, up to 4 | A chart for each, as their units can differ |
@@ -45,6 +46,9 @@ Much of it exists. `make eval` starts Claude Code for a question, follows each s
 - Each scale starts at zero, so that no difference looks bigger than it is.
 - The label, source and warnings stay above the chart, as above a table.
 - An A/B test stays a table: bars of its rates would hide how uncertain a difference is. So does any result by variant.
+- **The user can ask for pies, bars or lines.** Code reads the kind from the question's words. Where it doesn't fit, the result has its usual chart and says why. Ajay asked for a pie on 2027-01-01 and got Mermaid code from Claude, which the page shows as text. So Claude is now told that the page draws the charts. It is told so with each question, as Claude Code keeps the system prompt that a conversation began with. That and the day are all that it is told on the page and not in an eval. If Claude still answers a wish for a chart without looking anything up, the page draws the last numbers below the answer.
+- **A pie is only for parts that make a whole,** one pie for each of up to 3 periods: no number below zero, none that is missing, no cut-off result, and only values that add up. Of a certified metric the graph says whether they do. An SQL column has to be a plain sum or count. The 7 biggest parts, over all the pies, have a slice, and the others share "Other". A pie never comes unasked, as close shares are easier to compare as bars.
+- **"Show that as a pie" draws the last numbers again,** with their label, source and warnings. Code does it without Claude, if the question plainly holds nothing but that, so Claude doesn't know of it. Any other question for a chart goes to Claude, which queries.
 - A table that Claude writes into its answer stays one. It is Claude's text, and not a result.
 - Charts aren't saved with a conversation. They follow from its rows, so older conversations show them too.
 
@@ -54,7 +58,7 @@ Much of it exists. `make eval` starts Claude Code for a question, follows each s
 
 - `packages/web/`: a server with Python's standard library, as the receiver of `make chat` is, and one page of HTML, CSS and JavaScript without a framework or a build step. No new dependency, and nothing is loaded from the internet.
 - It starts Claude through `packages/evals/claude.py`, with the server entry of `make chat`, with the limits that are there: no API key, no other tools, a stop when the plan's limit is reached or paid credits would be used.
-- It reads the events with the eval runner's recorder. So the page and the evals ask in the same way, and an eval run with `SETUP=checked` says something about the page. None is recorded yet.
+- It reads the events with the eval runner's recorder. So the page and the evals ask in the same way, apart from the sentences on charts, and an eval run with `SETUP=checked` says something about the page. None is recorded yet.
 - What a question used goes to `data/usage.jsonl`, numbers only, as from `make chat`. The share of the plan's limits stays empty there, as Claude Code gives it only in a terminal. The server's query log, `data/queries.jsonl`, gets each query with its arguments and SQL, as it does today. Each question first gets a log file of its own, so that the page knows which lines are its own. They are then added to the user's log.
 - Claude's text is Markdown. Code turns a short list of it (bold, code, lists, tables) into page elements, without links, images or HTML.
 
@@ -84,7 +88,7 @@ Text from Claude and from the data is never run as HTML.
 |---|---|
 | 1. Ask and see ([#128](https://github.com/ajaymuppuri/metrics-copilot/issues/128)) | One question at a time with everything in the table above, except charts |
 | 2. Follow-up questions ([#129](https://github.com/ajaymuppuri/metrics-copilot/issues/129)) | A conversation, saved on this computer. Needed soon, as Claude asks back when "revenue" can mean two metrics |
-| 3. Charts ([#130](https://github.com/ajaymuppuri/metrics-copilot/issues/130)) | The kinds above, in place of the table |
+| 3. Charts ([#130](https://github.com/ajaymuppuri/metrics-copilot/issues/130)) | The kinds above, in place of the table. Pies and more than five parts came with [#139](https://github.com/ajaymuppuri/metrics-copilot/issues/139) |
 
 Each step is usable and has its own issue and pull request. Not part of it: dashboards ([ADR-0014](0014-conversational-dashboards.md)), users and teams with real sign-in, access from another device.
 
