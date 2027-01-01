@@ -14,6 +14,7 @@ from collections.abc import Callable, Iterable
 from typing import Any
 
 MAX_LINES = 5  # more can't be told apart
+MAX_SLICES = 7  # and "Other"
 MAX_BARS = 20
 MAX_SIDE = 3  # periods beside each other, as bars of each part or as pies
 MAX_MEASURES = 4  # each gets a chart of its own: their units can differ
@@ -331,7 +332,7 @@ def pies(
             continue
         # The same parts in the same order and colours in each pie.
         order = sorted(names, key=lambda n: -math.fsum(values.get((day, n), 0) for day in days))
-        top, rest = order[:MAX_LINES], order[MAX_LINES:]
+        top, rest = order[:MAX_SLICES], order[MAX_SLICES:]
         drawn = []
         for day in days:
             slices = [values.get((day, one), 0) for one in top]

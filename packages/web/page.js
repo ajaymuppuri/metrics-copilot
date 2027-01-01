@@ -112,29 +112,31 @@ function pies(box, found) {
     add(head, "strong", shown(pie.total, 1000));
     head.append(" in all");
     const svg = draw(one, "svg", {
-      viewBox: "0 0 240 200", role: "img",
+      viewBox: "0 0 270 200", role: "img",
       "aria-label": `Pie: ${found.title}${pie.label ? `, ${pie.label}` : ""}. The list has the numbers.`,
     });
     const list = add(one, "ul");
     const share = (value) => `${(100 * value / pie.total).toFixed(1)}%`;
     const at = (part, far) => {
       const angle = 2 * Math.PI * part;
-      return `${120 + far * Math.sin(angle)} ${100 - far * Math.cos(angle)}`;
+      return `${135 + far * Math.sin(angle)} ${100 - far * Math.cos(angle)}`;
     };
     let from = 0;
     found.names.forEach((name, n) => {
       const value = pie.values[n];
-      const colour = `series${n < 5 ? n + 1 : "before"}`;
+      const colour = `series${n < 7 ? n + 1 : "before"}`;
       const size = value / pie.total;
       const to = from + size;
-      if (size > 0.9999) draw(svg, "circle", { cx: 120, cy: 100, r: 74, class: `slice ${colour}` });
+      if (size > 0.9999) draw(svg, "circle", { cx: 135, cy: 100, r: 74, class: `slice ${colour}` });
       else if (value) {
         draw(svg, "path", { class: `slice ${colour}`,
-          d: `M120 100L${at(from, 74)}A74 74 0 ${size > 0.5 ? 1 : 0} 1 ${at(to, 74)}Z` });
+          d: `M135 100L${at(from, 74)}A74 74 0 ${size > 0.5 ? 1 : 0} 1 ${at(to, 74)}Z` });
       }
       if (size >= 0.04) {
-        const [x, y] = at(from + size / 2, 92).split(" ").map(Number);
-        draw(svg, "text", { x, y: y + 4, "text-anchor": "middle" }, `${Math.round(100 * size)}%`);
+        const [x, y] = at(from + size / 2, 84).split(" ").map(Number);
+        const anchor = Math.abs(x - 135) < 20 ? "middle" : x > 135 ? "start" : "end";
+        draw(svg, "text", { x, y: y + 4 + (y - 100) / 12, "text-anchor": anchor },
+          `${name.length < 4 ? `${name} ` : ""}${Math.round(100 * size)}%`);
       }
       from = to;
       const line = add(list, "li");

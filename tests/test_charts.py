@@ -246,13 +246,14 @@ def pie(columns, *rows, **given):
 
 
 def test_pies_have_the_biggest_parts_and_the_rest_together_for_each_month():
-    [chart], why = pie(["metric_time__month", "country", "net_revenue"], *months(2))
+    parts = PARTS | {"g": 2, "h": 1, "i": 0.5}
+    [chart], why = pie(["metric_time__month", "country", "net_revenue"], *months(2, parts))
     assert (chart["title"], why) == ("net revenue by country", "")
-    assert chart["names"] == ["e", "b", "d", "c", "f", "Other (1)"]
-    assert chart["note"] == "Other: a."
+    assert chart["names"] == ["e", "b", "d", "c", "f", "g", "a", "Other (2)"]
+    assert chart["note"] == "Other: h, i."
     assert chart["pies"] == [
-        {"label": "Sep 2026", "values": [6, 9, 5, 4, 3, 1], "total": 28},
-        {"label": "Oct 2026", "values": [6, 2, 5, 4, 3, 1], "total": 21},
+        {"label": "Sep 2026", "values": [6, 9, 5, 4, 3, 2, 1, 1.5], "total": 31.5},
+        {"label": "Oct 2026", "values": [6, 2, 5, 4, 3, 2, 1, 1.5], "total": 24.5},
     ]
     [chart], _ = pie(["country", "n"], [None, 1], ["b", 2])
     assert (chart["names"], chart["pies"][0]["label"]) == (["b", "not known"], "")
