@@ -121,7 +121,7 @@ def test_a_gap_comes_with_how_far_it_goes(warned):
     [text] = [w["message"] for w in warned["purchases"]["warnings"] if w["code"] == "days_missing"]
     kinds = text.split("Other kinds of rows of Acme Europe GmbH came every day: ")[1].split(";")[0]
     assert "card_payment" in kinds and "invoice_line" in kinds
-    units = "One-off purchases of other business units came on some days, as otherwise too: "
+    units = "One-off purchases of other business units came on some days, and not daily otherwise: "
     assert f"{units}Acme Americas Inc., Acme India Pvt. Ltd. One-off" in text
     assert "for each country that had some: AT, CH, DE," in text
     assert "Clicks of Acme Europe GmbH in core_metrics.product_events: came every day" in text

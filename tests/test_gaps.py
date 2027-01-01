@@ -162,7 +162,7 @@ def looked(*others, unit="a"):
 def test_a_gap_says_what_else_came_on_its_days():
     gap = looked(
         *[(n, "visit", "a", "DE") for n in (5, 6, 7)],
-        *[(n, "call", "a", "DE") for n in (*range(1, 7), *range(8, 21))],  # not on day 7
+        *[(n, "call", "a", "DE") for n in (*range(1, 7), *range(9, 21))],  # not on days 7 and 8
         (6, "credit", "a", "DE"),  # on one of the three days, and on no other day
         (4, "refund", "a", "DE"),  # only on the day before
         (1, "sale", "a", "FR"),
@@ -174,10 +174,13 @@ def test_a_gap_says_what_else_came_on_its_days():
     assert gap.looked == (
         (
             "Other kinds of rows of a came every day: visit; "
-            "only on some days, though otherwise daily: call; "
-            "on some days, as otherwise too: credit; not at all: refund."
+            "only on some days, though otherwise nearly daily: call; "
+            "on some days, and not daily otherwise: credit; not at all: refund."
         ),
-        "Sales of other units came every day: b; on some days, as otherwise too: c; not at all: d.",
+        (
+            "Sales of other units came every day: b; on some days, and not daily otherwise: c; "
+            "not at all: d."
+        ),
         "Sales of a are missing for each country that had some: DE, FR.",
     )
     [one] = gaps.warnings([gap], [])
@@ -196,7 +199,7 @@ def test_rows_missing_everywhere_are_not_split_by_part():
     gap = looked((6, "visit", "b", "DE"))
     assert gap.part is None
     assert gap.looked == (
-        "Other kinds of rows came on some days, as otherwise too: visit.",
+        "Other kinds of rows came on some days, and not daily otherwise: visit.",
         "Sales are missing for each country that had some: DE.",
     )
 
@@ -204,12 +207,13 @@ def test_rows_missing_everywhere_are_not_split_by_part():
 def test_a_name_with_a_quote_is_only_a_value():
     gap = looked((6, "sale", "b", "US"), unit="O'Neil")
     assert gap.part == "O'Neil"
-    assert gap.looked[0] == "Sales of other units came on some days, as otherwise too: b."
+    assert gap.looked[0] == "Sales of other units came on some days, and not daily otherwise: b."
 
 
 ABOUT_HALF = "came every day, fewer a day than usual but at least half, which can be chance."
 
 
+@pytest.mark.parametrize("after", [0, 1])
 @pytest.mark.parametrize(
     ("clicks", "expected"),
     [
@@ -223,8 +227,9 @@ ABOUT_HALF = "came every day, fewer a day than usual but at least half, which ca
         ([], "not known, the table has no data for these days."),
     ],
 )
-def test_a_gap_says_whether_another_kind_fell_too(clicks, expected):
-    """4 a day is usual: each day around has 4, but for the one after the gap, which has 1. Fewer than three numbers: the clicks' table ends then."""
+def test_a_gap_says_whether_another_kind_fell_too(clicks, expected, after):
+    """4 a day is usual: each day around has 4, but for the one after the gap, which has
+    `after`. Fewer than three numbers: the clicks' table ends then."""
     con = duckdb.connect()
     con.execute("CREATE TABLE events (day DATE, kind TEXT, unit TEXT)")
     con.execute("CREATE TABLE pages (day DATE, unit TEXT)")
@@ -234,7 +239,7 @@ def test_a_gap_says_whether_another_kind_fell_too(clicks, expected):
         con.execute("INSERT INTO events VALUES (?, 'sale', 'b')", [day(n)])
         if n >= 5 + len(clicks) and len(clicks) < 3:
             continue
-        count = clicks[n - 5] if n in (5, 6, 7) else 1 if n == 8 else 4
+        count = clicks[n - 5] if n in (5, 6, 7) else after if n == 8 else 4
         # Another unit's clicks don't count.
         con.executemany(
             "INSERT INTO pages VALUES (?, ?)", [(day(n), "a")] * count + [(day(n), "b")]

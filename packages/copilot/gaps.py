@@ -34,12 +34,13 @@ GROUP BY part HAVING count(*) = 1 ORDER BY part NULLS FIRST
 # What else came on the days of a gap. Only what also came shortly before or after is named, so that
 # nobody wonders about what never comes.
 SPLITS = ("part", "rows", "both")
+ODD = 1  # so many days around without a row still count as daily: the gap can be a day wider there
 AROUND = 7  # days before and after
 LOOK = """
 SELECT {column}::VARCHAR,
     count(DISTINCT {day}) FILTER ({day} BETWEEN $first AND $last),
     count(DISTINCT {day}) FILTER ({day} NOT BETWEEN $first AND $last)
-        = (SELECT count(DISTINCT {day}) FROM {table}
+        >= (SELECT greatest(count(DISTINCT {day}) - {odd}, 1) FROM {table}
             WHERE {day} BETWEEN $first::DATE - {around} AND $last::DATE + {around}
                 AND {day} NOT BETWEEN $first AND $last)
 FROM {table}
@@ -99,7 +100,7 @@ def _other(con: duckdb.DuckDBPyConnection, kind: Mapping[str, Any], gap: Gap) ->
     counts = con.execute(sql, given).fetchall()
     here = [n for day, n in counts if gap.first <= day <= gap.last]
     around = [n for day, n in counts if not gap.first <= day <= gap.last]
-    if not around or not all(around):
+    if sum(n > 0 for n in around) < max(len(around) - ODD, 1):
         return None  # it has days without one anyway: that says nothing
     usual = median(around)
     days = (gap.last - gap.first).days + 1
@@ -142,6 +143,7 @@ def _split(
         day=kind["day"],
         table=gap.table,
         around=AROUND,
+        odd=ODD,
         which=" AND ".join(which),
     )
     rows = con.execute(sql, given).fetchall()
@@ -152,7 +154,10 @@ def _split(
         names = ", ".join(name for name, *_ in rows)
         return _sentence(f"{gap.name}{whose} are missing for each {what} that had some: {names}")
     days = (gap.last - gap.first).days + 1
-    some, rare = "only on some days, though otherwise daily", "on some days, as otherwise too"
+    some, rare = (
+        "only on some days, though otherwise nearly daily",
+        "on some days, and not daily otherwise",
+    )
     groups = {"every day": [], some: [], rare: [], "not at all": []}
     for name, count, daily in rows:
         how = "every day" if count == days else (some if daily else rare) if count else "not at all"
@@ -232,7 +237,8 @@ def warnings(
                     f"{AROUND} days of them (what is rare can be missing by chance): "
                     f"{' '.join(gap.looked)} Say in a sentence or two how "
                     f"far the gap goes, that this is uncertified and read from {gap.table} or the "
-                    "table named with it. Why the rows are missing can't be seen here, only in the logs of the load."
+                    "table named with it. Why the rows are missing can't be seen "
+                    "here, only in the logs of the load."
                 )
             found.append({"code": "days_missing", "message": message})
     first, last = min(start for start, _ in spans), max(end for _, end in spans)
