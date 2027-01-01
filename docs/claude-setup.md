@@ -130,14 +130,16 @@ make web                       # prints an address that only this computer can o
 make web USER_ID=finance-user  # asks as that user
 ```
 
-A page with one question at a time ([ADR-0045](decisions/0045-own-web-page.md)). Claude Code answers on your Claude plan, signed in by you, with the copilot's tools and the check of `SETUP=checked`. The page shows:
+A page to ask the copilot, with conversations ([ADR-0045](decisions/0045-own-web-page.md)). Claude Code answers on your Claude plan, signed in by you, with the copilot's tools and the check of `SETUP=checked`. The page shows:
 
 - the steps while Claude works, then the answer once the check has passed it, or that it didn't pass;
 - from the results and not from Claude's text: **certified** or **uncertified**, the metrics and tables, how recent the data is, every warning, and a number that was held back. Of a result that was too long for Claude, only the warnings' names are known;
 - each query's result as a table, with its SQL. An A/B test has no SQL;
 - the time, tokens and cost at API prices, which isn't what your plan is charged.
 
-Each question stands on its own: when Claude asks back, ask again with the answer in the question. Stop ends Claude, and so does closing the page. Nothing of the conversation is kept.
+**A follow-up goes on with the conversation:** Claude remembers its earlier questions and answers, and they stay on the page. An answer that made no query of its own says that its figures come from earlier. Each follow-up reads the whole conversation again, so for a new topic start a new one: it uses less of your plan. Stop ends Claude, and so does closing the page. A question that was stopped or failed stays on the page, but Claude doesn't remember it.
+
+**Conversations are saved on this computer only,** one file each in `data/web-threads/` of the folder `make web` was started in, until you delete them on the page. With `USER_ID` you see that user's. You can open one again and read it as it was, with the data of that day, or ask on. Claude Code deletes its own copy after a while (30 days by default), and then you can only read it. Deleting one on the page deletes both files, but not the lines below.
 
 It writes the same files as `make chat`: a line of numbers per question in `data/usage.jsonl`, with `plan` null, as Claude Code gives the limits only in a terminal, and each query in the [query log](#the-query-log). A stopped question is only in the query log: what it used isn't known. Unlike a chat, the page stops at your plan's limit, and when Claude Code would go on with paid credits. What was sent by then may be billed.
 

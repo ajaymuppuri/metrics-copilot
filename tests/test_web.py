@@ -8,6 +8,7 @@ import subprocess
 import sys
 import threading
 import time
+import uuid
 from contextlib import contextmanager
 from pathlib import Path
 from types import SimpleNamespace
@@ -19,7 +20,8 @@ from evals.agent import CUT_OFF
 from evals.claude import Server
 from evals.transcript import Check, Outcome, ToolCall, Transcript
 from web import view
-from web.server import HEADERS, MAX_BODY, Asker, Page, collect_ended
+from web.server import FORGOTTEN, HEADERS, MAX_BODY, Asker, Page, collect_ended
+from web.threads import Threads
 
 LINE = check.LINE.format("core_metrics.revenue_events")
 SOURCE = {"certified": True, "metrics": ["net_revenue"], "tables": ["core_metrics.daily_revenue"]}
@@ -29,7 +31,8 @@ ROWS = {"columns": ["net_revenue"], "rows": [[5]], "truncated": False, "sql": "S
 METRIC = {"source": SOURCE, "data_up_to": UP_TO, "warnings": []} | ROWS
 SQL = {"source": BY_SQL, "data_up_to": {}, "warnings": []} | ROWS
 
-# A `claude` that asks for one result, logs it as the copilot's server does, and has it checked.
+# A `claude` that asks for one result, logs it as the copilot's server does, and has it checked. It
+# keeps the conversation as the real one does (tests/test_resume.py), with what it used in all.
 SCRIPT = """
 import json, os, pathlib, sys, time
 sys.path.insert(0, {tests!r})
@@ -44,6 +47,12 @@ def events(args, prompt):
     line = {{"tool": "run_metric_query", "arguments": {{"metrics": ["net_revenue"]}}}}
     log.write_text(json.dumps(line | {{"sql": "SELECT 5"}}) + chr(10))
     pathlib.Path(os.environ["FAKE_CLAUDE"], "pid").write_text(str(os.getpid()))
+    kept = pathlib.Path(os.environ["CLAUDE_CONFIG_DIR"], "projects", "work")
+    kept.mkdir(parents=True, exist_ok=True)
+    before = option(args, "--resume")
+    turns = (json.loads((kept / (before + ".jsonl")).read_text()) if before else []) + [prompt]
+    (kept / (option(args, "--session-id") + ".jsonl")).write_text(json.dumps(turns))
+    (kept / option(args, "--session-id") / "tool-results").mkdir(parents=True)
     yield init(args)
     yield from request(use("run_metric_query", {{"metrics": ["net_revenue"]}}), stop="tool_use")
     yield tool_result("toolu_1", {result!r})
@@ -51,7 +60,8 @@ def events(args, prompt):
     lines = [{{"source": {{}}}}, *{verdicts!r}]
     (notes / "s.p.jsonl").write_text("".join(json.dumps(x) + chr(10) for x in lines))
     yield from {answers}
-    yield result(modelUsage=model_usage(input=1000, output=20))
+    used = model_usage(input=1000 * len(turns), output=20 * len(turns))
+    yield result(modelUsage=used, total_cost_usd=0.003 * len(turns))
 """
 
 
@@ -73,10 +83,13 @@ def scripted(fake_claude, request):
 
 
 @pytest.fixture
-def page(tmp_path, monkeypatch):
+def page(fake_claude, tmp_path, monkeypatch):
     monkeypatch.setenv("COPILOT_QUERY_LOG", str(tmp_path / "queries.jsonl"))
+    monkeypatch.setenv("CLAUDE_CONFIG_DIR", str(tmp_path / "claude"))
     server = Server(command="python", args=["server.py"], env={"COPILOT_USER": "keeper"})
-    page = Page(Asker(server, tmp_path / "logs", tmp_path / "usage.jsonl"))
+    threads = Threads(tmp_path / "threads", "keeper")
+    asker = Asker(server, tmp_path / "logs", threads, tmp_path / "work", tmp_path / "usage.jsonl")
+    page = Page(asker)
     threading.Thread(target=page.serve_forever, args=(0.05,), daemon=True).start()
     yield page
     page.shutdown()
@@ -104,10 +117,23 @@ def sent(page, path="/ask", method="POST", body=b'{"question": "How much?"}', **
         connection.close()
 
 
-def ask(page):
-    with sent(page) as reply:
+def ask(page, question="How much?", thread=None):
+    body = json.dumps({"question": question, "thread": thread}).encode()
+    with sent(page, body=body) as reply:
         assert reply.status == 200
         return [json.loads(line) for line in reply if b'"alive"' not in line]
+
+
+def get(page, path, status=200, **body):
+    with sent(page, path, body=json.dumps(body).encode()) as reply:
+        assert reply.status == status
+        return json.loads(reply.read())
+
+
+def kept(tmp_path):
+    """The conversations in Claude Code's folder."""
+    found = (tmp_path / "claude").glob("projects/*/*")
+    return sorted({path.name.removesuffix(".jsonl") for path in found})
 
 
 def lines(file):
@@ -182,7 +208,7 @@ def test_an_answer_that_never_passed_says_so(page, scripted):
         {"X_Secret": None},
     ],
 )
-@pytest.mark.parametrize("path", ["/ask", "/stop"])
+@pytest.mark.parametrize("path", ["/ask", "/stop", "/threads", "/thread", "/delete"])
 def test_only_the_own_page_can_ask(page, scripted, fake_claude, headers, path):
     with sent(page, path, **headers) as reply:
         assert reply.status == 403
@@ -209,7 +235,7 @@ def test_a_get_only_gives_the_pages_files(page, scripted, fake_claude):
             assert page.secret not in body
             # Nothing is loaded from elsewhere, and nothing is put in as HTML.
             assert "//" not in body.replace("// ", "") and "innerHTML" not in body
-    for path in ("/ask", "/stop", "/../server.py", "/server.py"):
+    for path in ("/ask", "/stop", "/threads", "/thread", "/../server.py", "/server.py"):
         with sent(page, path, "GET", None) as reply:
             assert reply.status == 404
     assert fake_claude.calls == []
@@ -225,12 +251,137 @@ def test_a_get_only_gives_the_pages_files(page, scripted, fake_claude):
         ({"body": b'{"question": 5}'}, 400),
         ({"body": b'{"question": "  "}'}, 400),
         ({"path": "/other"}, 404),
+        ({"body": b'{"question": "And?", "thread": "../threads/x"}'}, 404),
+        ({"body": b'{"question": "And?", "thread": 5}'}, 404),
+        ({"path": "/thread", "body": b'{"thread": "../usage"}'}, 404),
+        ({"path": "/delete", "body": b"{}"}, 404),
     ],
 )
 def test_a_wrong_request_asks_nothing(page, scripted, fake_claude, options, status):
     with sent(page, **options) as reply:
         assert reply.status == status
     assert fake_claude.calls == [] and not page.asker.busy.locked()
+
+
+def test_a_follow_up_goes_on_with_its_thread_which_is_saved(page, scripted, fake_claude, tmp_path):
+    first = ask(page, "What was our revenue?")[-1]
+    second = ask(page, "net", first["thread"])[-1]
+    assert second["thread"] == first["thread"]
+    one, two = (call["args"] for call in fake_claude.calls)
+    made = [args[args.index("--session-id") + 1] for args in (one, two)]
+    assert "--resume" not in one and "--no-session-persistence" not in one
+    assert two[two.index("--resume") + 1] == made[0] and "--fork-session" in two
+    assert {call["cwd"] for call in fake_claude.calls} == {str((tmp_path / "work").resolve())}
+    # Each answer has its own steps, tokens and cost, and only the newest copy is kept.
+    assert [(len(a["steps"]), a["tokens"]) for a in (first, second)] == [(1, 1020), (1, 1020)]
+    assert second["cost_usd"] == pytest.approx(0.003)
+    assert [x["cost_usd"] for x in lines(tmp_path / "usage.jsonl")] == [0.003, 0.003]
+    assert kept(tmp_path) == [made[1]]
+
+    other = ask(page, "Something else")[-1]
+    assert other["thread"] != first["thread"]
+    # As after a restart: the page reads it from the disk.
+    found = Threads(tmp_path / "threads", "keeper").list()
+    assert {thread["title"] for thread in found} == {"What was our revenue?", "Something else"}
+    opened = get(page, "/thread", thread=first["thread"])
+    assert opened["notice"] == ""
+    assert [turn["question"] for turn in opened["turns"]] == ["What was our revenue?", "net"]
+    assert opened["turns"][0]["shown"] | {"thread": first["thread"]} == first
+
+
+def test_a_deleted_thread_is_gone_here_and_at_claude_code(page, scripted, tmp_path):
+    first, second = ask(page, "One")[-1], ask(page, "Two")[-1]
+    get(page, "/delete", thread=first["thread"])
+    assert [thread["title"] for thread in get(page, "/threads")["threads"]] == ["Two"]
+    assert len(kept(tmp_path)) == 1
+    get(page, "/thread", 404, thread=first["thread"])
+    get(page, "/delete", thread=second["thread"])
+    assert kept(tmp_path) == [] and list((tmp_path / "threads").iterdir()) == []
+
+
+def test_a_thread_that_claude_code_deleted_can_still_be_read(page, scripted, fake_claude, tmp_path):
+    thread = ask(page)[-1]["thread"]
+    [name] = kept(tmp_path)
+    (tmp_path / "claude" / "projects" / "work" / name / "tool-results").rmdir()
+    (tmp_path / "claude" / "projects" / "work" / name).rmdir()
+    (tmp_path / "claude" / "projects" / "work" / f"{name}.jsonl").unlink()
+    opened = get(page, "/thread", thread=thread)
+    assert opened["notice"] == FORGOTTEN and len(opened["turns"]) == 1
+    assert get(page, "/ask", 409, question="And?", thread=thread)["message"] == FORGOTTEN
+    assert len(fake_claude.calls) == 1 and not page.asker.busy.locked()
+
+
+def test_a_question_without_an_answer_is_shown_but_not_gone_on_from(
+    page, scripted, fake_claude, tmp_path
+):
+    scripted(sleep=30)
+    with sent(page) as reply:  # the first one is stopped
+        reply.readline()
+        page.asker.stop()
+        thread = json.loads(reply.read().splitlines()[-1])["thread"]
+    wait_for(lambda: not page.asker.busy.locked())
+    assert kept(tmp_path) == []
+    scripted()
+    ask(page, "Again", thread)
+    answered = kept(tmp_path)
+    scripted("[result('error_max_turns')]\n    return")
+    failed = ask(page, "Too hard", thread)[-1]
+    assert failed["problem"] and not failed["remembered"]
+    assert kept(tmp_path) == answered
+    scripted()
+    last = ask(page, "Easier", thread)[-1]
+    assert last["tokens"] == 1020
+    resumed = [
+        call["args"][call["args"].index("--resume") + 1] if "--resume" in call["args"] else None
+        for call in fake_claude.calls
+    ]
+    assert resumed == [None, None, *answered, *answered]
+    turns = get(page, "/thread", thread=thread)["turns"]
+    assert [turn["shown"]["type"] for turn in turns] == ["stopped", "answer", "answer", "answer"]
+
+
+def test_closing_the_page_keeps_the_question_in_its_thread(page, scripted, tmp_path):
+    scripted(sleep=30)
+    with sent(page) as reply:
+        reply.readline()
+    wait_for(lambda: not page.asker.busy.locked())
+    [thread] = get(page, "/threads")["threads"]
+    [turn] = get(page, "/thread", thread=thread["id"])["turns"]
+    assert turn["shown"]["type"] == "stopped" and kept(tmp_path) == []
+
+
+def test_a_thread_isnt_deleted_while_a_question_runs(page, scripted):
+    thread = ask(page)[-1]["thread"]
+    scripted(sleep=30)
+    with sent(page) as reply:
+        reply.readline()
+        get(page, "/delete", 409, thread=thread)
+    wait_for(lambda: not page.asker.busy.locked())
+
+
+def test_another_users_threads_and_broken_files_are_not_listed(page, scripted, tmp_path):
+    thread = ask(page)[-1]["thread"]
+    (tmp_path / "threads" / f"{uuid.uuid4()}.json").write_text("{")
+    (tmp_path / "threads" / "notes.json").write_text("[]")
+    assert [one["id"] for one in get(page, "/threads")["threads"]] == [thread]
+    other = Threads(tmp_path / "threads", "sales-user")
+    assert other.list() == [] and other.get(thread) is None
+
+
+def test_an_answer_says_when_it_rests_on_earlier_ones():
+    asks = call({"terms": []}, "get_context")
+    metric, by_sql = call(METRIC), call(SQL, "run_sql")
+
+    def notes(*calls, earlier):
+        return view.answer(transcript(*calls), [], earlier)["earlier"]
+
+    assert notes(asks, earlier=[]) == notes(asks, earlier=["none"]) == []
+    [first, second] = notes(asks, earlier=["none", "uncertified", "certified"])
+    assert "No query was made" in first and "may use uncertified figures" in second
+    assert len(notes(asks, earlier=["certified"])) == 1
+    shown = view.answer(transcript(metric), [], ["uncertified"])
+    assert shown["label"] == "certified" and len(shown["earlier"]) == 1
+    assert notes(metric, earlier=["certified"]) == notes(by_sql, earlier=["uncertified"]) == []
 
 
 def test_a_second_question_is_refused_while_one_runs(page, scripted, fake_claude):
@@ -287,7 +438,8 @@ def start(deployment, tmp_path, user="", **env):
     packages = Path(__file__).parents[1] / "packages"
     code = (
         "import sys; from pathlib import Path; from web import server;"
-        f"server.LOGS = Path({str(tmp_path / 'web')!r});"
+        f"folder = Path({str(tmp_path)!r}); server.LOGS = folder / 'web';"
+        "server.THREADS = folder / 'threads'; server.WORK = folder / 'work';"
     )
     if "METRICS_PLATFORM_DIR" not in env:
         code += (
@@ -297,7 +449,9 @@ def start(deployment, tmp_path, user="", **env):
     code += "server.main(Path(sys.argv[1]), sys.argv[2])"
     return subprocess.Popen(
         [sys.executable, "-c", code, str(deployment), user],
-        env=os.environ | {"PYTHONPATH": str(packages)} | env,
+        env=os.environ
+        | {"PYTHONPATH": str(packages), "CLAUDE_CONFIG_DIR": str(tmp_path / "claude")}
+        | env,
         stdout=subprocess.PIPE,
         stderr=subprocess.PIPE,
         text=True,
@@ -322,6 +476,9 @@ def test_ctrl_c_and_a_closed_terminal_end_the_server_and_claude(
             assert process.wait(15) == 0
         assert gone(fake_claude.folder)
         assert len(lines(tmp_path / "queries.jsonl")) == 1
+        # The question is saved as a stopped one, and Claude Code keeps nothing of it.
+        [thread] = Threads(tmp_path / "threads", "typo").list()
+        assert thread["title"] == "How much?" and kept(tmp_path) == []
     finally:
         process.kill()
         process.communicate()

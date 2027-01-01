@@ -196,18 +196,23 @@ async def run_question(
     model: str = MODEL,
     checked: bool = False,
     timeout: float = claude.TIMEOUT_SECONDS,
+    session: claude.Session | None = None,
+    spent: tuple[Usage, float] = (Usage(), 0.0),
     on_event: Callable[[dict[str, Any]], None] | None = None,
 ) -> Transcript:
     """One question, one turn. A failure of the call or the server is an outcome, not an
     exception. A server that isn't connected stops the call before Claude is asked.
 
     `checked` has the check in code read each answer, which can send it back (ADR-0039).
+    `session` keeps the conversation or goes on with one. `spent` is then what Claude Code counted
+    for it before, tokens and cost: the transcript has only this question's.
     `on_event` sees each event of Claude Code once it is recorded.
     """
     if not checked:
-        return await _ask(question, server, model, timeout, None, on_event)
+        return await _ask(question, server, model, timeout, None, session, spent, on_event)
     with tempfile.TemporaryDirectory() as notes:
-        return await _ask(question, server, model, timeout, Path(notes), on_event)
+        folder = Path(notes)
+        return await _ask(question, server, model, timeout, folder, session, spent, on_event)
 
 
 def _check(notes: Path, recorder: _Recorder) -> Check:
@@ -233,6 +238,8 @@ async def _ask(
     model: str,
     timeout: float,
     notes: Path | None,
+    session: claude.Session | None,
+    spent: tuple[Usage, float],
     on_event: Callable[[dict[str, Any]], None] | None,
 ) -> Transcript:
     options = ["--max-turns", str(MAX_REQUESTS)]
@@ -258,6 +265,7 @@ async def _ask(
             system=f"Today is {dt.date.today().isoformat()}.",
             server=server,
             options=tuple(options),
+            session=session,
             on_event=seen,
             timeout=timeout,
         )
@@ -287,8 +295,11 @@ async def _ask(
     whole = _whole(result)
     # A part of the call has a cost only if the prices also explain Claude Code's for all of it.
     expected = prices.cost(whole, model) if whole and set(result["modelUsage"]) == {model} else None
-    total = result.get("total_cost_usd")
+    cost = total = result.get("total_cost_usd")
     priced = None not in (expected, total) and math.isclose(expected, total, abs_tol=1e-7)
+    if session and session.resume:
+        whole = whole - spent[0] if whole else None
+        cost = None if total is None else total - spent[1]
     return Transcript(
         question=question,
         model=model,
@@ -312,7 +323,7 @@ async def _ask(
         # A call that failed may have ended before there was an answer to check.
         check=_check(notes, recorder) if notes and outcome != Outcome.ERROR else None,
         seconds=seconds,
-        cost_usd=result.get("total_cost_usd"),
+        cost_usd=cost,
     )
 
 

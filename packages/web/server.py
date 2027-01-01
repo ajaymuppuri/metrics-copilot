@@ -34,10 +34,11 @@ from copilot import server as copilot
 from copilot.profile import users
 from evals.agent import run_question
 from evals.platform import ROOT, PlatformError, find
-from evals.transcript import Transcript
+from evals.transcript import Outcome, Transcript, Usage
 
 from evals import claude
 from web import view
+from web.threads import Threads, forget, remembered
 
 FILES = {
     "/": ("index.html", "text/html"),
@@ -56,6 +57,14 @@ MAX_BODY = 20_000  # bytes
 SIGN_OF_LIFE = 1.0  # seconds between two looks whether the page is still open
 # Each question's own query log, until it is collected, in a folder for each running server.
 LOGS = ROOT / "data" / "web-queries"
+THREADS = ROOT / "data" / "web-threads"
+WORK = ROOT / "data" / "web-work"  # stays empty: `claude` runs in it
+
+GONE = "This conversation isn't there any more."
+FORGOTTEN = (
+    "Claude Code has deleted its copy of this conversation, as it does after a while, so Claude "
+    "can't go on with it. You can still read it here. Start a new conversation to ask more."
+)
 
 Emit = Callable[[dict[str, Any]], None]
 
@@ -114,25 +123,77 @@ def used(transcript: Transcript, asked: dt.datetime) -> dict[str, Any]:
     }
 
 
+def spent(thread: dict[str, Any]) -> tuple[Usage, float]:
+    """What Claude Code counted for the thread so far, as `run_question` takes it."""
+    tokens, cost = thread["spent"] or ({}, 0.0)
+    return Usage(**tokens), cost
+
+
 class Asker:
     """Asks one question at a time, however many pages are open."""
 
-    def __init__(self, server: claude.Server, logs: Path, usage: Path = USAGE) -> None:
-        self.server, self.logs, self.usage = server, logs, usage
+    def __init__(
+        self,
+        server: claude.Server,
+        logs: Path,
+        threads: Threads,
+        work: Path,
+        usage: Path = USAGE,
+    ) -> None:
+        self.server, self.logs, self.threads = server, logs, threads
+        self.work, self.usage = work, usage
         self.busy = threading.Lock()
         self.stopped = False  # also while there is nothing to cancel yet
         self._stop: Callable[[], None] | None = None
 
-    def ask(self, question: str, emit: Emit) -> None:
-        """Answer it. The caller holds `busy`. `emit` raises OSError when the page is closed."""
-        asyncio.run(self._ask(question, emit))
+    def ask(self, question: str, thread: dict[str, Any], emit: Emit) -> None:
+        """Answer it and save it in its thread. The caller holds `busy`. `emit` raises OSError when
+        the page is closed.
+        """
+        before = thread["session"]
+        session = claude.Session(str(uuid.uuid4()), self.work, resume=before)
+        asked, began = dt.datetime.now(dt.UTC), time.monotonic()
+        shown = None
+        try:
+            transcript, log = asyncio.run(self._ask(question, thread, session, emit))
+            if transcript:
+                shown = self._answered(transcript, log, thread, session, asked)
+        finally:
+            shown = shown or {"type": "stopped", "seconds": time.monotonic() - began}
+            self.threads.add(thread, question, asked, shown)
+            # Of a question without an answer nothing stays: a follow-up goes on from the last one.
+            forget(session.id if thread["session"] == before else before)
+        emit(shown | {"thread": thread["id"]})
+
+    def _answered(
+        self,
+        transcript: Transcript,
+        log: list[dict[str, Any]],
+        thread: dict[str, Any],
+        session: claude.Session,
+        asked: dt.datetime,
+    ) -> dict[str, Any]:
+        if transcript.cost_usd is not None:
+            query_log.append(self.usage, used(transcript, asked))
+        known = [turn["shown"] for turn in thread["turns"] if turn["shown"].get("remembered")]
+        shown = view.answer(transcript, log, [one["label"] for one in known])
+        shown["remembered"] = transcript.outcome == Outcome.COMPLETED
+        if shown["remembered"]:
+            tokens, cost = spent(thread)
+            total = tokens + transcript.total_usage
+            thread["spent"] = [total.model_dump(), cost + (transcript.cost_usd or 0.0)]
+            thread["session"] = session.id
+        return shown
 
     def stop(self) -> None:
         self.stopped = True
         if stop := self._stop:
             stop()
 
-    async def _ask(self, question: str, emit: Emit) -> None:
+    async def _ask(
+        self, question: str, thread: dict[str, Any], session: claude.Session, emit: Emit
+    ) -> tuple[Transcript | None, list[dict[str, Any]]]:
+        """What Claude did, None if it was stopped, and the question's lines of the query log."""
         loop = asyncio.get_running_loop()
         self.logs.mkdir(parents=True, exist_ok=True)
         collect(self.logs)
@@ -141,13 +202,15 @@ class Asker:
             self.server, env=self.server.env | {query_log.VARIABLE: str(log.resolve())}
         )
         prefix = f"mcp__{server.name}__"
-        asked, began = dt.datetime.now(dt.UTC), time.monotonic()
 
         def on_event(event: dict[str, Any]) -> None:
             for words in view.live(event, prefix):
                 emit({"type": "step", "words": words})
 
-        task = asyncio.create_task(run_question(question, server, checked=True, on_event=on_event))
+        asking = run_question(
+            question, server, checked=True, session=session, spent=spent(thread), on_event=on_event
+        )
+        task = asyncio.create_task(asking)
 
         def stop() -> None:
             try:
@@ -162,13 +225,7 @@ class Asker:
             while not task.done():
                 await asyncio.wait({task}, timeout=SIGN_OF_LIFE)
                 emit({"type": "alive"})
-            if task.cancelled():
-                emit({"type": "stopped", "seconds": time.monotonic() - began})
-                return
-            transcript = task.result()
-            if transcript.cost_usd is not None:
-                query_log.append(self.usage, used(transcript, asked))
-            emit(view.answer(transcript, _lines(log)))
+            return None if task.cancelled() else task.result(), _lines(log)
         finally:
             self._stop = None
             task.cancel()
@@ -216,10 +273,40 @@ class Handler(BaseHTTPRequestHandler):
         elif self.path == "/stop":
             self.server.asker.stop()
             self._say(200, "")
-        elif self.path == "/ask":
-            self._ask()
-        else:
+        elif self.path not in ("/ask", "/threads", "/thread", "/delete"):
             self._say(404, "Not found.")
+        elif (given := self._json()) is None:
+            self._say(400, "Not a request of this page.")
+        elif self.path == "/ask":
+            self._ask(given)
+        else:
+            self._threads(given)
+
+    def _json(self) -> dict[str, Any] | None:
+        try:
+            given = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
+        except ValueError:
+            return None
+        return given if isinstance(given, dict) else None
+
+    def _threads(self, given: dict[str, Any]) -> None:
+        asker = self.server.asker
+        if self.path == "/threads":
+            self._give({"threads": asker.threads.list()})
+        elif (thread := asker.threads.get(given.get("thread"))) is None:
+            self._say(404, GONE)
+        elif self.path == "/thread":
+            self._give(
+                {"turns": thread["turns"], "notice": "" if remembered(thread) else FORGOTTEN}
+            )
+        elif not asker.busy.acquire(blocking=False):
+            self._say(409, "A question is still running. Delete the conversation after it.")
+        else:
+            try:
+                asker.threads.delete(thread)
+            finally:
+                asker.busy.release()
+            self._say(200, "")
 
     def _refused(self) -> tuple[int, str] | None:
         given = self.headers.get("X-Secret", "").encode()
@@ -237,14 +324,9 @@ class Handler(BaseHTTPRequestHandler):
             return 413, "The question is too long."
         return None
 
-    def _ask(self) -> None:
-        try:
-            question = json.loads(self.rfile.read(int(self.headers["Content-Length"])))["question"]
-            question = question.strip()
-        except (ValueError, KeyError, TypeError, AttributeError):
-            self._say(400, "No question.")
-            return
-        if not question:
+    def _ask(self, given: dict[str, Any]) -> None:
+        question = given.get("question")
+        if not isinstance(question, str) or not (question := question.strip()):
             self._say(400, "Type a question first.")
             return
         asker = self.server.asker
@@ -253,13 +335,22 @@ class Handler(BaseHTTPRequestHandler):
             return
         asker.stopped = False
         try:
+            # Read while `busy` is held: another tab may just have added to it.
+            name = given.get("thread")
+            thread = asker.threads.new() if name is None else asker.threads.get(name)
+            if thread is None:
+                self._say(404, GONE)
+                return
+            if not remembered(thread):
+                self._say(409, FORGOTTEN)
+                return
             try:
                 claude.check_ready()
             except claude.ClaudeError as error:
                 self._say(503, str(error))
                 return
             self._start(200, "application/x-ndjson")
-            asker.ask(question, self._line)
+            asker.ask(question, thread, self._line)
         except OSError:
             pass  # the page was closed, and the question has ended with it
         finally:
@@ -269,7 +360,10 @@ class Handler(BaseHTTPRequestHandler):
         self.wfile.write(json.dumps(message, ensure_ascii=False).encode() + b"\n")
 
     def _say(self, status: int, message: str) -> None:
-        self._send(status, "application/json", json.dumps({"message": message}).encode())
+        self._give({"message": message}, status)
+
+    def _give(self, found: dict[str, Any], status: int = 200) -> None:
+        self._send(status, "application/json", json.dumps(found, ensure_ascii=False).encode())
 
     def _send(self, status: int, kind: str, body: bytes) -> None:
         self._start(status, kind, len(body))
@@ -302,7 +396,7 @@ def main(deployment: Path, user: str) -> None:
     if user and user not in users(deployment):
         print(f"{user!r} is not in {deployment / 'users.yaml'}, so it asks without a team.")
     collect_ended(LOGS)
-    page = Page(Asker(server, LOGS / str(os.getpid())))
+    page = Page(Asker(server, LOGS / str(os.getpid()), Threads(THREADS, user), WORK))
     print(claude.USES_PLAN)
     print(f"Open {page.address}\nOnly this computer can. Ctrl-C ends it.", flush=True)
     for name in (signal.SIGTERM, signal.SIGHUP):

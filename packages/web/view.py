@@ -4,6 +4,7 @@
 
 import json
 import re
+from collections.abc import Sequence
 from typing import Any
 
 from agents import check
@@ -239,7 +240,24 @@ def _problem(transcript: Transcript) -> str:
     return ""
 
 
-def answer(transcript: Transcript, log: list[dict[str, Any]]) -> dict[str, Any]:
+def _earlier(label: str, earlier: Sequence[str]) -> list[str]:
+    """What an answer can rest on without a query of its own. `earlier` are the labels of the
+    answers that Claude remembers.
+    """
+    notes = []
+    if label == "none" and set(earlier) - {"none"}:
+        notes.append(
+            "No query was made for this answer: a figure in it comes from earlier in this "
+            "conversation, with the source and the warnings it had there."
+        )
+    if label != "uncertified" and "uncertified" in earlier:
+        notes.append("It may use uncertified figures from earlier in this conversation.")
+    return notes
+
+
+def answer(
+    transcript: Transcript, log: list[dict[str, Any]], earlier: Sequence[str] = ()
+) -> dict[str, Any]:
     """Everything the page shows once a question is done."""
     log = list(log)
     steps = [result(call, log) for call in transcript.tool_calls]
@@ -255,6 +273,7 @@ def answer(transcript: Transcript, log: list[dict[str, Any]]) -> dict[str, Any]:
         "problem": _problem(transcript),
         "text": markdown(transcript.final_text) if done else [],
         "label": label,
+        "earlier": _earlier(label, earlier) if done else [],
         "sources": list(dict.fromkeys(name for s in numbers for name in s["sources"])),
         "warnings": list(dict.fromkeys(warnings)),
         "steps": steps,
