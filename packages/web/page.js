@@ -14,6 +14,7 @@ const newButton = document.getElementById("new");
 const threads = document.getElementById("threads");
 const asking = document.getElementById("asking");
 let current = null; // the open conversation's id, null for a new one
+let last = sessionStorage.getItem("thread"); // the one to open again after a reload
 const spoken = document.getElementById("spoken"); // for a screen reader
 
 function add(parent, tag, text, name) {
@@ -213,6 +214,7 @@ function show(id) {
 }
 
 function start() {
+  last = null;
   say("");
   answers.replaceChildren();
   show(null);
@@ -314,7 +316,6 @@ question.addEventListener("keydown", (event) => {
 
 stopButton.addEventListener("click", () => post("/stop", {}).catch(() => {}));
 
-const last = sessionStorage.getItem("thread");
 (async () => {
   // A reload stops the question that ran, which takes a moment to be saved.
   for (let tries = 0; await list() && tries < 6; tries += 1) {

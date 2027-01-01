@@ -169,6 +169,7 @@ class Asker:
             try:
                 self.threads.add(thread, question, asked, shown)
             except OSError as error:
+                shown["remembered"] = False
                 notice = f"This question couldn't be saved, so Claude won't remember it: {error}"
             # Of a question without an answer nothing stays: a follow-up goes on from the last one.
             keep = before if notice else thread["session"]

@@ -406,7 +406,7 @@ def test_an_answer_that_cant_be_saved_is_still_shown(page, scripted, tmp_path):
         last = ask(page, "And?", first["thread"])[-1]
     finally:
         (tmp_path / "threads").chmod(0o700)
-    assert last["text"] and "couldn't be saved" in last["notice"]
+    assert last["text"] and "couldn't be saved" in last["notice"] and not last["remembered"]
     assert (last["thread"], last["turns"]) == (first["thread"], 1)
     assert kept(tmp_path) == answered
 
