@@ -9,6 +9,13 @@
   --good: light-dark(#1d6b41, #7fd0a0);
   --care: light-dark(#8a4b00, #f0b566);
   --care-back: light-dark(#fff5e5, #33291a);
+  /* The charts' colours, in this order: neighbours stay apart for colour-blind readers too. */
+  --series1: light-dark(#257de0, #338ced);
+  --series2: light-dark(#f47230, #e76624);
+  --series3: light-dark(#00b894, #00a888);
+  --series4: light-dark(#f2a600, #d28e05);
+  --series5: light-dark(#ee7fac, #e24d8b);
+  --before: light-dark(#9a9fa8, #777c86);
 }
 * { box-sizing: border-box; }
 body { margin: 0; background: var(--page); color: var(--text); font: 16px/1.5 system-ui, sans-serif; }
@@ -62,3 +69,42 @@ th, td { text-align: left; padding: .25rem .75rem .25rem 0; border-bottom: 1px s
 td.number { text-align: right; font-variant-numeric: tabular-nums; }
 pre { overflow-x: auto; background: var(--page); padding: .6rem; border-radius: 6px; font-size: .85rem; }
 code { font-size: .9em; }
+.chart { margin: .75rem 0; forced-color-adjust: none; }
+.chart p { margin: 0 0 .35rem; }
+.chart .title { font-weight: 600; font-size: .9rem; }
+.legend { display: flex; flex-wrap: wrap; gap: .1rem 1rem; align-items: baseline; font-size: .875rem; }
+.key { display: inline-flex; gap: .4rem; align-items: baseline; }
+.swatch { width: .7rem; height: .7rem; border-radius: 2px; }
+.series1 { --series: var(--series1); }
+.series2 { --series: var(--series2); }
+.series3 { --series: var(--series3); }
+.series4 { --series: var(--series4); }
+.series5 { --series: var(--series5); }
+.seriesbefore { --series: var(--before); }
+.swatch, .room > [class^="series"] { background: var(--series); }
+.bars { display: grid; grid-template-columns: 30% minmax(0, 1fr); gap: .5rem .75rem;
+  align-items: center; font-size: .875rem; }
+.name { overflow-wrap: anywhere; }
+.name .quiet { display: block; font-size: .8rem; }
+.group { display: grid; gap: 2px; }
+.bar { display: flex; gap: .5rem; align-items: center; }
+.room { position: relative; flex: 1; height: 1.1rem; }
+.room > * { position: absolute; top: 0; bottom: 0; }
+.room > [class^="series"] { min-width: 1px; border-radius: 0 4px 4px 0; }
+.room > .below { border-radius: 4px 0 0 4px; }
+.room > .zero { width: 1px; background: var(--quiet); }
+.value { flex: none; min-width: var(--digits); font-variant-numeric: tabular-nums; }
+svg { display: block; max-width: 100%; touch-action: pan-y; }
+svg text { fill: var(--quiet); font-size: 12px; font-variant-numeric: tabular-nums; }
+svg .grid { stroke: var(--line); }
+svg .zero, svg .cross { stroke: var(--quiet); }
+svg:not(:hover, :focus) .cross { display: none; }
+svg .line { fill: none; stroke: var(--series); stroke-width: 2; stroke-linejoin: round; stroke-linecap: round; }
+/* Told apart without colour too. */
+svg .line.series2 { stroke-dasharray: 8 5; }
+svg .line.series3 { stroke-dasharray: 2 5; }
+svg .line.series4 { stroke-dasharray: 12 4 2 4; }
+svg .line.series5 { stroke-dasharray: 5 4; stroke-width: 3; }
+svg circle { fill: var(--series); stroke: var(--card); stroke-width: 2; }
+.numbers { border: 0; padding: 0; font-size: .875rem; }
+.chart .title::first-letter { text-transform: uppercase; }

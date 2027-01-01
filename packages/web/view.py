@@ -13,7 +13,10 @@ from evals.agent import CUT_OFF, SENT_BACK
 from evals.claude import ON_CREDITS
 from evals.transcript import Outcome, ToolCall, Transcript
 
+from web.charts import charts
+
 HELD_BACK = (verdicts.FAILED, verdicts.UNREADABLE)
+MORE_ROWS = "There are more rows than these."
 MOVERS = 3  # parts of a breakdown with the biggest change, for each breakdown
 BLOCKS = re.compile(r"(?P<fence>```)|(?P<head>#{1,6}) +|(?P<item>[-*+]|\d+[.)]) +|(?P<row>\|)")
 INLINE = re.compile(r"`([^`]+)`|\*\*(.+?)\*\*")
@@ -134,7 +137,7 @@ def _tables(result: dict[str, Any], given: dict[str, Any]) -> list[dict[str, Any
 
 def _notes(result: dict[str, Any]) -> list[str]:
     """What else has to be known to read the tables."""
-    notes = ["There are more rows than these."] if result.get("truncated") else []
+    notes = [MORE_ROWS] if result.get("truncated") else []
     if "variants" in result:
         if left_out := result.get("excluded_visitors"):
             notes.append(f"Left out, as they saw more than one version: {left_out} visitor(s).")
@@ -143,6 +146,13 @@ def _notes(result: dict[str, Any]) -> list[str]:
         if reason := result.get("reason"):
             notes.append(f"No comparison: {_words(reason)}.")
     return notes
+
+
+def _ranked(given: dict[str, Any]) -> str | None:
+    """The metric that a query gives the biggest or smallest of, if it does."""
+    order = given.get("order_by")
+    first = str(order[0]).removeprefix("-") if isinstance(order, list) and order else None
+    return first if given.get("limit") and first in _asked(given) else None
 
 
 def _payload(text: str) -> dict[str, Any]:
@@ -207,6 +217,7 @@ def result(call: ToolCall, log: list[dict[str, Any]]) -> dict[str, Any]:
         "warnings": [w["message"] for w in payload.get("warnings", [])],
         "tables": _tables(payload, call.input),
         "notes": _notes(payload),
+        "ranked": _ranked(call.input),
         "sql": sql,
         "no_sql": None if sql else "This result comes without its SQL.",
     }
@@ -291,6 +302,27 @@ def answer(
         ),
         "cost_usd": transcript.cost_usd,
     }
+
+
+def with_charts(shown: dict[str, Any]) -> dict[str, Any]:
+    """An answer with the charts of its tables. They aren't saved with it: they follow from the rows,
+    so an old answer gets them too. Of a result that was cut off, only the biggest or smallest that
+    were asked for get bars.
+    """
+    steps = []
+    for found in shown.get("steps", []):
+        if "tables" in found:
+            cut = MORE_ROWS in found["notes"]
+            drawn = []
+            for table in found["tables"]:
+                fit = charts(table, _words, certified=found["certified"])
+                if cut:
+                    top = found.get("ranked")
+                    fit = [c for c in fit if c["kind"] == "bars" and c["series"] == [_words(top)]]
+                drawn.append(table | {"charts": fit})
+            found = found | {"tables": drawn}
+        steps.append(found)
+    return shown | ({"steps": steps} if steps else {})
 
 
 def _inline(text: str) -> list[Any]:

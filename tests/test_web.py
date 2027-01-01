@@ -236,6 +236,7 @@ def test_a_get_only_gives_the_pages_files(page, scripted, fake_claude):
             assert {name: reply.headers[name] for name in HEADERS} == HEADERS
             assert page.secret not in body
             # Nothing is loaded from elsewhere, and nothing is put in as HTML.
+            body = body.replace("http://www.w3.org/2000/svg", "")  # a name, not an address
             assert "//" not in body.replace("// ", "") and "innerHTML" not in body
     for path in ("/ask", "/stop", "/threads", "/thread", "/../server.py", "/server.py"):
         with sent(page, path, "GET", None) as reply:
@@ -262,7 +263,8 @@ def test_a_get_only_gives_the_pages_files(page, scripted, fake_claude):
 def test_a_wrong_request_asks_nothing(page, scripted, fake_claude, options, status):
     with sent(page, **options) as reply:
         assert reply.status == status
-    assert fake_claude.calls == [] and not page.asker.busy.locked()
+    assert fake_claude.calls == []
+    wait_for(lambda: not page.asker.busy.locked())  # it answers just before it is free
 
 
 def test_a_follow_up_goes_on_with_its_thread_which_is_saved(page, scripted, fake_claude, tmp_path):

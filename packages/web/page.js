@@ -37,15 +37,175 @@ function write(parent, nodes) {
   }
 }
 
-function shown(value) {
+function shown(value, grouped = 10000) {
   if (value === null || value === undefined) return "–";
   if (typeof value !== "number") return String(value);
   const size = Math.abs(value);
   // Six digits that count below 1, so that nothing small becomes 0. Above it only the noise of
   // floating point goes. A year is a number too: no separator below 10,000.
   return value.toLocaleString("en-US", {
-    maximumSignificantDigits: size < 1 ? 6 : 15, useGrouping: size >= 10000,
+    maximumSignificantDigits: size < 1 ? 6 : 15, useGrouping: size >= grouped,
   });
+}
+
+// The charts: the server says which, from the rows (packages/web/charts.py). The table below has
+// every number, so a screen reader gets a chart's name only.
+function chart(parent, found) {
+  const box = add(parent, "div", undefined, "chart");
+  if (found.title) add(box, "p", found.title, "title");
+  if (found.kind === "lines") lines(box, found);
+  else bars(box, found);
+  return box;
+}
+
+function key(parent, name, at, dashed) {
+  const line = add(parent, "span", undefined, "key");
+  if (dashed) {
+    const sample = draw(line, "svg", { width: 28, height: 10, "aria-hidden": "true" });
+    draw(sample, "path", { d: "M1 5L27 5", class: `line series${at}` });
+  } else add(line, "span", undefined, `swatch series${at}`);
+  add(line, "span", name);
+  return line;
+}
+
+function bars(box, found) {
+  const pair = found.series.length > 1;
+  box.setAttribute("role", "img");
+  box.setAttribute("aria-label", `Bars: ${found.title || found.groups[0].label}. The table has the numbers.`);
+  const colours = pair ? ["before", "1"] : ["1"];
+  if (pair) {
+    const legend = add(box, "p", undefined, "legend");
+    found.series.forEach((name, at) => key(legend, name, colours[at]));
+  }
+  const size = found.high - found.low || 1;
+  const grid = add(box, "div", undefined, "bars");
+  for (const group of found.groups) {
+    const name = add(grid, "div", group.label, "name");
+    if (group.change !== undefined) {
+      add(name, "span", `${group.change > 0 ? "+" : ""}${shown(group.change, 1000)}`, "quiet");
+    }
+    const all = add(grid, "div", undefined, "group");
+    group.values.forEach((value, at) => {
+      const line = add(all, "div", undefined, "bar");
+      const room = add(line, "div", undefined, "room");
+      if (value) {
+        const bar = add(room, "div", undefined, `series${colours[at]}${value < 0 ? " below" : ""}`);
+        bar.style.left = `${100 * (Math.min(value, 0) - found.low) / size}%`;
+        bar.style.width = `${100 * Math.abs(value) / size}%`;
+      }
+      if (found.low < 0) add(room, "div", undefined, "zero").style.left = `${100 * -found.low / size}%`;
+      add(line, "span", shown(value, 1000), "value");
+    });
+  }
+}
+
+function draw(parent, tag, given, text) {
+  const made = document.createElementNS("http://www.w3.org/2000/svg", tag);
+  for (const [name, value] of Object.entries(given)) made.setAttribute(name, value);
+  if (text !== undefined) made.textContent = text;
+  parent.append(made);
+  return made;
+}
+
+// Round numbers from `low` to `high`, both ends included in what they span.
+function scale(low, high) {
+  const rough = (high - low) / 4;
+  const power = 10 ** Math.floor(Math.log10(rough));
+  const size = [1, 2, 5, 10].find((one) => one * power >= rough) * power;
+  const ticks = [];
+  for (let at = Math.floor(low / size); ; at += 1) {
+    ticks.push(at * size);
+    if (at * size >= high) return ticks;
+  }
+}
+
+function lines(box, found) {
+  const several = found.series.length > 1;
+  const legend = add(box, "p", undefined, "legend");
+  const when = add(legend, "span", undefined, "quiet");
+  const values = found.series.map((one, at) => {
+    const line = several ? key(legend, one.name, at + 1, true) : legend;
+    return add(line, "strong");
+  });
+  const svg = draw(box, "svg", {
+    role: "img", tabindex: 0, height: 200,
+    "aria-label": `Line: ${found.title}. Left and right show each point. The table has the numbers.`,
+  });
+  const last = found.labels.length - 1;
+  let chosen = last;
+  let place = () => 0;
+  let cross = null;
+
+  function choose(at) {
+    chosen = Math.max(0, Math.min(last, at));
+    when.textContent = found.labels[chosen];
+    found.series.forEach((one, n) => { values[n].textContent = shown(one.values[chosen], 1000); });
+    if (!cross) return;
+    cross.setAttribute("x1", place(chosen));
+    cross.setAttribute("x2", place(chosen));
+  }
+
+  function redraw(width) {
+    svg.replaceChildren();
+    svg.setAttribute("width", width);
+    const ticks = scale(found.low, found.high > found.low ? found.high : found.low + 1);
+    const big = Math.max(...ticks.map(Math.abs)) >= 10000;
+    const said = ticks.map((one) => one.toLocaleString("en-US", big
+      ? { notation: "compact", maximumFractionDigits: 2 } : { maximumSignificantDigits: 6 }));
+    const left = 12 + 7.5 * Math.max(...said.map((one) => one.length));
+    const [top, bottom, right] = [10, 172, width - 14];
+    place = (at) => left + (right - left) * at / last;
+    const y = (value) => bottom - (bottom - top) * (value - ticks[0]) / (ticks.at(-1) - ticks[0]);
+    ticks.forEach((one, at) => {
+      draw(svg, "line", { x1: left, x2: right, y1: y(one), y2: y(one), class: one ? "grid" : "zero" });
+      draw(svg, "text", { x: left - 6, y: y(one) + 4, "text-anchor": "end" }, said[at]);
+    });
+    const every = Math.ceil(found.ticks.length / Math.max(1, Math.floor((right - left) / 75)));
+    found.ticks.forEach((name, at) => {
+      if (at % every) return;
+      const anchor = at === 0 ? "start" : at === last ? "end" : "middle";
+      draw(svg, "text", { x: place(at), y: 192, "text-anchor": anchor }, name);
+    });
+    cross = draw(svg, "line", { y1: top, y2: bottom, class: "cross" });
+    found.series.forEach((one, n) => {
+      const known = (at) => one.values[at] !== null && one.values[at] !== undefined;
+      let path = "";
+      one.values.forEach((value, at) => {
+        if (!known(at)) return;
+        path += `${known(at - 1) ? "L" : "M"}${place(at)} ${y(value)}`;
+      });
+      draw(svg, "path", { d: path, class: `line series${n + 1}` });
+      one.values.forEach((value, at) => {
+        // One that has no neighbour to be joined to, and every point where there is room: between
+        // several lines' points their dashes have to show.
+        if (known(at) && ((right - left) / last > (several ? 40 : 10) || (!known(at - 1) && !known(at + 1)))) {
+          draw(svg, "circle", { cx: place(at), cy: y(value), r: 4, class: `series${n + 1}` });
+        }
+      });
+    });
+    choose(chosen);
+  }
+
+  svg.addEventListener("pointermove", (event) => {
+    const [first, end] = [place(0), place(last)];
+    choose(Math.round((event.clientX - svg.getBoundingClientRect().left - first) / (end - first) * last));
+  });
+  svg.addEventListener("pointerleave", () => choose(last));
+  svg.addEventListener("keydown", (event) => {
+    const move = { ArrowLeft: -1, ArrowRight: 1 }[event.key];
+    if (!move) return;
+    event.preventDefault();
+    choose(chosen + move);
+  });
+  // A screen reader says the values that the keys choose, and not those of the pointer.
+  svg.addEventListener("focus", () => legend.setAttribute("aria-live", "polite"));
+  svg.addEventListener("blur", () => legend.removeAttribute("aria-live"));
+  choose(last);
+  // It has no width while its step is folded.
+  let drawn = 0;
+  new ResizeObserver(([{ contentRect: { width } }]) => {
+    if (width && Math.round(width) !== drawn) redraw(drawn = Math.round(width));
+  }).observe(box);
 }
 
 function table(parent, found) {
@@ -54,7 +214,16 @@ function table(parent, found) {
     add(parent, "p", "No rows.", "quiet");
     return;
   }
-  const made = add(add(parent, "div", undefined, "scroll"), "table");
+  let place = parent;
+  if (found.charts.length) {
+    // As wide in all of them, so that bars of one scale can be compared.
+    const digits = Math.max(0, ...found.charts.flatMap((one) => (one.groups || [])
+      .flatMap((group) => group.values.map((value) => shown(value, 1000).length))));
+    for (const one of found.charts) chart(parent, one).style.setProperty("--digits", `${digits}ch`);
+    place = add(parent, "details", undefined, "numbers");
+    add(place, "summary", "Table");
+  }
+  const made = add(add(place, "div", undefined, "scroll"), "table");
   const head = add(made, "tr");
   for (const name of found.columns) add(head, "th", name).scope = "col";
   for (const row of found.rows) {

@@ -134,7 +134,7 @@ A page to ask the copilot, with conversations ([ADR-0045](decisions/0045-own-web
 
 - the steps while Claude works, then the answer once the check has passed it, or that it didn't pass;
 - from the results and not from Claude's text: **certified** or **uncertified**, the metrics and tables, how recent the data is, every warning, and a number that was held back. Of a result that was too long for Claude, only the warnings' names are known;
-- each query's result as a table, with its SQL. An A/B test has no SQL;
+- each query's result with its SQL: as a chart where one fits, with the table folded below it, or else as a table. Days or months give a line, one breakdown gives bars, a comparison both periods. Point at a line, or use the left and right keys, to read its values. An A/B test is a table, without SQL;
 - the time, tokens and cost at API prices, which isn't what your plan is charged.
 
 **A follow-up goes on with the conversation:** Claude remembers its earlier questions and answers, and they stay on the page. The page says when an answer's figures come from earlier, or may be uncertified ones from there. Each follow-up reads the whole conversation again, so for a new topic start a new one: it uses less of your plan. Stop ends Claude, and so does closing the page. A question that was stopped or failed stays on the page, but Claude doesn't remember it.

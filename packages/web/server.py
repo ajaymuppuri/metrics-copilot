@@ -177,7 +177,7 @@ class Asker:
                 forget(copy)
         saved = self.threads.get(thread["id"])
         place = {"thread": saved and saved["id"], "turns": len(saved["turns"]) if saved else 1}
-        emit(shown | place | {"notice": notice})
+        emit(view.with_charts(shown) | place | {"notice": notice})
 
     def _answered(
         self,
@@ -312,9 +312,8 @@ class Handler(BaseHTTPRequestHandler):
         elif (thread := asker.threads.get(given.get("thread"))) is None:
             self._say(404, GONE)
         elif self.path == "/thread":
-            self._give(
-                {"turns": thread["turns"], "notice": "" if remembered(thread) else FORGOTTEN}
-            )
+            turns = [turn | {"shown": view.with_charts(turn["shown"])} for turn in thread["turns"]]
+            self._give({"turns": turns, "notice": "" if remembered(thread) else FORGOTTEN})
         elif not asker.busy.acquire(blocking=False):
             self._say(409, "A question is still running. Delete the conversation after it.")
         else:
