@@ -24,11 +24,26 @@ Much of it exists. `make eval` starts Claude Code for a question, follows each s
 | The answer, once the check in code has passed it. If it didn't pass, the page says so | Claude Code, with `SETUP=checked` |
 | **Certified** or **uncertified**, the metric or table, and the latest day of the data, on each result. The answer as a whole is uncertified if any result of its own question is. If only an earlier one was, it says "may use uncertified figures from earlier in this conversation" | The results. Not Claude's text |
 | Every warning, such as missing days, and every number held back after a failed check | The results and their errors, so also when Claude leaves one out |
-| The numbers of every query, under its step, with the last one open: as a table, and as a chart where one fits | The results. A comparison shows both periods and the biggest movers, an A/B test its versions and the differences. One too long for Claude shows its error |
+| The numbers of every query, under its step, with the last one open: as a chart where one fits, or else as a table | The results. A comparison shows both periods and the biggest movers, an A/B test its versions and the differences. One too long for Claude shows its error |
 | The SQL of each query, folded | The results. A comparison's result has none, so its SQL comes from the server's query log. An A/B test has no SQL, and the page says so |
 | Seconds, tokens and the cost at API prices, marked as not what the plan is charged | Claude Code's result. A stopped question has none, so only its seconds are shown. If Claude Code went over to paid credits, the page stops it and says that what was sent by then may be billed |
 
-**Code draws the charts, from the rows and by fixed rules:** days, weeks or months give a line, one breakdown gives bars, a comparison gives both periods beside each other. Anything else stays a table. Claude neither chooses nor draws them, so a chart can't differ from the numbers.
+**Code draws the charts, from the rows and by fixed rules.** Claude neither chooses nor draws them, so a chart can't differ from the numbers. Where one fits, it stands in place of the table, which is folded below it. The first plan showed both; Ajay asked for charts instead of tables on 2027-01-01.
+
+| Result | What is shown |
+|---|---|
+| One value for each day, week, month, quarter or year | A line. A date without a row is a gap, not a zero |
+| The same, split by one breakdown of up to 5 parts | A line for each part |
+| One value for each part of one breakdown, up to 20 | Bars, the biggest first |
+| A comparison | Both periods beside each other, for the whole and for what changed most |
+| Several metrics in one result, up to 4 | A chart for each, as their units can differ |
+| Anything else: one row, two breakdowns, an A/B test, a cut-off result, dates that leave open what is missing | The table |
+
+- Each scale starts at zero, so that no difference looks bigger than it is.
+- The label, source and warnings stay above the chart, as above a table.
+- An A/B test stays a table: bars of its rates would hide how uncertain a difference is.
+- A table that Claude writes into its answer stays one. It is Claude's text, and not a result.
+- Charts aren't saved with a conversation. They follow from its rows, so older conversations show them too.
 
 **The four rules hold as everywhere:** the copilot's server enforces them, whoever asks. Claude gets the copilot's tools and no others, so no files, shell or web.
 
@@ -66,7 +81,7 @@ Text from Claude and from the data is never run as HTML.
 |---|---|
 | 1. Ask and see ([#128](https://github.com/ajaymuppuri/metrics-copilot/issues/128)) | One question at a time with everything in the table above, except charts |
 | 2. Follow-up questions ([#129](https://github.com/ajaymuppuri/metrics-copilot/issues/129)) | A conversation, saved on this computer. Needed soon, as Claude asks back when "revenue" can mean two metrics |
-| 3. Charts ([#130](https://github.com/ajaymuppuri/metrics-copilot/issues/130)) | The three fixed kinds |
+| 3. Charts ([#130](https://github.com/ajaymuppuri/metrics-copilot/issues/130)) | The kinds above, in place of the table |
 
 Each step is usable and has its own issue and pull request. Not part of it: dashboards ([ADR-0014](0014-conversational-dashboards.md)), users and teams with real sign-in, access from another device.
 

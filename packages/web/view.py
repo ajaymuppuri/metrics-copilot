@@ -13,7 +13,10 @@ from evals.agent import CUT_OFF, SENT_BACK
 from evals.claude import ON_CREDITS
 from evals.transcript import Outcome, ToolCall, Transcript
 
+from web.charts import charts
+
 HELD_BACK = (verdicts.FAILED, verdicts.UNREADABLE)
+MORE_ROWS = "There are more rows than these."
 MOVERS = 3  # parts of a breakdown with the biggest change, for each breakdown
 BLOCKS = re.compile(r"(?P<fence>```)|(?P<head>#{1,6}) +|(?P<item>[-*+]|\d+[.)]) +|(?P<row>\|)")
 INLINE = re.compile(r"`([^`]+)`|\*\*(.+?)\*\*")
@@ -134,7 +137,7 @@ def _tables(result: dict[str, Any], given: dict[str, Any]) -> list[dict[str, Any
 
 def _notes(result: dict[str, Any]) -> list[str]:
     """What else has to be known to read the tables."""
-    notes = ["There are more rows than these."] if result.get("truncated") else []
+    notes = [MORE_ROWS] if result.get("truncated") else []
     if "variants" in result:
         if left_out := result.get("excluded_visitors"):
             notes.append(f"Left out, as they saw more than one version: {left_out} visitor(s).")
@@ -291,6 +294,20 @@ def answer(
         ),
         "cost_usd": transcript.cost_usd,
     }
+
+
+def with_charts(shown: dict[str, Any]) -> dict[str, Any]:
+    """An answer with the charts of its tables. They aren't saved with it: they follow from the rows,
+    so an old answer gets them too. A result that was cut off has none.
+    """
+    steps = []
+    for found in shown.get("steps", []):
+        if "tables" in found:
+            cut = MORE_ROWS in found["notes"]
+            drawn = [t | {"charts": [] if cut else charts(t, _words)} for t in found["tables"]]
+            found = found | {"tables": drawn}
+        steps.append(found)
+    return shown | ({"steps": steps} if steps else {})
 
 
 def _inline(text: str) -> list[Any]:

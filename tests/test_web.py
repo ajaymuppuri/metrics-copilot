@@ -236,6 +236,7 @@ def test_a_get_only_gives_the_pages_files(page, scripted, fake_claude):
             assert {name: reply.headers[name] for name in HEADERS} == HEADERS
             assert page.secret not in body
             # Nothing is loaded from elsewhere, and nothing is put in as HTML.
+            body = body.replace("http://www.w3.org/2000/svg", "")  # a name, not an address
             assert "//" not in body.replace("// ", "") and "innerHTML" not in body
     for path in ("/ask", "/stop", "/threads", "/thread", "/../server.py", "/server.py"):
         with sent(page, path, "GET", None) as reply:
